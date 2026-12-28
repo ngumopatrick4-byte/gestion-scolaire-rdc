@@ -1123,6 +1123,7 @@ function StudentManagement({ profile }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [studentSection, setStudentSection] = useState('menu');
 
   async function loadStudents() {
     setLoading(true);
@@ -1195,6 +1196,7 @@ function StudentManagement({ profile }) {
   }
 
   function startEdit(student) {
+    setStudentSection('enroll');
     setEditingStudent(student);
     setNom(student.nom || '');
     setPostNom(student.post_nom || '');
@@ -1337,15 +1339,22 @@ function StudentManagement({ profile }) {
         <div><h2>Gestion des élèves</h2><p>Inscription, modification, transfert et impression des fiches.</p></div>
         <button type="button" onClick={loadStudents} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button>
       </div>
-      {profile.role === 'chef_etablissement' && <form onSubmit={saveOfficials} style={{...styles.formGrid,marginBottom:20,padding:14,border:'1px solid #dbeafe',borderRadius:12}}>
+      {studentSection === 'menu' && <div style={{...styles.adminMenuGrid,marginBottom:18}}>
+        {profile.role === 'chef_etablissement' && <button type="button" onClick={()=>setStudentSection('officials')} style={styles.adminMenuCard}><span style={styles.adminMenuIcon}><Users size={23}/></span><strong>Responsables</strong><span style={styles.planDescription}>Définir les noms qui apparaissent sur les fiches d’inscription.</span></button>}
+        <button type="button" onClick={()=>{clearForm();setStudentSection('enroll');}} style={styles.adminMenuCard}><span style={styles.adminMenuIcon}><Plus size={23}/></span><strong>Inscrire un nouvel élève</strong><span style={styles.planDescription}>Choisir l’année, la classe et remplir la fiche de l’élève.</span></button>
+        <button type="button" onClick={()=>setStudentSection('list')} style={styles.adminMenuCard}><span style={styles.adminMenuIcon}><Users size={23}/></span><strong>Liste des élèves</strong><span style={styles.planDescription}>Rechercher, consulter et gérer les inscriptions.</span></button>
+      </div>}
+      {studentSection !== 'menu' && <div style={{marginBottom:14}}><button type="button" onClick={()=>{setStudentSection('menu');setEditingStudent(null);}} style={styles.secondaryButton}><ArrowLeft size={16}/> Retour aux rubriques</button></div>}
+      {profile.role === 'chef_etablissement' && <div hidden={studentSection !== 'officials'}><form onSubmit={saveOfficials} style={{...styles.formGrid,marginBottom:20,padding:14,border:'1px solid #dbeafe',borderRadius:12}}>
         <div style={{...styles.field,gridColumn:'1 / -1'}}><strong>Responsables à afficher sur les fiches d’inscription</strong><span style={styles.planDescription}>Ces noms seront mémorisés pour votre établissement.</span></div>
         <div style={styles.field}><label style={styles.label}>Nom du préfet</label><input style={styles.textInput} value={prefectName} onChange={e=>setPrefectName(e.target.value)} placeholder="Nom complet du préfet" /></div>
         <div style={styles.field}><label style={styles.label}>Nom du directeur des études</label><input style={styles.textInput} value={directorName} onChange={e=>setDirectorName(e.target.value)} placeholder="Nom complet du directeur" /></div>
         <div style={{...styles.field,gridColumn:'1 / -1'}}><button type="submit" disabled={saving} style={styles.primaryButton}>{saving ? 'Enregistrement...' : 'Enregistrer les responsables'}</button></div>
-      </form>}
+      </form></div>}
       {error && <p style={styles.error}>{error}</p>}
       {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
       {loading ? <p style={styles.muted}>Chargement des élèves...</p> : <>
+        <div hidden={studentSection !== 'enroll'}>
         <div style={styles.formGrid}>
           <div style={styles.field}>
             <label style={styles.label}>Année scolaire</label>
@@ -1382,9 +1391,11 @@ function StudentManagement({ profile }) {
             {saving ? <LoaderCircle size={18} /> : editingStudent ? <Pencil size={18} /> : <Plus size={18} />}
             {saving ? 'Enregistrement...' : editingStudent ? 'Enregistrer les modifications' : 'Enregistrer l’élève et son inscription'}
           </button>
-          {editingStudent && <button type="button" onClick={clearForm} style={{...styles.secondaryButton,marginLeft:10}}>Annuler la modification</button>}
+          {editingStudent && <button type="button" onClick={()=>{clearForm();setStudentSection('menu');}} style={{...styles.secondaryButton,marginLeft:10}}>Annuler la modification</button>}
         </form>
-        <div style={{ ...styles.panelTitle, marginTop: 28 }}>
+        </div>
+        <div hidden={studentSection !== 'list'}>
+        <div style={{ ...styles.panelTitle, marginTop: 8 }}>
           <div><h2>Liste des élèves</h2><p>{visibleEnrollments.length} inscription(s) pour l’année sélectionnée.</p></div>
         </div>
         <div style={styles.field}>
@@ -1416,6 +1427,7 @@ function StudentManagement({ profile }) {
               </div>}
             </article>)}
           </div>}
+        </div>
       </>}
     </section>
   );
