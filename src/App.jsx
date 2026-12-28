@@ -145,7 +145,7 @@ function SchoolDashboard({ profile, onLogout }) {
   const schoolSections = [
     ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
     ...(canManageAcademics ? [{ id: 'students', title: 'Gestion des élèves', description: 'Inscrire, rechercher et suivre les élèves', icon: Users }] : []),
-    ...(canViewPersonnel ? [{ id: 'personnel', title: 'Gestion des enseignants et du personnel', description: 'Enregistrer et consulter les fiches du personnel', icon: Users }] : []),
+    ...(canViewPersonnel ? [{ id: 'personnel', title: profile.role === 'directeur_etudes' ? 'Ajouter un enseignant' : 'Gestion des enseignants et du personnel', description: profile.role === 'directeur_etudes' ? 'Enregistrer un enseignant pour couvrir les cours non attribués' : 'Enregistrer et consulter les fiches du personnel', icon: Users }] : []),
     ...(canManageAcademics ? [{ id: 'assignments', title: 'Affectation des enseignants', description: 'Affecter les enseignants aux classes et aux cours', icon: GraduationCap }] : []),
     ...(canManageAcademics ? [{ id: 'timetable', title: 'Emploi du temps', description: 'Construire les horaires par classe et éviter les conflits', icon: CalendarDays }] : []),
     ...(canViewServiceBook ? [{ id: 'service_book', title: 'Cahier de suivi des prestations', description: 'Enregistrer les présences et les heures réellement prestées', icon: ClipboardList }] : []),
@@ -2015,6 +2015,8 @@ function TeacherServiceBook({ profile }) {
 
 function StaffManagement({ profile }) {
   const canEdit = profile.role === 'chef_etablissement';
+  const canAddTeacher = profile.role === 'directeur_etudes';
+  const canCreate = canEdit || canAddTeacher;
   const [staff, setStaff] = useState([]);
   const [nom, setNom] = useState('');
   const [postNom, setPostNom] = useState('');
@@ -2073,7 +2075,7 @@ function StaffManagement({ profile }) {
 
   async function saveStaff(e) {
     e.preventDefault();
-    if (!canEdit) return;
+    if (!canCreate || (canAddTeacher && (editing || fonction !== 'enseignant'))) return;
     if (!nom.trim()) { setError('Le nom est obligatoire.'); return; }
     setSaving(true); setError(''); setNotice('');
     const values = {
@@ -2081,7 +2083,7 @@ function StaffManagement({ profile }) {
       prenom: prenom.trim() || null, sexe: sexe || null,
       date_naissance: dateNaissance || null, telephone: telephone.trim() || null,
       email: email.trim() || null, adresse: adresse.trim() || null,
-      fonction, academic_grade: fonction === 'enseignant' ? (academicGrade.trim() || null) : null, type_engagement: typeEngagement,
+      fonction: canAddTeacher ? 'enseignant' : fonction, academic_grade: (canAddTeacher || fonction === 'enseignant') ? (academicGrade.trim() || null) : null, type_engagement: typeEngagement,
       date_prise_service: datePriseService || null, statut
     };
     let result;
@@ -2121,11 +2123,11 @@ function StaffManagement({ profile }) {
   return (
     <section style={styles.panel}>
       <div style={styles.panelTitle}>
-        <div><h2>Gestion des enseignants et du personnel</h2>
-          <p>Fiches administratives de tous les membres du personnel de votre établissement.</p></div>
+        <div><h2>{canAddTeacher ? 'Ajouter un enseignant' : 'Gestion des enseignants et du personnel'}</h2>
+          <p>{canAddTeacher ? 'Enregistrez un nouvel enseignant lorsque les cours ne peuvent pas être couverts par l’équipe disponible.' : 'Fiches administratives de tous les membres du personnel de votre établissement.'}</p></div>
         <button type="button" onClick={loadStaff} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button>
       </div>
-      {canEdit ? <form onSubmit={saveStaff}>
+      {canCreate ? <form onSubmit={saveStaff}>
         <h3>{editing ? 'Modifier la fiche du personnel' : 'Enregistrer un membre du personnel'}</h3>
         <div style={styles.formGrid}>
           <div style={styles.field}><label style={styles.label}>Nom *</label><input style={styles.textInput} value={nom} onChange={e=>setNom(e.target.value)} required /></div>
@@ -2136,8 +2138,8 @@ function StaffManagement({ profile }) {
           <div style={styles.field}><label style={styles.label}>Téléphone</label><input style={styles.textInput} value={telephone} onChange={e=>setTelephone(e.target.value)} /></div>
           <div style={styles.field}><label style={styles.label}>Adresse e-mail</label><input type="email" style={styles.textInput} value={email} onChange={e=>setEmail(e.target.value)} /></div>
           <div style={styles.field}><label style={styles.label}>Adresse / quartier</label><input style={styles.textInput} value={adresse} onChange={e=>setAdresse(e.target.value)} /></div>
-          <div style={styles.field}><label style={styles.label}>Fonction *</label><select style={styles.textInput} value={fonction} onChange={e=>setFonction(e.target.value)}><option value="enseignant">Enseignant</option><option value="directeur_etudes">Directeur des études</option><option value="chef_etablissement">Chef d’établissement</option><option value="charge_discipline">Chargé de discipline</option><option value="comptable">Comptable</option><option value="percepteur">Percepteur</option><option value="secretaire">Secrétaire</option><option value="autre">Autre</option></select></div>
-          {fonction === 'enseignant' && <div style={styles.field}><label style={styles.label}>Grade académique</label><input style={styles.textInput} value={academicGrade} onChange={e=>setAcademicGrade(e.target.value)} placeholder="Ex. Gradué, Licencié, Master, Docteur" /></div>}
+          {canEdit ? <div style={styles.field}><label style={styles.label}>Fonction *</label><select style={styles.textInput} value={fonction} onChange={e=>setFonction(e.target.value)}><option value="enseignant">Enseignant</option><option value="directeur_etudes">Directeur des études</option><option value="chef_etablissement">Chef d’établissement</option><option value="charge_discipline">Chargé de discipline</option><option value="comptable">Comptable</option><option value="percepteur">Percepteur</option><option value="secretaire">Secrétaire</option><option value="autre">Autre</option></select></div> : <div style={styles.field}><label style={styles.label}>Fonction</label><input style={styles.textInput} value="Enseignant" disabled /></div>}
+          {(canAddTeacher || fonction === 'enseignant') && <div style={styles.field}><label style={styles.label}>Grade académique</label><input style={styles.textInput} value={academicGrade} onChange={e=>setAcademicGrade(e.target.value)} placeholder="Ex. Gradué, Licencié, Master, Docteur" /></div>}
           <div style={styles.field}><label style={styles.label}>Type d’engagement</label><select style={styles.textInput} value={typeEngagement} onChange={e=>setTypeEngagement(e.target.value)}><option value="permanent">Permanent</option><option value="temporaire">Temporaire</option><option value="journalier">Journalier</option></select></div>
           <div style={styles.field}><label style={styles.label}>Date de prise de service</label><input type="date" style={styles.textInput} value={datePriseService} onChange={e=>setDatePriseService(e.target.value)} /></div>
           <div style={styles.field}><label style={styles.label}>Statut</label><select style={styles.textInput} value={statut} onChange={e=>setStatut(e.target.value)}><option value="actif">Actif</option><option value="suspendu">Suspendu</option><option value="sorti">Sorti de l’établissement</option></select></div>
@@ -2146,7 +2148,7 @@ function StaffManagement({ profile }) {
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
         <button type="submit" disabled={saving} style={styles.primaryButton}>{saving ? <LoaderCircle size={18}/> : <Plus size={18}/>} {saving ? 'Enregistrement...' : editing ? 'Enregistrer les modifications' : 'Enregistrer le membre du personnel'}</button>
         {editing && <button type="button" onClick={clearForm} style={{...styles.secondaryButton, marginLeft:8}}>Annuler</button>}
-      </form> : <div style={styles.note}>Consultation uniquement : seul le chef d’établissement peut créer ou modifier les fiches du personnel.</div>}
+      </form> : <div style={styles.note}>Consultation uniquement : le chef d’établissement gère les fiches du personnel.</div>}
       <div style={{...styles.panelTitle, marginTop:24}}>
         <div><h3>Liste du personnel</h3><p>{staff.length} membre(s) enregistré(s).</p></div>
       </div>
