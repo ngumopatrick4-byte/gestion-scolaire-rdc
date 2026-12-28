@@ -2058,6 +2058,7 @@ function StaffManagement({ profile }) {
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(null);
   const [selectedStaff, setSelectedStaff] = useState(null);
+  const [activeSection, setActiveSection] = useState('register');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -2084,6 +2085,7 @@ function StaffManagement({ profile }) {
   }
 
   function editStaff(person) {
+    setActiveSection('register');
     setEditing(person);
     setNom(person.nom || ''); setPostNom(person.post_nom || '');
     setPrenom(person.prenom || ''); setSexe(person.sexe || '');
@@ -2152,6 +2154,11 @@ function StaffManagement({ profile }) {
           <p>Fiches administratives de tous les membres du personnel. L’engagement officiel relève du Chef d’établissement.</p></div>
         <button type="button" onClick={loadStaff} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button>
       </div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:10,margin:'18px 0'}}>
+        <button type="button" onClick={()=>{setActiveSection(activeSection==='register'?'':'register');setSelectedStaff(null);}} style={{...styles.secondaryButton,textAlign:'left',padding:14,border:activeSection==='register'?'2px solid #2563eb':'1px solid #dbe4f0',background:activeSection==='register'?'#eff6ff':'#fff',color:'#172b4d'}}><strong>1. Enregistrement du personnel</strong><span style={{display:'block',fontSize:12,marginTop:4}}>Ouvrir le formulaire d’enregistrement</span></button>
+        <button type="button" onClick={()=>setActiveSection(activeSection==='list'?'':'list')} style={{...styles.secondaryButton,textAlign:'left',padding:14,border:activeSection==='list'?'2px solid #2563eb':'1px solid #dbe4f0',background:activeSection==='list'?'#eff6ff':'#fff',color:'#172b4d'}}><strong>2. Liste des personnes enregistrées ({staff.length})</strong><span style={{display:'block',fontSize:12,marginTop:4}}>Consulter les fiches du personnel</span></button>
+      </div>
+      <div hidden={activeSection !== 'register'}>
       {canCreate ? <form onSubmit={saveStaff}>
         <h3>{editing ? 'Modifier la fiche du personnel' : 'Enregistrer un membre du personnel'}</h3>
         <div style={styles.formGrid}>
@@ -2174,6 +2181,8 @@ function StaffManagement({ profile }) {
         <button type="submit" disabled={saving} style={styles.primaryButton}>{saving ? <LoaderCircle size={18}/> : <Plus size={18}/>} {saving ? 'Enregistrement...' : editing ? 'Enregistrer les modifications' : 'Enregistrer le membre du personnel'}</button>
         {editing && <button type="button" onClick={clearForm} style={{...styles.secondaryButton, marginLeft:8}}>Annuler</button>}
       </form> : <div style={styles.note}>Consultation uniquement : le chef d’établissement gère les fiches du personnel.</div>}
+      </div>
+      <div hidden={activeSection !== 'list'}>
       <div style={{...styles.panelTitle, marginTop:24}}>
         <div><h3>Liste du personnel</h3><p>{staff.length} membre(s) enregistré(s).</p></div>
       </div>
@@ -2211,6 +2220,7 @@ function StaffManagement({ profile }) {
           {canEdit && <button type="button" onClick={()=>editStaff(selectedStaff)} style={styles.primaryButton}><Pencil size={15}/> Modifier la fiche de cet enseignant</button>}
         </article>
       )}
+      </div>
     </section>
   );
 }
