@@ -141,11 +141,13 @@ function SchoolDashboard({ profile, onLogout }) {
   const canManageTeam = profile.role === 'chef_etablissement';
   const canViewPersonnel = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
   const canManageAcademics = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
+  const canViewServiceBook = ['chef_etablissement', 'directeur_etudes', 'comptable'].includes(profile.role);
   const schoolSections = [
     ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
     ...(canManageAcademics ? [{ id: 'students', title: 'Gestion des élèves', description: 'Inscrire, rechercher et suivre les élèves', icon: Users }] : []),
     ...(canViewPersonnel ? [{ id: 'personnel', title: 'Gestion des enseignants et du personnel', description: 'Enregistrer et consulter les fiches du personnel', icon: Users }] : []),
     ...(canManageAcademics ? [{ id: 'assignments', title: 'Affectation des enseignants', description: 'Affecter les enseignants aux classes et aux cours', icon: GraduationCap }] : []),
+    ...(canViewServiceBook ? [{ id: 'service_book', title: 'Cahier de suivi des prestations', description: 'Enregistrer les présences et les heures réellement prestées', icon: ClipboardList }] : []),
     ...(canManageTeam ? [{ id: 'school_settings', title: 'Profil de l’établissement', description: 'Choisir et modifier le type d’école', icon: Building2 }] : []),
     { id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard },
     ...(canPay ? [{ id: 'plans', title: 'Forfaits et paiement', description: 'Voir les tarifs et déclarer un paiement', icon: Wallet }] : []),
@@ -270,6 +272,7 @@ function SchoolDashboard({ profile, onLogout }) {
         {activeSection === 'students' && canManageAcademics && <StudentManagement profile={profile} />}
         {activeSection === 'personnel' && canViewPersonnel && <StaffManagement profile={profile} />}
         {activeSection === 'assignments' && canManageAcademics && <TeacherAssignments profile={profile} />}
+        {activeSection === 'service_book' && canViewServiceBook && <TeacherServiceBook profile={profile} />}
         {activeSection === 'school_settings' && canManageTeam && <SchoolTypeSettings profile={profile} />}
         </>}
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
@@ -1614,6 +1617,150 @@ function TeacherAssignments({ profile }) {
     </section>
   );
 }
+
+function TeacherServiceBook({ profile }) {
+  const canRecord = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
+  const [workDate, setWorkDate] = useState(new Date().toISOString().slice(0, 10));
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [savingId, setSavingId] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function loadBook() {
+    if (!profile.school_id || !workDate) return;
+    setLoading(true); setError(''); setNotice('');
+    const [a, staff, classes, subjects] = await Promise.all([
+      supabase.from('teacher_assignments').select('id,staff_id,class_id,subject_id,weekly_hours').eq('school_uuid', profile.school_id).eq('is_active', true),
+      supabase.from('staff').select('id,nom,post_nom,prenom,academic_grade').eq('school_uuid', profile.school_id),
+      supabase.from('classes').select('id,grade,name,section,option').eq('school_uuid', profile.school_id),
+      supabase.from('subjects').select('id,name').eq('school_uuid', profile.school_id)
+    ]);
+    const failed = [a, staff, classes, subjects].find(result => result.error);
+    if (failed) {
+      setError('Chargement du cahier impossible : ' + failed.error.message);
+      setLoading(false); return;
+    }
+    const assignments = a.data || [];
+    if (canRecord && assignments.length) {
+      const defaults = assignments.map(item => ({
+        school_uuid: profile.school_id,
+        assignment_id: item.id,
+        attendance_date: workDate,
+        status: 'absent',
+        hours_worked: 0
+      }));
+      const { error: seedError } = await supabase.from('teacher_daily_services')
+        .upsert(defaults, { onConflict: 'school_uuid,assignment_id,attendance_date', ignoreDuplicates: true });
+      if (seedError) {
+        setError('Initialisation des absences impossible : ' + seedError.message);
+        setLoading(false); return;
+      }
+    }
+    const { data: daily, error: dailyError } = await supabase.from('teacher_daily_services')
+      .select('id,assignment_id,attendance_date,status,hours_worked,observation')
+      .eq('school_uuid', profile.school_id).eq('attendance_date', workDate);
+    if (dailyError) setError('Lecture du cahier impossible : ' + dailyError.message);
+    else {
+      const staffMap = new Map((staff.data || []).map(item => [String(item.id), item]));
+      const classMap = new Map((classes.data || []).map(item => [String(item.id), item]));
+      const subjectMap = new Map((subjects.data || []).map(item => [String(item.id), item]));
+      const assignmentMap = new Map(assignments.map(item => [item.id, item]));
+      setRows((daily || []).map(record => {
+        const assignment = assignmentMap.get(record.assignment_id);
+        const teacher = assignment ? staffMap.get(String(assignment.staff_id)) : null;
+        const schoolClass = assignment ? classMap.get(String(assignment.class_id)) : null;
+        const subject = assignment ? subjectMap.get(String(assignment.subject_id)) : null;
+        return {
+          ...record,
+          weekly_hours: assignment?.weekly_hours || 0,
+          teacher_name: teacher ? [teacher.nom, teacher.post_nom, teacher.prenom].filter(Boolean).join(' ') : 'Enseignant',
+          academic_grade: teacher?.academic_grade || '',
+          class_name: schoolClass ? [schoolClass.grade || schoolClass.name, schoolClass.section, schoolClass.option].filter(Boolean).join(' - ') : 'Classe',
+          subject_name: subject?.name || 'Matière'
+        };
+      }).sort((x,y)=>x.teacher_name.localeCompare(y.teacher_name,'fr')));
+    }
+    setLoading(false);
+  }
+
+  useEffect(() => { loadBook(); }, [workDate]);
+
+  function changeRow(id, changes) {
+    setRows(current => current.map(item => item.id === id ? { ...item, ...changes } : item));
+  }
+
+  async function saveRow(item) {
+    if (!canRecord) return;
+    const hours = item.status === 'present' ? Number(item.hours_worked) : 0;
+    if (item.status === 'present' && (!Number.isFinite(hours) || hours <= 0 || hours > 24)) {
+      setError('Pour une présence, indiquez un nombre d’heures supérieur à 0 et inférieur ou égal à 24.');
+      return;
+    }
+    setSavingId(item.id); setError(''); setNotice('');
+    const { error: saveError } = await supabase.from('teacher_daily_services').update({
+      status: item.status,
+      hours_worked: hours,
+      observation: item.observation?.trim() || null,
+      recorded_by: profile.id || null,
+      updated_at: new Date().toISOString()
+    }).eq('id', item.id).eq('school_uuid', profile.school_id);
+    if (saveError) setError('Enregistrement impossible : ' + saveError.message);
+    else {
+      setNotice('Prestation enregistrée pour ' + item.teacher_name + '.');
+      await loadBook();
+    }
+    setSavingId('');
+  }
+
+  const totalPlanned = rows.reduce((sum,item)=>sum+Number(item.weekly_hours || 0),0);
+  const totalDone = rows.reduce((sum,item)=>sum+(item.status === 'present' ? Number(item.hours_worked || 0) : 0),0);
+  const presentCount = rows.filter(item=>item.status === 'present').length;
+  const absentCount = rows.filter(item=>item.status === 'absent').length;
+
+  return (
+    <section style={styles.panel}>
+      <div className={styles.panelTitle}>
+        <div><h2>Cahier de suivi des prestations</h2><p>Le directeur des études enregistre la présence et les heures réellement prestées chaque jour.</p></div>
+        <button type="button" onClick={loadBook} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
+      </div>
+      <div style={styles.field}>
+        <label style={styles.label}>Date du cahier</label>
+        <input type="date" style={styles.textInput} value={workDate} onChange={e=>setWorkDate(e.target.value)} />
+      </div>
+      {error && <p style={styles.error}>{error}</p>}
+      {notice && <p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
+      {loading ? <p style={styles.muted}>Chargement des prestations...</p> : rows.length === 0 ?
+        <div style={styles.empty}>Aucune affectation active n’est disponible pour cette date. Vérifiez d’abord les affectations des enseignants.</div> : <>
+          <div style={styles.note}>Les lignes sont initialisées automatiquement avec le statut « Absent ». Le directeur des études doit signaler « Présent » et saisir les heures effectuées pour chaque enseignant.</div>
+          <div style={styles.formGrid}>
+            <article style={styles.planCard}><strong>{rows.length}</strong><p style={styles.planDescription}>Prestations prévues</p></article>
+            <article style={styles.planCard}><strong>{presentCount}</strong><p style={styles.planDescription}>Présents</p></article>
+            <article style={styles.planCard}><strong>{absentCount}</strong><p style={styles.planDescription}>Absents par défaut</p></article>
+            <article style={styles.planCard}><strong>{totalDone.toLocaleString('fr-FR')} h</strong><p style={styles.planDescription}>Heures réellement prestées</p></article>
+          </div>
+          <div style={styles.planList}>
+            {rows.map(item=><article key={item.id} style={styles.planCard}>
+              <div style={styles.planTop}>
+                <div><h3>{item.teacher_name}</h3><p style={styles.planDescription}>{item.class_name} · {item.subject_name}</p></div>
+                <span style={item.status === 'present' ? styles.activeBadge : styles.inactiveBadge}>{item.status === 'present' ? 'Présent' : 'Absent'}</span>
+              </div>
+              <p style={styles.planDescription}>Grade : {item.academic_grade || 'Non renseigné'} · Volume prévu : {item.weekly_hours} h/semaine</p>
+              <div style={styles.formGrid}>
+                <div style={styles.field}><label style={styles.label}>Présence</label><select disabled={!canRecord} style={styles.textInput} value={item.status} onChange={e=>changeRow(item.id,{status:e.target.value,hours_worked:e.target.value==='absent'?'0':item.hours_worked})}><option value="absent">Absent</option><option value="present">Présent</option></select></div>
+                <div style={styles.field}><label style={styles.label}>Heures réellement prestées</label><input disabled={!canRecord || item.status==='absent'} type="number" min="0" max="24" step="0.5" style={styles.textInput} value={item.status==='absent'?'0':item.hours_worked} onChange={e=>changeRow(item.id,{hours_worked:e.target.value})}/></div>
+                <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Observation</label><input disabled={!canRecord} style={styles.textInput} value={item.observation || ''} onChange={e=>changeRow(item.id,{observation:e.target.value})} placeholder="Observation facultative du directeur des études"/></div>
+              </div>
+              {canRecord && <button type="button" disabled={savingId===item.id} onClick={()=>saveRow(item)} style={styles.primaryButton}>{savingId===item.id?<LoaderCircle size={17}/>:<CheckCircle2 size={17}/>} Enregistrer cette prestation</button>}
+            </article>)}
+          </div>
+          <div style={styles.note}>Total des heures prestées pour cette date : <strong>{totalDone.toLocaleString('fr-FR')} h</strong>. Le volume hebdomadaire sert de référence d’affectation ; la paie sera calculée à partir des heures réellement validées, du tarif lié au grade et des primes validées par le chef d’établissement.</div>
+        </>}
+      {!canRecord && <p style={styles.note}>Consultation uniquement : le directeur des études ou le chef d’établissement peut enregistrer les prestations.</p>}
+    </section>
+  );
+}
+
 
 function StaffManagement({ profile }) {
   const canEdit = profile.role === 'chef_etablissement';
