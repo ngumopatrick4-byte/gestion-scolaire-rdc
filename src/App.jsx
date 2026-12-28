@@ -294,14 +294,16 @@ function AcademicManagement({ profile }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [academicSection, setAcademicSection] = useState('menu');
+  const [schoolType, setSchoolType] = useState('complexe');
   const canManageYears = profile.role === 'chef_etablissement';
 
   async function loadAcademicData() {
     setLoading(true);
     setError('');
-    const [y, c] = await Promise.all([
+    const [y, c, school] = await Promise.all([
       supabase.from('school_years').select('id,name,start_date,end_date,is_current').eq('school_uuid', profile.school_id).order('name', { ascending: false }),
-      supabase.from('classes').select('id,name,level_type,grade,section,option,capacity,school_year_id').eq('school_uuid', profile.school_id).order('name')
+      supabase.from('classes').select('id,name,level_type,grade,section,option,capacity,school_year_id').eq('school_uuid', profile.school_id).order('name'),
+      supabase.from('schools').select('school_type').eq('school_uuid', profile.school_id).maybeSingle()
     ]);
     if (y.error) setError('Années scolaires : ' + y.error.message);
     else {
@@ -316,6 +318,12 @@ function AcademicManagement({ profile }) {
     }
     if (c.error) setError('Classes : ' + c.error.message);
     else setClasses(c.data || []);
+    if (school.error) setError('Type d’établissement : ' + school.error.message);
+    else if (school.data?.school_type) {
+      setSchoolType(school.data.school_type);
+      if (school.data.school_type === 'secondaire') { setLevelType('secondaire'); setGrade('1re secondaire'); }
+      else if (school.data.school_type === 'primaire') { setLevelType('primaire'); setGrade('1re primaire'); }
+    }
     setLoading(false);
   }
 
@@ -497,7 +505,7 @@ function AcademicManagement({ profile }) {
                 </select></div>
               <div style={styles.field}><label style={styles.label}>Niveau d’enseignement</label>
                 <select style={styles.textInput} value={levelType} onChange={e=>{setLevelType(e.target.value);setGrade(e.target.value==='primaire'?'1re primaire':e.target.value==='education_base'?'7e éducation de base':'1re secondaire');}}>
-                  <option value="primaire">Primaire</option><option value="education_base">Éducation de base</option><option value="secondaire">Secondaire</option>
+                  {(schoolType === 'primaire' || schoolType === 'complexe') && <option value="primaire">Primaire</option>}{(schoolType === 'complexe') && <option value="education_base">Éducation de base</option>}{(schoolType === 'secondaire' || schoolType === 'complexe') && <option value="secondaire">Secondaire</option>}
                 </select></div>
               <div style={styles.field}><label style={styles.label}>Classe / grade</label>
                 <input style={styles.textInput} value={grade} onChange={e=>setGrade(e.target.value)} placeholder="Ex. 1re primaire, 7e, 1re secondaire" required /></div>
@@ -1010,6 +1018,7 @@ function TrialManagement() {
 function StudentManagement({ profile }) {
   const [years, setYears] = useState([]);
   const [schoolName, setSchoolName] = useState('');
+  const [schoolType, setSchoolType] = useState('secondaire');
   const [prefectName, setPrefectName] = useState('');
   const [directorName, setDirectorName] = useState('');
   const [classes, setClasses] = useState([]);
@@ -1349,6 +1358,8 @@ function TeacherAssignments({ profile }) {
   const [subjectName, setSubjectName] = useState('');
   const [subjectCode, setSubjectCode] = useState('');
   const [subjectLevel, setSubjectLevel] = useState('');
+  const [subjectOption, setSubjectOption] = useState('');
+  const [schoolType, setSchoolType] = useState('complexe');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -1360,14 +1371,15 @@ function TeacherAssignments({ profile }) {
   async function loadData() {
     setLoading(true);
     setError('');
-    const [y, c, t, s, a] = await Promise.all([
+    const [y, c, t, s, a, school] = await Promise.all([
       supabase.from('school_years').select('id,name,is_current').eq('school_uuid', profile.school_id).order('name', { ascending: false }),
-      supabase.from('classes').select('id,name,school_year_id').eq('school_uuid', profile.school_id).order('name'),
-      supabase.from('staff').select('id,matricule,nom,post_nom,prenom,fonction,statut').eq('school_uuid', profile.school_id).eq('fonction', 'enseignant').eq('statut', 'actif').order('nom'),
-      supabase.from('subjects').select('id,name,code,education_level').eq('school_uuid', profile.school_id).order('name'),
-      supabase.from('teacher_assignments').select('id,staff_id,class_id,subject_id,weekly_hours,is_active,created_at').eq('school_uuid', profile.school_id).order('created_at', { ascending: false })
+      supabase.from('classes').select('id,name,school_year_id,level_type,grade,option').eq('school_uuid', profile.school_id).order('name'),
+      supabase.from('staff').select('id,matricule,nom,post_nom,prenom,fonction,statut').eq('school_uuid', profile.school_id).ilike('fonction', 'enseignant').ilike('statut', 'actif').order('nom'),
+      supabase.from('subjects').select('id,name,code,education_level,option_name').eq('school_uuid', profile.school_id).order('name'),
+      supabase.from('teacher_assignments').select('id,staff_id,class_id,subject_id,weekly_hours,is_active,created_at').eq('school_uuid', profile.school_id).order('created_at', { ascending: false }),
+      supabase.from('schools').select('school_type').eq('school_uuid', profile.school_id).maybeSingle()
     ]);
-    const failed = [y, c, t, s, a].find(result => result.error);
+    const failed = [y, c, t, s, a, school].find(result => result.error);
     if (failed) setError('Chargement impossible : ' + failed.error.message);
     else {
       const yearRows = y.data || [];
@@ -1376,6 +1388,7 @@ function TeacherAssignments({ profile }) {
       setTeachers(t.data || []);
       setSubjects(s.data || []);
       setAssignments(a.data || []);
+      setSchoolType(school.data?.school_type || 'complexe');
       const current = yearRows.find(item => item.is_current) || yearRows[0];
       if (current && !selectedYear) setSelectedYear(String(current.id));
       if (!selectedSubject && (s.data || []).length) setSelectedSubject(String(s.data[0].id));
@@ -1393,14 +1406,15 @@ function TeacherAssignments({ profile }) {
       school_uuid: profile.school_id,
       name: subjectName.trim(),
       code: subjectCode.trim() || null,
-      education_level: subjectLevel || null
+      education_level: subjectLevel || (schoolType === 'secondaire' ? 'secondaire' : null),
+      option_name: subjectOption.trim() || null
     });
     if (insertError) setError(insertError.code === '23505'
       ? 'Cette matière existe déjà dans votre établissement.'
       : 'Création de la matière impossible : ' + insertError.message);
     else {
       setNotice('Matière enregistrée avec succès.');
-      setSubjectName(''); setSubjectCode(''); setSubjectLevel('');
+      setSubjectName(''); setSubjectCode(''); setSubjectLevel(''); setSubjectOption('');
       await loadData();
     }
     setSaving(false);
@@ -1480,13 +1494,13 @@ function TeacherAssignments({ profile }) {
           <div style={styles.formGrid}>
             <div style={styles.field}><label style={styles.label}>Nom de la matière *</label><input style={styles.textInput} value={subjectName} onChange={e=>setSubjectName(e.target.value)} placeholder="Ex. Mathématiques" required /></div>
             <div style={styles.field}><label style={styles.label}>Code (facultatif)</label><input style={styles.textInput} value={subjectCode} onChange={e=>setSubjectCode(e.target.value)} placeholder="Ex. MATH" /></div>
-            <div style={styles.field}><label style={styles.label}>Niveau concerné</label><select style={styles.textInput} value={subjectLevel} onChange={e=>setSubjectLevel(e.target.value)}><option value="">Tous les niveaux</option><option value="primaire">Primaire</option><option value="education_base">Éducation de base</option><option value="secondaire">Secondaire</option></select></div>
+            <div style={styles.field}><label style={styles.label}>Niveau concerné</label><select style={styles.textInput} value={subjectLevel} onChange={e=>setSubjectLevel(e.target.value)}>{(schoolType === 'primaire' || schoolType === 'complexe') && <option value="primaire">Primaire</option>}{schoolType === 'complexe' && <option value="education_base">Éducation de base</option>}{(schoolType === 'secondaire' || schoolType === 'complexe') && <option value="secondaire">Secondaire</option>}</select></div>{schoolType !== 'primaire' && <div style={styles.field}><label style={styles.label}>Option (pour le secondaire, facultatif)</label><input style={styles.textInput} value={subjectOption} onChange={e=>setSubjectOption(e.target.value)} placeholder="Ex. Pédagogie, Scientifique, Commerciale" /></div>}
           </div>
           <button type="submit" disabled={saving || !subjectName.trim()} style={styles.primaryButton}><Plus size={17} /> Ajouter la matière</button>
         </form>
         <p style={styles.planDescription}>{subjects.length} matière(s) enregistrée(s).</p>
         <div style={{...styles.planList, marginBottom:22}}>
-          {subjects.map(item=><article key={item.id} style={styles.planCard}><strong>{item.name}</strong><p style={styles.planDescription}>{item.code || 'Sans code'} · {item.education_level || 'Tous les niveaux'}</p></article>)}
+          {subjects.map(item=><article key={item.id} style={styles.planCard}><strong>{item.name}</strong><p style={styles.planDescription}>{item.code || 'Sans code'} · {item.education_level || 'Tous les niveaux'}{item.option_name ? ' · Option : ' + item.option_name : ''}</p></article>)}
         </div>
         <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}} />
         <h3>2. Nouvelle affectation</h3>
@@ -1498,7 +1512,7 @@ function TeacherAssignments({ profile }) {
             <div style={styles.field}><label style={styles.label}>Année scolaire *</label><select style={styles.textInput} value={selectedYear} onChange={e=>{setSelectedYear(e.target.value);setSelectedClass('');}} required>{years.map(item=><option key={item.id} value={item.id}>{item.name}{item.is_current?' (en cours)':''}</option>)}</select></div>
             <div style={styles.field}><label style={styles.label}>Classe *</label><select style={styles.textInput} value={selectedClass} onChange={e=>setSelectedClass(e.target.value)} required><option value="">Choisir une classe</option>{visibleClasses.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
             <div style={styles.field}><label style={styles.label}>Enseignant *</label><select style={styles.textInput} value={selectedTeacher} onChange={e=>setSelectedTeacher(e.target.value)} required><option value="">Choisir un enseignant</option>{teachers.map(item=><option key={item.id} value={item.id}>{[item.nom,item.post_nom,item.prenom].filter(Boolean).join(' ')} · {item.matricule}</option>)}</select></div>
-            <div style={styles.field}><label style={styles.label}>Matière *</label><select style={styles.textInput} value={selectedSubject} onChange={e=>setSelectedSubject(e.target.value)} required>{subjects.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
+            <div style={styles.field}><label style={styles.label}>Matière *</label><select style={styles.textInput} value={selectedSubject} onChange={e=>setSelectedSubject(e.target.value)} required>{subjects.filter(item => { const cls = visibleClasses.find(row => String(row.id) === String(selectedClass)); return (!item.education_level || !cls || item.education_level === cls.level_type) && (!item.option_name || !cls?.option || item.option_name.toLowerCase() === String(cls.option).toLowerCase()); }).map(item=><option key={item.id} value={item.id}>{item.name}{item.option_name ? ' · ' + item.option_name : ''}</option>)}</select></div>
             <div style={styles.field}><label style={styles.label}>Heures par semaine *</label><input type="number" min="0.5" max="60" step="0.5" style={styles.textInput} value={weeklyHours} onChange={e=>setWeeklyHours(e.target.value)} required /></div>
           </div>
           {visibleClasses.length === 0 && <p style={styles.note}>Aucune classe n’est enregistrée pour {selectedYearName}. Sélectionnez une autre année ou créez ses classes.</p>}
@@ -1696,7 +1710,7 @@ function UserManagement({ profile }) {
     e.preventDefault();
     setSaving(true); setError(''); setNotice('');
     const body = {
-      mode, school_name: schoolName, school_id: schoolId,
+      mode, school_name: schoolName, school_type: schoolType, school_id: schoolId,
       full_name: fullName, email, password, phone, role
     };
     const { data, error: invokeError } = await supabase.functions.invoke('created-school-user', { body });
@@ -1726,6 +1740,8 @@ function UserManagement({ profile }) {
         {mode === 'create_school' ? <div style={styles.field}>
           <label style={styles.label}>Nom de l’établissement</label>
           <input style={styles.textInput} value={schoolName} onChange={e=>setSchoolName(e.target.value)} required placeholder="Nom de l’école" />
+          <label style={styles.label}>Type d’établissement</label>
+          <select style={styles.textInput} value={schoolType} onChange={e=>setSchoolType(e.target.value)} required><option value="primaire">École primaire</option><option value="secondaire">École secondaire</option><option value="complexe">Complexe scolaire (primaire et secondaire)</option></select>
         </div> : isSuper ? <div style={styles.field}>
           <label style={styles.label}>Établissement</label>
           <select style={styles.textInput} value={schoolId} onChange={e=>setSchoolId(e.target.value)} required>
