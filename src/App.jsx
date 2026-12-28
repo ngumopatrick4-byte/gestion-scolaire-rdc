@@ -1838,6 +1838,7 @@ function ClassTimetable({ profile }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [activeSection, setActiveSection] = useState('grid');
 
   const dayNames = {1:'Lundi',2:'Mardi',3:'Mercredi',4:'Jeudi',5:'Vendredi',6:'Samedi'};
   const slotsForDay = (day) => {
@@ -1921,11 +1922,6 @@ function ClassTimetable({ profile }) {
       {error && <p style={styles.error}>{error}</p>}
       {notice && <p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
       {loading ? <p style={styles.muted}>Chargement des classes et affectations...</p> : <>
-        <div style={styles.note}>
-          <strong>Horaires retenus</strong><br/>
-          Lundi, mercredi et vendredi : 07:30–12:00 et 14:00–16:30, pause 09:10–09:30.<br/>
-          Mardi, jeudi et samedi : 07:30–12:50, pause 10:00–10:20.
-        </div>
         <div style={styles.formGrid}>
           <div style={styles.field}><label style={styles.label}>Année scolaire</label>
             <select style={styles.textInput} value={selectedYear} onChange={e=>{setSelectedYear(e.target.value);setSelectedClass('');setAssignmentId('');}}>
@@ -1933,7 +1929,7 @@ function ClassTimetable({ profile }) {
             </select>
           </div>
           <div style={styles.field}><label style={styles.label}>Classe</label>
-            <select style={styles.textInput} value={selectedClass} onChange={e=>{setSelectedClass(e.target.value);setAssignmentId('');}}>
+            <select style={styles.textInput} value={selectedClass} onChange={e=>{setSelectedClass(e.target.value);setAssignmentId('');setActiveSection('grid');}}>
               <option value="">Choisir une classe</option>{yearClasses.map(x=><option key={x.id} value={x.id}>{x.name}{x.option?' · '+x.option:''}</option>)}
             </select>
           </div>
@@ -1943,42 +1939,64 @@ function ClassTimetable({ profile }) {
             </select>
           </div>
         </div>
-        <div style={{borderTop:'1px solid #e2e8f0',margin:'18px 0'}}/>
-        <h3>Ajouter un cours</h3>
-        {!selectedClass ? <p style={styles.note}>Sélectionnez d’abord une classe pour afficher ses affectations et construire son emploi du temps.</p> : classAssignments.length===0 ? <p style={styles.note}>Aucune affectation active n’est enregistrée pour cette classe. Affectez d’abord les enseignants et les matières.</p> :
-          <form onSubmit={addEntry}>
-            <div style={styles.formGrid}>
-              <div style={styles.field}><label style={styles.label}>Matière et enseignant</label>
-                <select style={styles.textInput} value={assignmentId} onChange={e=>setAssignmentId(e.target.value)} required>
-                  <option value="">Choisir une affectation</option>{classAssignments.map(x=><option key={x.id} value={x.id}>{subjectName(x.subject_id)} — {personName(x.staff_id)}</option>)}
-                </select>
-              </div>
-              <div style={styles.field}><label style={styles.label}>Créneau de 50 minutes</label>
-                <select style={styles.textInput} value={periodNo} onChange={e=>setPeriodNo(e.target.value)}>
-                  {slotsForDay(weekday).map(x=><option key={x.no} value={x.no}>{x.label}</option>)}
-                </select>
-              </div>
-            </div>
-            <button type="submit" disabled={saving||!assignmentId||!selectedClass} style={styles.primaryButton}>{saving?'Enregistrement...':'Ajouter au planning'}</button>
-          </form>
-        }
-        <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}}/>
-        <h3>Grille de {classLabel(selectedClass)} — {dayNames[weekday]}</h3>
-        {!selectedClass ? <div style={styles.empty}>Sélectionnez une classe pour afficher sa grille.</div> :
-          <div style={styles.planList}>
-            {slotsForDay(weekday).map(slot=>{
-              const row=dayEntries.find(x=>Number(x.period_no)===slot.no);
-              const assignment=assignments.find(x=>x.id===row?.assignment_id);
-              return <article key={slot.no} style={styles.planCard}>
-                <div style={styles.planTop}><strong>{slot.label}</strong>
-                  {row ? <span style={styles.activeBadge}>Programmé</span> : <span style={styles.pendingBadge}>Libre</span>}
-                </div>
-                {row && <><p style={styles.planDescription}>{subjectName(assignment?.subject_id)} · {personName(assignment?.staff_id)}</p>
-                  <button type="button" disabled={saving} onClick={()=>removeEntry(row.id)} style={styles.secondaryButton}>Retirer ce cours</button></>}
-              </article>;
-            })}
+        <div style={{display:'flex',flexWrap:'wrap',gap:8,margin:'18px 0'}}>
+          <button type="button" onClick={()=>setActiveSection('grid')} style={activeSection==='grid'?styles.primaryButton:styles.secondaryButton}>Grille de la classe</button>
+          <button type="button" onClick={()=>setActiveSection('add')} style={activeSection==='add'?styles.primaryButton:styles.secondaryButton}>Ajouter un cours</button>
+          <button type="button" onClick={()=>setActiveSection('hours')} style={activeSection==='hours'?styles.primaryButton:styles.secondaryButton}>Horaires retenus</button>
+        </div>
+        <div style={{display:activeSection==='hours'?'block':'none'}}>
+          <h3>Horaires de fonctionnement</h3>
+          <div style={styles.note}>
+            <strong>Lundi, mercredi et vendredi</strong><br/>
+            Matin : 07:30–12:00 · Pause : 09:10–09:30<br/>
+            Après-midi : 14:00–16:30<br/><br/>
+            <strong>Mardi, jeudi et samedi</strong><br/>
+            Matin : 07:30–12:50 · Pause : 10:00–10:20<br/><br/>
+            Chaque leçon dure 50 minutes.
           </div>
-        }
+        </div>
+        <div style={{display:activeSection==='add'?'block':'none'}}>
+          <h3>Ajouter un cours au planning</h3>
+          {!selectedClass ? <p style={styles.note}>Sélectionnez d’abord une classe pour afficher ses affectations.</p> : classAssignments.length===0 ? <p style={styles.note}>Aucune affectation active n’est enregistrée pour cette classe. Affectez d’abord les enseignants et les matières.</p> :
+            <form onSubmit={addEntry}>
+              <div style={styles.formGrid}>
+                <div style={styles.field}><label style={styles.label}>Matière et enseignant</label>
+                  <select style={styles.textInput} value={assignmentId} onChange={e=>setAssignmentId(e.target.value)} required>
+                    <option value="">Choisir une affectation</option>{classAssignments.map(x=><option key={x.id} value={x.id}>{subjectName(x.subject_id)} — {personName(x.staff_id)}</option>)}
+                  </select>
+                </div>
+                <div style={styles.field}><label style={styles.label}>Créneau de 50 minutes</label>
+                  <select style={styles.textInput} value={periodNo} onChange={e=>setPeriodNo(e.target.value)}>
+                    {slotsForDay(weekday).map(x=><option key={x.no} value={x.no}>{x.label}</option>)}
+                  </select>
+                </div>
+              </div>
+              <button type="submit" disabled={saving||!assignmentId||!selectedClass} style={styles.primaryButton}>{saving?'Enregistrement...':'Ajouter au planning'}</button>
+            </form>
+          }
+        </div>
+        <div style={{display:activeSection==='grid'?'block':'none'}}>
+          <h3>Grille de la classe — {dayNames[weekday]}</h3>
+          {!selectedClass ? <div style={styles.empty}>Sélectionnez une classe pour afficher sa grille.</div> :
+            <div style={styles.planList}>
+              {slotsForDay(weekday).map(slot=>{
+                const row=dayEntries.find(x=>Number(x.period_no)===slot.no);
+                const assignment=assignments.find(x=>x.id===row?.assignment_id);
+                return <article key={slot.no} style={styles.planCard}>
+                  <div style={styles.planTop}><strong>{slot.label}</strong>
+                    {row ? <span style={styles.activeBadge}>Programmé</span> : <span style={styles.pendingBadge}>Libre</span>}
+                  </div>
+                  {row && <><p style={styles.planDescription}>{subjectName(assignment?.subject_id)} · {personName(assignment?.staff_id)}</p>
+                    <button type="button" disabled={saving} onClick={()=>removeEntry(row.id)} style={styles.secondaryButton}>Retirer ce cours</button></>}
+                </article>;
+              })}
+            </div>
+          }
+        </div>
+        <div style={{...styles.note,marginTop:18}}>
+          <strong>Contrôle automatique</strong><br/>
+          Un même enseignant ne peut pas être programmé dans deux classes au même moment. Une classe ne peut pas recevoir deux cours simultanément. La direction des études et le chef d’établissement peuvent modifier les créneaux.
+        </div>
       </>}
       <div style={styles.note}>Un même enseignant ne pourra pas être programmé dans deux classes au même moment. Une classe ne pourra pas recevoir deux cours simultanément. Les créneaux restent modifiables par la direction des études et le chef d’établissement.</div>
     </section>
