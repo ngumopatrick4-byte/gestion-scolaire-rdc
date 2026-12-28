@@ -1565,7 +1565,7 @@ function TeacherAssignments({ profile }) {
             <div style={styles.field}><label style={styles.label}>Classe *</label><select style={styles.textInput} value={selectedClass} onChange={e=>setSelectedClass(e.target.value)} required><option value="">Choisir une classe</option>{visibleClasses.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
             <div style={styles.field}><label style={styles.label}>Enseignant *</label><select style={styles.textInput} value={selectedTeacher} onChange={e=>setSelectedTeacher(e.target.value)} required><option value="">Choisir un enseignant</option>{teachers.map(item=><option key={item.id} value={item.id}>{[item.nom,item.post_nom,item.prenom].filter(Boolean).join(' ')} · {item.matricule}</option>)}</select></div>
             <div style={styles.field}><label style={styles.label}>Matière *</label><select style={styles.textInput} value={selectedSubject} onChange={e=>setSelectedSubject(e.target.value)} required>{subjects.filter(item => { const cls = visibleClasses.find(row => String(row.id) === String(selectedClass)); return (!item.education_level || !cls || item.education_level === cls.level_type) && (!item.option_name || !cls?.option || item.option_name.toLowerCase() === String(cls.option).toLowerCase()); }).map(item=><option key={item.id} value={item.id}>{item.name}{item.option_name ? ' · ' + item.option_name : ''}</option>)}</select></div>
-            <div style={styles.field}><label style={styles.label}>Heures par semaine *</label><input type="number" min="0.5" max="60" step="0.5" style={styles.textInput} value={weeklyHours} onChange={e=>setWeeklyHours(e.target.value)} required /></div>
+            <div style={styles.field}><label style={styles.label}>Nombre d’heures hebdomadaires pour cette matière *</label><input type="number" min="0.5" max="60" step="0.5" style={styles.textInput} value={weeklyHours} onChange={e=>setWeeklyHours(e.target.value)} required /></div>
           </div>
           {visibleClasses.length === 0 && <p style={styles.note}>Aucune classe n’est enregistrée pour {selectedYearName}. Sélectionnez une autre année ou créez ses classes.</p>}
           <button type="submit" disabled={saving || visibleClasses.length===0 || !selectedClass} style={styles.primaryButton}><Plus size={17} /> Enregistrer l’affectation</button>
@@ -1575,7 +1575,7 @@ function TeacherAssignments({ profile }) {
         {assignments.length === 0 ? <div style={styles.empty}>Aucune affectation n’a encore été enregistrée.</div> :
           <div style={styles.planList}>{assignments.map(item=><article key={item.id} style={styles.planCard}>
             <div style={styles.planTop}><div><h3>{teacherName(item.staff_id)}</h3><p style={styles.planDescription}>{className(item.class_id)} · {subjectNameFor(item.subject_id)}</p></div><span style={item.is_active?styles.activeBadge:styles.inactiveBadge}>{item.is_active?'Active':'Désactivée'}</span></div>
-            <p style={styles.planDescription}>Année : {yearForClass(item.class_id)} · Volume : {item.weekly_hours} h/semaine</p>
+            <p style={styles.planDescription}>Année : {yearForClass(item.class_id)} · Matière : {subjectNameFor(item.subject_id)} · Volume prévu : {item.weekly_hours} h/semaine</p>
             {item.is_active && <button type="button" disabled={saving} onClick={()=>deactivateAssignment(item)} style={styles.secondaryButton}><XCircle size={15}/> Désactiver cette affectation</button>}
           </article>)}</div>}
       </>}
