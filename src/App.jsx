@@ -1124,6 +1124,7 @@ function StudentManagement({ profile }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [studentSection, setStudentSection] = useState('menu');
+  const [selectedEnrollment, setSelectedEnrollment] = useState(null);
 
   async function loadStudents() {
     setLoading(true);
@@ -1322,6 +1323,23 @@ function StudentManagement({ profile }) {
     setSaving(false);
   }
 
+
+  function printStudentList() {
+    const esc = value => String(value || '—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    const year = years.find(y => String(y.id) === String(selectedYear));
+    const rows = visibleEnrollments.map((item,index) => {
+      const st=item.student, cl=item.schoolClass;
+      const full=[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ');
+      const sex=st.sexe==='M'?'Masculin':st.sexe==='F'?'Féminin':st.sexe;
+      const cls=cl?(cl.grade||cl.name)+(cl.section?' - '+cl.section:''):'';
+      return '<tr><td>'+(index+1)+'</td><td>'+esc(st.matricule)+'</td><td>'+esc(full)+'</td><td>'+esc(sex)+'</td><td>'+esc(st.date_naissance)+'</td><td>'+esc(st.lieu_naissance)+'</td><td>'+esc(st.adresse)+'</td><td>'+esc(st.telephone)+'</td><td>'+esc(st.responsable_nom)+'</td><td>'+esc(st.responsable_telephone)+'</td><td>'+esc(cls)+'</td><td>'+esc(item.status)+'</td></tr>';
+    }).join('');
+    const popup=window.open('','_blank');
+    if(!popup){setError('Autorisez les fenêtres contextuelles pour imprimer la liste.');return;}
+    popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Liste des élèves</title><style>@page{size:landscape;margin:10mm}body{font-family:Arial,sans-serif;font-size:10px;color:#172b4d}h1,h2,p{text-align:center}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #64748b;padding:5px;text-align:left}th{background:#eaf1fb}thead{display:table-header-group}tr{page-break-inside:avoid}</style></head><body><h1>'+esc(schoolName)+'</h1><h2>LISTE DES ÉLÈVES</h2><p>Année scolaire : '+esc(year?.name)+' — Total : '+visibleEnrollments.length+'</p><table><thead><tr><th>N°</th><th>Matricule</th><th>Nom complet</th><th>Sexe</th><th>Date naissance</th><th>Lieu naissance</th><th>Adresse</th><th>Téléphone</th><th>Responsable</th><th>Tél. responsable</th><th>Classe</th><th>Statut</th></tr></thead><tbody>'+rows+'</tbody></table><script>window.onload=function(){window.print();};</script></body></html>');
+    popup.document.close();
+  }
+
   function printStudent(item) {
     const student = item.student;
     const schoolClass = item.schoolClass;
@@ -1394,39 +1412,49 @@ function StudentManagement({ profile }) {
           {editingStudent && <button type="button" onClick={()=>{clearForm();setStudentSection('menu');}} style={{...styles.secondaryButton,marginLeft:10}}>Annuler la modification</button>}
         </form>
         </div>
+
         <div hidden={studentSection !== 'list'}>
-        <div style={{ ...styles.panelTitle, marginTop: 8 }}>
-          <div><h2>Liste des élèves</h2><p>{visibleEnrollments.length} inscription(s) pour l’année sélectionnée.</p></div>
-        </div>
-        <div style={styles.field}>
-          <label style={styles.label}>Rechercher par nom ou matricule</label>
-          <input style={styles.textInput} value={search} onChange={e => setSearch(e.target.value)} placeholder="Saisir un nom ou un matricule..." />
-        </div>
-        {visibleEnrollments.length === 0 ? <div style={styles.empty}>Aucun élève inscrit pour cette année scolaire.</div> :
-          <div style={styles.planList}>
-            {visibleEnrollments.map(item => <article key={item.id} style={styles.planCard}>
-              <div style={styles.planTop}>
-                <div><h3>{[item.student.nom, item.student.post_nom, item.student.prenom].filter(Boolean).join(' ')}</h3><span style={styles.duration}>{item.student.matricule}</span></div>
-                <span style={item.status === 'inscrit' ? styles.activeBadge : styles.pendingBadge}>{item.status === 'inscrit' ? 'Inscrit' : item.status === 'abandon' ? 'Abandon' : item.status === 'transfere' ? 'Transféré' : item.status}</span>
-              </div>
-              <p style={styles.planDescription}>Classe : {item.schoolClass ? (item.schoolClass.grade || item.schoolClass.name) + (item.schoolClass.section ? ' - ' + item.schoolClass.section : '') : 'Non définie'}</p>
-              {item.student.sexe && <p style={styles.planDescription}>Sexe : {item.student.sexe === 'M' ? 'Masculin' : item.student.sexe === 'F' ? 'Féminin' : item.student.sexe}</p>}
-              <div style={styles.planActions}>
-                <button type="button" onClick={() => startEdit(item.student)} style={styles.secondaryButton}><Pencil size={15}/> Modifier la fiche</button>
-                <button type="button" onClick={() => printStudent(item)} style={styles.secondaryButton}><CreditCard size={15}/> Imprimer la fiche</button>
-                {item.status === 'inscrit' && <button type="button" disabled={saving} onClick={() => markAbandon(item.id)} style={styles.secondaryButton}>Marquer comme abandon</button>}
-              </div>
-              {item.status === 'inscrit' && yearClasses.length > 1 && <div style={{...styles.formGrid,marginTop:12}}>
-                <div style={styles.field}><label style={styles.label}>Transférer vers une autre classe</label>
-                  <select style={styles.textInput} value={transferTargets[item.id] || ''} onChange={e=>setTransferTargets(prev=>({...prev,[item.id]:e.target.value}))}>
-                    <option value="">Choisir la classe de destination</option>
-                    {yearClasses.filter(cl=>String(cl.id)!==String(item.class_id)).map(cl=><option key={cl.id} value={cl.id}>{cl.grade || cl.name}{cl.section ? ' - '+cl.section : ''}{cl.option ? ' - '+cl.option : ''}</option>)}
-                  </select>
-                </div>
-                <div style={{display:'flex',alignItems:'end'}}><button type="button" disabled={saving || !transferTargets[item.id]} onClick={()=>transferStudent(item)} style={styles.secondaryButton}>Confirmer le transfert</button></div>
-              </div>}
-            </article>)}
-          </div>}
+          <div style={{...styles.panelTitle,marginTop:8,flexWrap:'wrap'}}>
+            <div><h2>Liste des élèves</h2><p>{visibleEnrollments.length} inscription(s) pour l’année sélectionnée.</p></div>
+            <button type="button" onClick={printStudentList} disabled={!visibleEnrollments.length} style={styles.primaryButton}><CreditCard size={16}/> Imprimer la liste en tableau</button>
+          </div>
+          <div style={styles.formGrid}>
+            <div style={styles.field}><label style={styles.label}>Année scolaire</label><select style={styles.textInput} value={selectedYear} onChange={e=>{changeYear(e.target.value);setSelectedEnrollment(null);}}>{years.map(item=><option key={item.id} value={item.id}>{item.name}{item.is_current?' (en cours)':''}</option>)}</select></div>
+            <div style={styles.field}><label style={styles.label}>Rechercher un élève</label><input style={styles.textInput} value={search} onChange={e=>{setSearch(e.target.value);setSelectedEnrollment(null);}} placeholder="Nom ou matricule..."/></div>
+          </div>
+          {visibleEnrollments.length===0 ? <div style={styles.empty}>Aucun élève inscrit pour cette année scolaire.</div> :
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:8,marginTop:14}}>
+              {visibleEnrollments.map(item=>{
+                const full=[item.student.nom,item.student.post_nom,item.student.prenom].filter(Boolean).join(' ');
+                const active=selectedEnrollment?.id===item.id;
+                return <button key={item.id} type="button" onClick={()=>setSelectedEnrollment(active?null:item)} style={{textAlign:'left',padding:'13px 15px',borderRadius:9,border:active?'2px solid #2563eb':'1px solid #dbe4f0',background:active?'#eff6ff':'#fff',color:'#172b4d',cursor:'pointer'}}>
+                  <strong style={{display:'block',fontSize:14}}>{full}</strong><small style={{color:'#64748b'}}>{item.student.matricule}</small>
+                </button>;
+              })}
+            </div>}
+          {selectedEnrollment && <article style={{...styles.planCard,marginTop:16,border:'2px solid #2563eb',background:'#f8fbff'}}>
+            <div style={styles.panelTitle}><div><h3 style={{margin:'0 0 5px'}}>{[selectedEnrollment.student.nom,selectedEnrollment.student.post_nom,selectedEnrollment.student.prenom].filter(Boolean).join(' ')}</h3><p style={styles.planDescription}>{selectedEnrollment.student.matricule}</p></div><button type="button" onClick={()=>setSelectedEnrollment(null)} style={styles.secondaryButton}>Fermer</button></div>
+            <div style={styles.formGrid}>
+              <div><strong>Sexe</strong><p style={styles.planDescription}>{selectedEnrollment.student.sexe==='M'?'Masculin':selectedEnrollment.student.sexe==='F'?'Féminin':selectedEnrollment.student.sexe||'Non renseigné'}</p></div>
+              <div><strong>Date de naissance</strong><p style={styles.planDescription}>{selectedEnrollment.student.date_naissance||'Non renseignée'}</p></div>
+              <div><strong>Lieu de naissance</strong><p style={styles.planDescription}>{selectedEnrollment.student.lieu_naissance||'Non renseigné'}</p></div>
+              <div><strong>Adresse</strong><p style={styles.planDescription}>{selectedEnrollment.student.adresse||'Non renseignée'}</p></div>
+              <div><strong>Téléphone</strong><p style={styles.planDescription}>{selectedEnrollment.student.telephone||'Non renseigné'}</p></div>
+              <div><strong>Responsable</strong><p style={styles.planDescription}>{selectedEnrollment.student.responsable_nom||'Non renseigné'}</p></div>
+              <div><strong>Téléphone du responsable</strong><p style={styles.planDescription}>{selectedEnrollment.student.responsable_telephone||'Non renseigné'}</p></div>
+              <div><strong>Classe</strong><p style={styles.planDescription}>{selectedEnrollment.schoolClass?(selectedEnrollment.schoolClass.grade||selectedEnrollment.schoolClass.name)+(selectedEnrollment.schoolClass.section?' - '+selectedEnrollment.schoolClass.section:''):'Non définie'}</p></div>
+              <div><strong>Statut</strong><p style={styles.planDescription}>{selectedEnrollment.status==='inscrit'?'Inscrit':selectedEnrollment.status==='abandon'?'Abandon':selectedEnrollment.status==='transfere'?'Transféré':selectedEnrollment.status}</p></div>
+            </div>
+            <div style={styles.planActions}>
+              <button type="button" onClick={()=>startEdit(selectedEnrollment.student)} style={styles.secondaryButton}><Pencil size={15}/> Modifier la fiche</button>
+              <button type="button" onClick={()=>printStudent(selectedEnrollment)} style={styles.secondaryButton}><CreditCard size={15}/> Imprimer la fiche</button>
+              {selectedEnrollment.status==='inscrit' && <button type="button" disabled={saving} onClick={()=>markAbandon(selectedEnrollment.id)} style={styles.secondaryButton}>Marquer comme abandon</button>}
+            </div>
+            {selectedEnrollment.status==='inscrit' && yearClasses.length>1 && <div style={{...styles.formGrid,marginTop:12}}>
+              <div style={styles.field}><label style={styles.label}>Transférer vers une autre classe</label><select style={styles.textInput} value={transferTargets[selectedEnrollment.id]||''} onChange={e=>setTransferTargets(prev=>({...prev,[selectedEnrollment.id]:e.target.value}))}><option value="">Choisir la classe de destination</option>{yearClasses.filter(cl=>String(cl.id)!==String(selectedEnrollment.class_id)).map(cl=><option key={cl.id} value={cl.id}>{cl.grade||cl.name}{cl.section?' - '+cl.section:''}{cl.option?' - '+cl.option:''}</option>)}</select></div>
+              <div style={{display:'flex',alignItems:'end'}}><button type="button" disabled={saving||!transferTargets[selectedEnrollment.id]} onClick={()=>transferStudent(selectedEnrollment)} style={styles.secondaryButton}>Confirmer le transfert</button></div>
+            </div>}
+          </article>}
         </div>
       </>}
     </section>
