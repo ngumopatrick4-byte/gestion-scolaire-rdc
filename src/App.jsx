@@ -1036,7 +1036,8 @@ function StudentManagement({ profile }) {
     else {
       setYears(y.data || []);
       const current = (y.data || []).find(item => item.is_current) || (y.data || [])[0];
-      if (current) setSelectedYear(String(current.id));
+      const selectedStillExists = (y.data || []).some(item => String(item.id) === String(selectedYear));
+      if (current && (!selectedYear || !selectedStillExists)) setSelectedYear(String(current.id));
     }
     if (c.error) setError('Classes : ' + c.error.message);
     else setClasses(c.data || []);
