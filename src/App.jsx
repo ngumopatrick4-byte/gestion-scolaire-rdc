@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from './supabaseClient.js';
 import {
-  GraduationCap, Eye, EyeOff, Lock, Mail, LogOut, School,
+  GraduationCap, Eye, EyeOff, Lock, Mail, LogOut, School, CalendarDays,
   ShieldCheck, LoaderCircle, CreditCard, Plus, Pencil, RefreshCw,
   CheckCircle2, XCircle, LayoutGrid, ArrowLeft, Building2, Users, Wallet, Gift
 } from 'lucide-react';
@@ -286,6 +286,7 @@ function AcademicManagement({ profile }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [academicSection, setAcademicSection] = useState('menu');
   const canManageYears = profile.role === 'chef_etablissement';
 
   async function loadAcademicData() {
@@ -393,6 +394,27 @@ function AcademicManagement({ profile }) {
       {error && <p style={styles.error}>{error}</p>}
       {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
       {loading ? <p style={styles.muted}>Chargement des données scolaires...</p> : <>
+        {academicSection === 'menu' ? <div style={styles.adminMenuGrid}>
+          <button type="button" onClick={() => setAcademicSection('years')} style={styles.adminMenuCard}>
+            <span style={styles.adminMenuIcon}><CalendarDays size={23} /></span>
+            <strong>Années scolaires</strong>
+            <span style={styles.planDescription}>Créer et gérer les années scolaires</span>
+            <span style={styles.duration}>{years.length} année(s) enregistrée(s)</span>
+          </button>
+          <button type="button" onClick={() => setAcademicSection('classes')} style={styles.adminMenuCard}>
+            <span style={styles.adminMenuIcon}><School size={23} /></span>
+            <strong>Classes</strong>
+            <span style={styles.planDescription}>Créer les classes, options et sections</span>
+            <span style={styles.duration}>{classes.length} classe(s) enregistrée(s)</span>
+          </button>
+        </div> : <>
+          <div style={styles.sectionToolbar}>
+            <button type="button" onClick={() => setAcademicSection('menu')} style={styles.secondaryButton}><ArrowLeft size={16} /> Retour</button>
+            <strong>{academicSection === 'years' ? 'Années scolaires' : 'Gestion des classes'}</strong>
+          </div>
+          {academicSection === 'years' && !canManageYears && <div style={styles.empty}>Seul le chef d’établissement peut créer ou modifier les années scolaires.</div>}
+        </>}
+        {academicSection === 'years' && <>
         <h3>Années scolaires</h3>
         {years.length === 0 ? <div style={styles.empty}>Aucune année scolaire n’est encore enregistrée pour cet établissement.</div> :
           <div style={styles.planList}>{years.map(y => <article key={y.id} style={styles.planCard}>
@@ -409,7 +431,9 @@ function AcademicManagement({ profile }) {
           </div>
           <button type="submit" disabled={saving} style={styles.primaryButton}><Plus size={17} /> Enregistrer l’année scolaire</button>
         </form>}
+        </>}
         <div style={{ borderTop: '1px solid #e2e8f0', margin: '22px 0' }} />
+        {academicSection === 'classes' && <>
         <h3>Créer une classe</h3>
         {years.length === 0 ? <div style={styles.note}>Le chef d’établissement doit d’abord enregistrer une année scolaire.</div> :
           <form onSubmit={createClass}>
@@ -440,6 +464,7 @@ function AcademicManagement({ profile }) {
             <div style={styles.planTop}><h3>{c.name}</h3><span style={styles.duration}>{c.level_type==='primaire'?'Primaire':c.level_type==='education_base'?'Éducation de base':'Secondaire'}</span></div>
             <p style={styles.planDescription}>Année : {yearNameFor(c.school_year_id)} · Capacité : {c.capacity} élèves</p>
           </article>)}</div>}
+        </>}
       </>}
       <div style={styles.note}>Les classes et les années scolaires sont isolées par établissement. Les listes sont propres à chaque école.</div>
     </section>
