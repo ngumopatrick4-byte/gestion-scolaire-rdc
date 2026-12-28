@@ -145,7 +145,7 @@ function SchoolDashboard({ profile, onLogout }) {
   const schoolSections = [
     ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
     ...(canManageAcademics ? [{ id: 'students', title: 'Gestion des élèves', description: 'Inscrire, rechercher et suivre les élèves', icon: Users }] : []),
-    ...(canViewPersonnel ? [{ id: 'personnel', title: profile.role === 'directeur_etudes' ? 'Ajouter un enseignant' : 'Gestion des enseignants et du personnel', description: profile.role === 'directeur_etudes' ? 'Enregistrer un enseignant pour couvrir les cours non attribués' : 'Enregistrer et consulter les fiches du personnel', icon: Users }] : []),
+    ...(canViewPersonnel ? [{ id: 'personnel', title: profile.role === 'directeur_etudes' ? 'Demande de recrutement' : 'Gestion des enseignants et du personnel', description: profile.role === 'directeur_etudes' ? 'Signaler un besoin de recrutement au Chef d’établissement' : 'Gérer le personnel et traiter les demandes de recrutement', icon: Users }] : []),
     ...(canManageAcademics ? [{ id: 'assignments', title: 'Affectation des enseignants', description: 'Affecter les enseignants aux classes et aux cours', icon: GraduationCap }] : []),
     ...(canManageAcademics ? [{ id: 'timetable', title: 'Emploi du temps', description: 'Construire les horaires par classe et éviter les conflits', icon: CalendarDays }] : []),
     ...(canViewServiceBook ? [{ id: 'service_book', title: 'Cahier de suivi des prestations', description: 'Enregistrer les présences et les heures réellement prestées', icon: ClipboardList }] : []),
@@ -271,7 +271,7 @@ function SchoolDashboard({ profile, onLogout }) {
         {activeSection === 'team' && canManageTeam && <UserManagement profile={profile} />}
         {activeSection === 'academics' && canManageAcademics && <AcademicManagement profile={profile} />}
         {activeSection === 'students' && canManageAcademics && <StudentManagement profile={profile} />}
-        {activeSection === 'personnel' && canViewPersonnel && <StaffManagement profile={profile} />}
+        {activeSection === 'personnel' && canViewPersonnel && (profile.role === 'directeur_etudes' ? <TeacherRecruitmentRequests profile={profile} /> : <><StaffManagement profile={profile} /><RecruitmentRequestReview profile={profile} /></>)}
         {activeSection === 'assignments' && canManageAcademics && <TeacherAssignments profile={profile} />}
         {activeSection === 'timetable' && canManageAcademics && <ClassTimetable profile={profile} />}
         {activeSection === 'service_book' && canViewServiceBook && <TeacherServiceBook profile={profile} />}
@@ -2015,8 +2015,7 @@ function TeacherServiceBook({ profile }) {
 
 function StaffManagement({ profile }) {
   const canEdit = profile.role === 'chef_etablissement';
-  const canAddTeacher = profile.role === 'directeur_etudes';
-  const canCreate = canEdit || canAddTeacher;
+  const canCreate = canEdit;
   const [staff, setStaff] = useState([]);
   const [nom, setNom] = useState('');
   const [postNom, setPostNom] = useState('');
@@ -2075,7 +2074,7 @@ function StaffManagement({ profile }) {
 
   async function saveStaff(e) {
     e.preventDefault();
-    if (!canCreate || (canAddTeacher && (editing || fonction !== 'enseignant'))) return;
+    if (!canCreate) return;
     if (!nom.trim()) { setError('Le nom est obligatoire.'); return; }
     setSaving(true); setError(''); setNotice('');
     const values = {
@@ -2083,7 +2082,7 @@ function StaffManagement({ profile }) {
       prenom: prenom.trim() || null, sexe: sexe || null,
       date_naissance: dateNaissance || null, telephone: telephone.trim() || null,
       email: email.trim() || null, adresse: adresse.trim() || null,
-      fonction: canAddTeacher ? 'enseignant' : fonction, academic_grade: (canAddTeacher || fonction === 'enseignant') ? (academicGrade.trim() || null) : null, type_engagement: typeEngagement,
+      fonction, academic_grade: fonction === 'enseignant' ? (academicGrade.trim() || null) : null, type_engagement: typeEngagement,
       date_prise_service: datePriseService || null, statut
     };
     let result;
@@ -2139,7 +2138,7 @@ function StaffManagement({ profile }) {
           <div style={styles.field}><label style={styles.label}>Adresse e-mail</label><input type="email" style={styles.textInput} value={email} onChange={e=>setEmail(e.target.value)} /></div>
           <div style={styles.field}><label style={styles.label}>Adresse / quartier</label><input style={styles.textInput} value={adresse} onChange={e=>setAdresse(e.target.value)} /></div>
           {canEdit ? <div style={styles.field}><label style={styles.label}>Fonction *</label><select style={styles.textInput} value={fonction} onChange={e=>setFonction(e.target.value)}><option value="enseignant">Enseignant</option><option value="directeur_etudes">Directeur des études</option><option value="chef_etablissement">Chef d’établissement</option><option value="charge_discipline">Chargé de discipline</option><option value="comptable">Comptable</option><option value="percepteur">Percepteur</option><option value="secretaire">Secrétaire</option><option value="autre">Autre</option></select></div> : <div style={styles.field}><label style={styles.label}>Fonction</label><input style={styles.textInput} value="Enseignant" disabled /></div>}
-          {(canAddTeacher || fonction === 'enseignant') && <div style={styles.field}><label style={styles.label}>Grade académique</label><input style={styles.textInput} value={academicGrade} onChange={e=>setAcademicGrade(e.target.value)} placeholder="Ex. Gradué, Licencié, Master, Docteur" /></div>}
+          {fonction === 'enseignant' && <div style={styles.field}><label style={styles.label}>Grade académique</label><input style={styles.textInput} value={academicGrade} onChange={e=>setAcademicGrade(e.target.value)} placeholder="Ex. Gradué, Licencié, Master, Docteur" /></div>}
           <div style={styles.field}><label style={styles.label}>Type d’engagement</label><select style={styles.textInput} value={typeEngagement} onChange={e=>setTypeEngagement(e.target.value)}><option value="permanent">Permanent</option><option value="temporaire">Temporaire</option><option value="journalier">Journalier</option></select></div>
           <div style={styles.field}><label style={styles.label}>Date de prise de service</label><input type="date" style={styles.textInput} value={datePriseService} onChange={e=>setDatePriseService(e.target.value)} /></div>
           <div style={styles.field}><label style={styles.label}>Statut</label><select style={styles.textInput} value={statut} onChange={e=>setStatut(e.target.value)}><option value="actif">Actif</option><option value="suspendu">Suspendu</option><option value="sorti">Sorti de l’établissement</option></select></div>
@@ -2159,6 +2158,127 @@ function StaffManagement({ profile }) {
           <p style={styles.planDescription}>Grade académique : {person.academic_grade || 'Non renseigné'} · Engagement : {person.type_engagement || 'Permanent'} · Téléphone : {person.telephone || 'Non renseigné'}</p>
           <p style={styles.planDescription}>E-mail : {person.email || 'Non renseigné'} · Prise de service : {person.date_prise_service || 'Non renseignée'}</p>
           {canEdit && <button type="button" onClick={()=>editStaff(person)} style={styles.secondaryButton}><Pencil size={15}/> Modifier la fiche</button>}
+        </article>)}</div>}
+    </section>
+  );
+}
+
+
+function TeacherRecruitmentRequests({ profile }) {
+  const [requests, setRequests] = useState([]);
+  const [candidateName, setCandidateName] = useState('');
+  const [specialty, setSpecialty] = useState('');
+  const [reason, setReason] = useState('');
+  const [userId, setUserId] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function loadRequests() {
+    setLoading(true); setError('');
+    const [{ data: authData }, result] = await Promise.all([
+      supabase.auth.getUser(),
+      supabase.from('teacher_recruitment_requests')
+        .select('id,candidate_name,subject_or_specialty,reason,status,decision_note,created_at')
+        .eq('school_uuid', profile.school_id).order('created_at', { ascending: false })
+    ]);
+    if (authData?.user) setUserId(authData.user.id);
+    if (result.error) setError('Chargement des demandes impossible : ' + result.error.message);
+    else setRequests(result.data || []);
+    setLoading(false);
+  }
+
+  useEffect(() => { loadRequests(); }, []);
+
+  async function submitRequest(e) {
+    e.preventDefault();
+    if (!userId || !candidateName.trim() || !reason.trim()) return;
+    setSaving(true); setError(''); setNotice('');
+    const { error: insertError } = await supabase.from('teacher_recruitment_requests').insert({
+      school_uuid: profile.school_id, requested_by: userId,
+      candidate_name: candidateName.trim(),
+      subject_or_specialty: specialty.trim() || null,
+      reason: reason.trim(), status: 'pending'
+    });
+    if (insertError) setError('Envoi impossible : ' + insertError.message);
+    else {
+      setNotice('Demande transmise au Chef d’établissement pour décision.');
+      setCandidateName(''); setSpecialty(''); setReason('');
+      await loadRequests();
+    }
+    setSaving(false);
+  }
+
+  const statusLabel = s => s === 'approved' ? 'Approuvée' : s === 'rejected' ? 'Refusée' : 'En attente';
+  return (
+    <section style={styles.panel}>
+      <div style={styles.panelTitle}><div><h2>Signaler un besoin de recrutement</h2><p>Le Directeur des études propose un recrutement. Seul le Chef d’établissement peut approuver et engager officiellement l’enseignant.</p></div><button type="button" onClick={loadRequests} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+      <form onSubmit={submitRequest}>
+        <div style={styles.formGrid}>
+          <div style={styles.field}><label style={styles.label}>Profil ou nom du candidat souhaité *</label><input style={styles.textInput} value={candidateName} onChange={e=>setCandidateName(e.target.value)} required placeholder="Nom du candidat ou profil recherché"/></div>
+          <div style={styles.field}><label style={styles.label}>Matière / spécialité *</label><input style={styles.textInput} value={specialty} onChange={e=>setSpecialty(e.target.value)} required placeholder="Ex. Mathématiques, Français, Mécanique"/></div>
+          <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Motif du recrutement *</label><textarea style={{...styles.textInput,height:'90px',padding:'10px'}} value={reason} onChange={e=>setReason(e.target.value)} required placeholder="Préciser les cours non couverts et le besoin en heures..."/></div>
+        </div>
+        {error && <p style={styles.error}>{error}</p>}
+        {notice && <p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
+        <button type="submit" disabled={saving || !userId} style={styles.primaryButton}>{saving ? <LoaderCircle size={18}/> : <Plus size={18}/>} {saving ? 'Transmission...' : 'Transmettre la demande'}</button>
+      </form>
+      <div style={{...styles.panelTitle,marginTop:24}}><div><h3>Suivi des demandes</h3><p>{requests.length} demande(s) enregistrée(s).</p></div></div>
+      {loading ? <p style={styles.muted}>Chargement...</p> : requests.length === 0 ? <div style={styles.empty}>Aucune demande de recrutement.</div> :
+        <div style={styles.planList}>{requests.map(r=><article key={r.id} style={styles.planCard}>
+          <div style={styles.planTop}><h3>{r.candidate_name}</h3><span style={r.status==='approved'?styles.activeBadge:r.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{statusLabel(r.status)}</span></div>
+          <p style={styles.planDescription}>Matière / spécialité : {r.subject_or_specialty || 'Non précisée'}</p>
+          <p style={styles.planDescription}>Motif : {r.reason}</p>
+          {r.decision_note && <p style={styles.planDescription}>Décision : {r.decision_note}</p>}
+          <p style={styles.planDescription}>Date : {new Date(r.created_at).toLocaleDateString('fr-FR')}</p>
+        </article>)}</div>}
+    </section>
+  );
+}
+
+function RecruitmentRequestReview({ profile }) {
+  const [requests, setRequests] = useState([]);
+  const [userId, setUserId] = useState('');
+  const [notes, setNotes] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function loadRequests() {
+    setLoading(true); setError('');
+    const [{ data: authData }, result] = await Promise.all([
+      supabase.auth.getUser(),
+      supabase.from('teacher_recruitment_requests').select('id,candidate_name,subject_or_specialty,reason,status,created_at')
+        .eq('school_uuid', profile.school_id).order('created_at', { ascending: false })
+    ]);
+    if (authData?.user) setUserId(authData.user.id);
+    if (result.error) setError('Chargement des demandes impossible : ' + result.error.message);
+    else setRequests(result.data || []);
+    setLoading(false);
+  }
+  useEffect(() => { loadRequests(); }, []);
+
+  async function decide(id, status) {
+    if (!userId) return;
+    setError(''); setNotice('');
+    const { error: updateError } = await supabase.from('teacher_recruitment_requests').update({
+      status, reviewed_by: userId, reviewed_at: new Date().toISOString(),
+      decision_note: notes[id]?.trim() || null
+    }).eq('id', id).eq('school_uuid', profile.school_id);
+    if (updateError) setError('Décision impossible : ' + updateError.message);
+    else { setNotice(status === 'approved' ? 'Demande approuvée. Le Chef d’établissement peut maintenant créer la fiche et formaliser l’engagement.' : 'Demande refusée.'); await loadRequests(); }
+  }
+
+  return (
+    <section style={{...styles.panel,marginTop:18}}>
+      <div style={styles.panelTitle}><div><h2>Demandes de recrutement</h2><p>Décidez des propositions transmises par le Directeur des études.</p></div><button type="button" onClick={loadRequests} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+      {error && <p style={styles.error}>{error}</p>}{notice && <p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
+      {loading ? <p style={styles.muted}>Chargement...</p> : requests.length===0 ? <div style={styles.empty}>Aucune demande reçue.</div> :
+        <div style={styles.planList}>{requests.map(r=><article key={r.id} style={styles.planCard}>
+          <div style={styles.planTop}><h3>{r.candidate_name}</h3><span style={r.status==='approved'?styles.activeBadge:r.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{r.status==='approved'?'Approuvée':r.status==='rejected'?'Refusée':'En attente'}</span></div>
+          <p style={styles.planDescription}>Matière / spécialité : {r.subject_or_specialty || 'Non précisée'}</p><p style={styles.planDescription}>Motif : {r.reason}</p>
+          {r.status==='pending' ? <><div style={styles.field}><label style={styles.label}>Observation (facultative)</label><input style={styles.textInput} value={notes[r.id] || ''} onChange={e=>setNotes(prev=>({...prev,[r.id]:e.target.value}))} placeholder="Motif de la décision"/></div><div style={styles.planActions}><button type="button" onClick={()=>decide(r.id,'approved')} style={styles.primaryButton}>Approuver la demande</button><button type="button" onClick={()=>decide(r.id,'rejected')} style={styles.secondaryButton}>Refuser</button></div></> : null}
         </article>)}</div>}
     </section>
   );
