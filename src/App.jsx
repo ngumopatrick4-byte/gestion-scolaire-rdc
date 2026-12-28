@@ -2011,6 +2011,8 @@ function TeacherServiceBook({ profile }) {
   const [savingId, setSavingId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [activeSection, setActiveSection] = useState('summary');
+  const [expandedTeacherId, setExpandedTeacherId] = useState('');
 
   async function loadBook() {
     if (!profile.school_id || !workDate) return;
@@ -2063,6 +2065,7 @@ function TeacherServiceBook({ profile }) {
         const subject = assignment ? subjectMap.get(String(assignment.subject_id)) : null;
         return {
           ...record,
+          teacher_id: assignment?.staff_id,
           weekly_hours: assignment?.weekly_hours || 0,
           planned_hours_day: hoursMap.get(record.assignment_id) || 0,
           teacher_name: teacher ? [teacher.nom, teacher.post_nom, teacher.prenom].filter(Boolean).join(' ') : 'Enseignant',
@@ -2108,6 +2111,12 @@ function TeacherServiceBook({ profile }) {
   const totalDone = rows.reduce((sum,item)=>sum+(item.status === 'present' ? Number(item.hours_worked || 0) : 0),0);
   const presentCount = rows.filter(item=>item.status === 'present').length;
   const absentCount = rows.filter(item=>item.status === 'absent').length;
+  const teacherGroups = Object.values(rows.reduce((groups,item)=>{
+    const key=String(item.teacher_id ?? item.teacher_name);
+    if(!groups[key]) groups[key]={id:key,name:item.teacher_name,grade:item.academic_grade,items:[]};
+    groups[key].items.push(item);
+    return groups;
+  },{})).sort((a,b)=>a.name.localeCompare(b.name,'fr'));
 
   return (
     <section style={styles.panel}>
@@ -2130,22 +2139,53 @@ function TeacherServiceBook({ profile }) {
             <article style={styles.planCard}><strong>{absentCount}</strong><p style={styles.planDescription}>Absents par défaut</p></article>
             <article style={styles.planCard}><strong>{totalDone.toLocaleString('fr-FR')} h</strong><p style={styles.planDescription}>Heures réellement prestées</p></article>
           </div>
-          <div style={styles.planList}>
-            {rows.map(item=><article key={item.id} style={styles.planCard}>
-              <div style={styles.planTop}>
-                <div><h3>{item.teacher_name}</h3><p style={styles.planDescription}>{item.class_name} · {item.subject_name}</p></div>
-                <span style={item.status === 'present' ? styles.activeBadge : styles.inactiveBadge}>{item.status === 'present' ? 'Présent' : 'Absent'}</span>
-              </div>
-              <p style={styles.planDescription}>Grade : {item.academic_grade || 'Non renseigné'} · Prévu aujourd’hui : {item.planned_hours_day} h · Volume hebdomadaire : {item.weekly_hours} h</p>
-              <div style={styles.formGrid}>
-                <div style={styles.field}><label style={styles.label}>Présence</label><select disabled={!canRecord} style={styles.textInput} value={item.status} onChange={e=>changeRow(item.id,{status:e.target.value,hours_worked:e.target.value==='absent'?'0':item.hours_worked})}><option value="absent">Absent</option><option value="present">Présent</option></select></div>
-                <div style={styles.field}><label style={styles.label}>Heures réellement prestées</label><input disabled={!canRecord || item.status==='absent'} type="number" min="0" max="24" step="0.5" style={styles.textInput} value={item.status==='absent'?'0':item.hours_worked} onChange={e=>changeRow(item.id,{hours_worked:e.target.value})}/></div>
-                <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Observation</label><input disabled={!canRecord} style={styles.textInput} value={item.observation || ''} onChange={e=>changeRow(item.id,{observation:e.target.value})} placeholder="Observation facultative du directeur des études"/></div>
-              </div>
-              {canRecord && <button type="button" disabled={savingId===item.id} onClick={()=>saveRow(item)} style={styles.primaryButton}>{savingId===item.id?<LoaderCircle size={17}/>:<CheckCircle2 size={17}/>} Enregistrer cette prestation</button>}
-            </article>)}
+          <div style={{display:'flex',flexWrap:'wrap',gap:8,margin:'18px 0'}}>
+            <button type="button" onClick={()=>setActiveSection('summary')} style={activeSection==='summary'?styles.primaryButton:styles.secondaryButton}>Vue d’ensemble</button>
+            <button type="button" onClick={()=>setActiveSection('teachers')} style={activeSection==='teachers'?styles.primaryButton:styles.secondaryButton}>Prestations par enseignant ({teacherGroups.length})</button>
           </div>
-          <div style={styles.note}>Total prévu : <strong>{totalPlanned.toLocaleString('fr-FR')} h</strong> · Total presté : <strong>{totalDone.toLocaleString('fr-FR')} h</strong>. Le volume hebdomadaire sert de référence d’affectation ; la paie sera calculée à partir des heures réellement validées, du tarif lié au grade et des primes validées par le chef d’établissement.</div>
+          <div style={{display:activeSection==='summary'?'block':'none'}}>
+            <h3>Résumé de la journée</h3>
+            <div style={styles.note}>
+              <strong>{presentCount} présence(s) enregistrée(s)</strong> sur {rows.length} prestation(s) prévues.<br/>
+              {absentCount} prestation(s) restent marquées absentes par défaut.<br/>
+              Total prévu : <strong>{totalPlanned.toLocaleString('fr-FR')} h</strong> · Total presté : <strong>{totalDone.toLocaleString('fr-FR')} h</strong>.
+            </div>
+            <p style={styles.planDescription}>Les prestations sont regroupées par enseignant. Ouvrez la deuxième rubrique pour enregistrer ou modifier les détails.</p>
+          </div>
+          <div style={{display:activeSection==='teachers'?'block':'none'}}>
+            <h3>Suivi individuel des enseignants</h3>
+            <div style={styles.planList}>
+              {teacherGroups.map(group=>{
+                const isOpen=expandedTeacherId===group.id;
+                const done=group.items.filter(item=>item.status==='present').length;
+                const planned=group.items.reduce((sum,item)=>sum+Number(item.planned_hours_day||0),0);
+                const worked=group.items.reduce((sum,item)=>sum+(item.status==='present'?Number(item.hours_worked||0):0),0);
+                return <article key={group.id} style={styles.planCard}>
+                  <button type="button" onClick={()=>setExpandedTeacherId(isOpen?'':group.id)} style={{...styles.secondaryButton,width:'100%',display:'flex',justifyContent:'space-between',alignItems:'center',textAlign:'left'}}>
+                    <span><strong>{group.name}</strong><br/><small>{group.grade||'Grade non renseigné'} · {group.items.length} prestation(s) · {done} présente(s)</small></span>
+                    <span>{isOpen?'▲':'▼'}</span>
+                  </button>
+                  <p style={styles.planDescription}>Heures prévues : {planned.toLocaleString('fr-FR')} h · Heures prestées : {worked.toLocaleString('fr-FR')} h</p>
+                  {isOpen && <div style={styles.planList}>
+                    {group.items.map(item=><article key={item.id} style={{...styles.planCard,background:'#f8fafc'}}>
+                      <div style={styles.planTop}>
+                        <div><strong>{item.class_name}</strong><p style={styles.planDescription}>{item.subject_name}</p></div>
+                        <span style={item.status==='present'?styles.activeBadge:styles.inactiveBadge}>{item.status==='present'?'Présent':'Absent'}</span>
+                      </div>
+                      <p style={styles.planDescription}>Prévu aujourd’hui : {item.planned_hours_day} h · Volume hebdomadaire : {item.weekly_hours} h</p>
+                      <div style={styles.formGrid}>
+                        <div style={styles.field}><label style={styles.label}>Présence</label><select disabled={!canRecord} style={styles.textInput} value={item.status} onChange={e=>changeRow(item.id,{status:e.target.value,hours_worked:e.target.value==='absent'?'0':item.hours_worked})}><option value="absent">Absent</option><option value="present">Présent</option></select></div>
+                        <div style={styles.field}><label style={styles.label}>Heures réellement prestées</label><input disabled={!canRecord||item.status==='absent'} type="number" min="0" max="24" step="0.5" style={styles.textInput} value={item.status==='absent'?'0':item.hours_worked} onChange={e=>changeRow(item.id,{hours_worked:e.target.value})}/></div>
+                        <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Observation</label><input disabled={!canRecord} style={styles.textInput} value={item.observation||''} onChange={e=>changeRow(item.id,{observation:e.target.value})} placeholder="Observation facultative du directeur des études"/></div>
+                      </div>
+                      {canRecord&&<button type="button" disabled={savingId===item.id} onClick={()=>saveRow(item)} style={styles.primaryButton}>{savingId===item.id?<LoaderCircle size={17}/>:<CheckCircle2 size={17}/>} Enregistrer cette prestation</button>}
+                    </article>)}
+                  </div>}
+                </article>;
+              })}
+            </div>
+          </div>
+          <div style={styles.note}>La paie sera calculée à partir des heures réellement validées, du tarif lié au grade et des primes validées par le chef d’établissement.</div>
         </>}
       {!canRecord && <p style={styles.note}>Consultation uniquement : le directeur des études ou le chef d’établissement peut enregistrer les prestations.</p>}
     </section>
