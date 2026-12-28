@@ -139,7 +139,9 @@ function SchoolDashboard({ profile, onLogout }) {
   const [activeSection, setActiveSection] = useState('menu');
   const canPay = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
   const canManageTeam = profile.role === 'chef_etablissement';
+  const canManageAcademics = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
   const schoolSections = [
+    ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
     { id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard },
     ...(canPay ? [{ id: 'plans', title: 'Forfaits et paiement', description: 'Voir les tarifs et déclarer un paiement', icon: Wallet }] : []),
     { id: 'history', title: 'Historique des paiements', description: 'Suivre les déclarations transmises', icon: RefreshCw },
@@ -259,10 +261,188 @@ function SchoolDashboard({ profile, onLogout }) {
           <div style={styles.planList}>{payments.map(p=><article key={p.id} style={styles.planCard}><div style={styles.planTop}><h3>{Number(p.amount).toLocaleString('fr-FR')} {p.currency}</h3><span style={p.status==='confirmed'?styles.activeBadge:p.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{label(p.status)}</span></div><p style={styles.planDescription}>Mode : {p.payment_method} · Référence : {p.transaction_reference || 'Non fournie'}</p><p style={styles.planDescription}>Date : {new Date(p.created_at).toLocaleString('fr-FR')}</p></article>)}</div>}
         </section>}
         {activeSection === 'team' && canManageTeam && <UserManagement profile={profile} />}
+        {activeSection === 'academics' && canManageAcademics && <AcademicManagement profile={profile} />}
         </>}
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
     </main>
+  );
+}
+
+
+function AcademicManagement({ profile }) {
+  const [years, setYears] = useState([]);
+  const [classes, setClasses] = useState([]);
+  const [selectedYear, setSelectedYear] = useState('');
+  const [yearName, setYearName] = useState('2026-2027');
+  const [yearStart, setYearStart] = useState('2026-09-01');
+  const [yearEnd, setYearEnd] = useState('2027-07-31');
+  const [levelType, setLevelType] = useState('primaire');
+  const [grade, setGrade] = useState('1re primaire');
+  const [section, setSection] = useState('');
+  const [option, setOption] = useState('');
+  const [capacity, setCapacity] = useState('50');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const canManageYears = profile.role === 'chef_etablissement';
+
+  async function loadAcademicData() {
+    setLoading(true);
+    setError('');
+    const [y, c] = await Promise.all([
+      supabase.from('school_years').select('id,name,start_date,end_date,is_current').eq('school_uuid', profile.school_id).order('name', { ascending: false }),
+      supabase.from('classes').select('id,name,level_type,grade,section,option,capacity,school_year_id').eq('school_uuid', profile.school_id).order('name')
+    ]);
+    if (y.error) setError('Années scolaires : ' + y.error.message);
+    else {
+      setYears(y.data || []);
+      const current = (y.data || []).find(item => item.is_current) || (y.data || [])[0];
+      if (current) {
+        setSelectedYear(String(current.id));
+        setYearName(current.name);
+        setYearStart(current.start_date || '');
+        setYearEnd(current.end_date || '');
+      }
+    }
+    if (c.error) setError('Classes : ' + c.error.message);
+    else setClasses(c.data || []);
+    setLoading(false);
+  }
+
+  useEffect(() => { loadAcademicData(); }, []);
+
+  async function createYear(e) {
+    e.preventDefault();
+    if (!canManageYears) return;
+    if (!yearName.trim() || !yearStart || !yearEnd || yearStart > yearEnd) {
+      setError('Vérifiez le nom et les dates de l’année scolaire.');
+      return;
+    }
+    setSaving(true); setError(''); setNotice('');
+    const { data, error: insertError } = await supabase.from('school_years').insert({
+      school_uuid: profile.school_id, name: yearName.trim(),
+      start_date: yearStart, end_date: yearEnd, is_current: false
+    }).select('id').single();
+    if (insertError) setError('Création de l’année impossible : ' + insertError.message);
+    else {
+      const { error: updateError } = await supabase.from('school_years')
+        .update({ is_current: false }).eq('school_uuid', profile.school_id);
+      const { error: currentError } = updateError ? { error: updateError } : await supabase.from('school_years')
+        .update({ is_current: true }).eq('id', data.id).eq('school_uuid', profile.school_id);
+      if (currentError) setError('Année créée, mais activation impossible : ' + currentError.message);
+      else setNotice('Année scolaire créée et définie comme année en cours.');
+      await loadAcademicData();
+    }
+    setSaving(false);
+  }
+
+  async function setCurrentYear(id) {
+    if (!canManageYears) return;
+    setSaving(true); setError(''); setNotice('');
+    const { error: clearError } = await supabase.from('school_years')
+      .update({ is_current: false }).eq('school_uuid', profile.school_id);
+    const { error: setErrorCurrent } = clearError ? { error: clearError } : await supabase.from('school_years')
+      .update({ is_current: true }).eq('id', id).eq('school_uuid', profile.school_id);
+    if (setErrorCurrent) setError('Changement impossible : ' + setErrorCurrent.message);
+    else setNotice('Année scolaire active mise à jour.');
+    await loadAcademicData();
+    setSaving(false);
+  }
+
+  async function createClass(e) {
+    e.preventDefault();
+    if (!selectedYear || !grade.trim()) {
+      setError('Créez ou sélectionnez d’abord une année scolaire et indiquez le niveau.');
+      return;
+    }
+    const className = [grade.trim(), section.trim(), option.trim()].filter(Boolean).join(' - ');
+    const capacityValue = Number(capacity);
+    if (!Number.isInteger(capacityValue) || capacityValue < 1) {
+      setError('La capacité doit être un nombre entier supérieur à zéro.');
+      return;
+    }
+    setSaving(true); setError(''); setNotice('');
+    const { error: insertError } = await supabase.from('classes').insert({
+      school_uuid: profile.school_id,
+      school_year_id: Number(selectedYear),
+      name: className,
+      level_type: levelType,
+      grade: grade.trim(),
+      section: section.trim() || null,
+      option: option.trim() || null,
+      capacity: capacityValue
+    });
+    if (insertError) setError('Création de la classe impossible : ' + insertError.message);
+    else {
+      setNotice('Classe enregistrée avec succès.');
+      setSection(''); setOption('');
+      await loadAcademicData();
+    }
+    setSaving(false);
+  }
+
+  const yearNameFor = id => years.find(y => String(y.id) === String(id))?.name || 'Année scolaire';
+  return (
+    <section style={styles.panel}>
+      <div style={styles.panelTitle}>
+        <div><h2>Organisation pédagogique</h2><p>Chaque établissement définit ses propres années, classes, options et sections.</p></div>
+        <button type="button" onClick={loadAcademicData} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button>
+      </div>
+      {error && <p style={styles.error}>{error}</p>}
+      {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
+      {loading ? <p style={styles.muted}>Chargement des données scolaires...</p> : <>
+        <h3>Années scolaires</h3>
+        {years.length === 0 ? <div style={styles.empty}>Aucune année scolaire n’est encore enregistrée pour cet établissement.</div> :
+          <div style={styles.planList}>{years.map(y => <article key={y.id} style={styles.planCard}>
+            <div style={styles.planTop}><h3>{y.name}</h3><span style={y.is_current ? styles.activeBadge : styles.inactiveBadge}>{y.is_current ? 'En cours' : 'Archivée'}</span></div>
+            <p style={styles.planDescription}>Du {y.start_date ? new Date(y.start_date + 'T00:00:00').toLocaleDateString('fr-FR') : '—'} au {y.end_date ? new Date(y.end_date + 'T00:00:00').toLocaleDateString('fr-FR') : '—'}</p>
+            {!y.is_current && canManageYears && <button type="button" disabled={saving} onClick={() => setCurrentYear(y.id)} style={styles.secondaryButton}>Définir comme année en cours</button>}
+          </article>)}</div>}
+        {canManageYears && <form onSubmit={createYear} style={{ marginTop: 18 }}>
+          <h3>Ajouter une année scolaire</h3>
+          <div style={styles.formGrid}>
+            <div style={styles.field}><label style={styles.label}>Intitulé</label><input style={styles.textInput} value={yearName} onChange={e=>setYearName(e.target.value)} placeholder="2027-2028" required /></div>
+            <div style={styles.field}><label style={styles.label}>Date de début</label><input type="date" style={styles.textInput} value={yearStart} onChange={e=>setYearStart(e.target.value)} required /></div>
+            <div style={styles.field}><label style={styles.label}>Date de fin</label><input type="date" style={styles.textInput} value={yearEnd} onChange={e=>setYearEnd(e.target.value)} required /></div>
+          </div>
+          <button type="submit" disabled={saving} style={styles.primaryButton}><Plus size={17} /> Enregistrer l’année scolaire</button>
+        </form>}
+        <div style={{ borderTop: '1px solid #e2e8f0', margin: '22px 0' }} />
+        <h3>Créer une classe</h3>
+        {years.length === 0 ? <div style={styles.note}>Le chef d’établissement doit d’abord enregistrer une année scolaire.</div> :
+          <form onSubmit={createClass}>
+            <div style={styles.formGrid}>
+              <div style={styles.field}><label style={styles.label}>Année scolaire</label>
+                <select style={styles.textInput} value={selectedYear} onChange={e=>setSelectedYear(e.target.value)} required>
+                  {years.map(y=><option key={y.id} value={y.id}>{y.name}{y.is_current?' (en cours)':''}</option>)}
+                </select></div>
+              <div style={styles.field}><label style={styles.label}>Niveau d’enseignement</label>
+                <select style={styles.textInput} value={levelType} onChange={e=>{setLevelType(e.target.value);setGrade(e.target.value==='primaire'?'1re primaire':e.target.value==='education_base'?'7e éducation de base':'1re secondaire');}}>
+                  <option value="primaire">Primaire</option><option value="education_base">Éducation de base</option><option value="secondaire">Secondaire</option>
+                </select></div>
+              <div style={styles.field}><label style={styles.label}>Classe / grade</label>
+                <input style={styles.textInput} value={grade} onChange={e=>setGrade(e.target.value)} placeholder="Ex. 1re primaire, 7e, 1re secondaire" required /></div>
+              <div style={styles.field}><label style={styles.label}>Section (facultatif)</label>
+                <input style={styles.textInput} value={section} onChange={e=>setSection(e.target.value)} placeholder="A, B ou C" /></div>
+              <div style={styles.field}><label style={styles.label}>Option (facultatif)</label>
+                <input style={styles.textInput} value={option} onChange={e=>setOption(e.target.value)} placeholder="Ex. Pédagogie, Scientifique..." /></div>
+              <div style={styles.field}><label style={styles.label}>Capacité maximale</label>
+                <input type="number" min="1" step="1" style={styles.textInput} value={capacity} onChange={e=>setCapacity(e.target.value)} required /></div>
+            </div>
+            <button type="submit" disabled={saving || !selectedYear} style={styles.primaryButton}><Plus size={17} /> Enregistrer la classe</button>
+          </form>}
+        <div style={{ borderTop: '1px solid #e2e8f0', margin: '22px 0' }} />
+        <h3>Classes enregistrées</h3>
+        {classes.length === 0 ? <div style={styles.empty}>Aucune classe enregistrée pour cette école.</div> :
+          <div style={styles.planList}>{classes.filter(c=>!selectedYear || String(c.school_year_id)===String(selectedYear)).map(c=><article key={c.id} style={styles.planCard}>
+            <div style={styles.planTop}><h3>{c.name}</h3><span style={styles.duration}>{c.level_type==='primaire'?'Primaire':c.level_type==='education_base'?'Éducation de base':'Secondaire'}</span></div>
+            <p style={styles.planDescription}>Année : {yearNameFor(c.school_year_id)} · Capacité : {c.capacity} élèves</p>
+          </article>)}</div>}
+      </>}
+      <div style={styles.note}>Les classes et les années scolaires sont isolées par établissement. Les listes sont propres à chaque école.</div>
+    </section>
   );
 }
 
