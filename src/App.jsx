@@ -137,6 +137,7 @@ function SchoolDashboard({ profile, onLogout }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [activeSection, setActiveSection] = useState('menu');
+  const [planView, setPlanView] = useState('offers');
   const canPay = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
   const canManageTeam = profile.role === 'chef_etablissement';
   const canViewPersonnel = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
@@ -239,6 +240,15 @@ function SchoolDashboard({ profile, onLogout }) {
         </section>}
         {activeSection === 'plans' && <>
         <section style={styles.panel}>
+          <div style={styles.panelTitle}><div><h2>Forfaits et paiement</h2><p>Gérez votre formule et vos déclarations en trois étapes.</p></div></div>
+          <div style={styles.adminMenuGrid}>
+            <button type="button" onClick={() => setPlanView('offers')} style={{...styles.adminMenuCard,border:planView==='offers'?'2px solid #2563eb':'1px solid #e2e8f0'}}><span style={styles.adminMenuIcon}><Wallet size={22}/></span><strong>1. Choisir un forfait</strong><span style={styles.planDescription}>Comparer les durées et les tarifs.</span></button>
+            <button type="button" onClick={() => setPlanView('payment')} style={{...styles.adminMenuCard,border:planView==='payment'?'2px solid #2563eb':'1px solid #e2e8f0'}}><span style={styles.adminMenuIcon}><CreditCard size={22}/></span><strong>2. Déclarer un paiement</strong><span style={styles.planDescription}>Envoyer la référence de transaction.</span></button>
+            <button type="button" onClick={() => setActiveSection('history')} style={styles.adminMenuCard}><span style={styles.adminMenuIcon}><RefreshCw size={22}/></span><strong>3. Suivre les paiements</strong><span style={styles.planDescription}>Consulter les déclarations et leur statut.</span></button>
+          </div>
+        </section>
+        {planView === 'offers' && <>
+        <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>Forfaits disponibles</h2><p>Tarifs fixés par l’administration Mr-pen.</p></div></div>
           {loading ? <p style={styles.muted}>Chargement des forfaits...</p> : plans.length === 0 ? <div style={styles.empty}>Aucun forfait disponible actuellement.</div> :
             <div style={styles.planList}>{plans.map(p => <article key={p.id} onClick={() => setPlanId(p.id)} style={{...styles.planCard,cursor:'pointer',border:planId===p.id?'2px solid #2563eb':'1px solid #e2e8f0'}}>
@@ -247,8 +257,9 @@ function SchoolDashboard({ profile, onLogout }) {
               <div style={styles.prices}><div><strong>{Number(p.price_cdf).toLocaleString('fr-FR')} CDF</strong><span>Francs congolais</span></div><div><strong>{Number(p.price_usd).toLocaleString('en-US')} USD</strong><span>Dollars américains</span></div></div>
               <strong style={{fontSize:13,color:planId===p.id?'#1d4ed8':'#64748b'}}>{planId===p.id?'Forfait sélectionné ✓':'Sélectionner'}</strong>
             </article>)}</div>}
-        </section>
-        <section style={styles.panel}>
+        </section>}
+        </>}
+        {planView === 'payment' && <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>Déclarer un paiement</h2><p>Le paiement sera vérifié par l’administration.</p></div></div>
           {!canPay ? <div style={styles.empty}>Votre rôle ({profile.role}) permet de consulter les abonnements. Pour payer, adressez-vous au chef d’établissement, au comptable ou au percepteur.</div> :
           <form onSubmit={submitPayment}>
