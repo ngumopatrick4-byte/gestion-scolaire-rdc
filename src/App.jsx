@@ -1415,6 +1415,8 @@ function TeacherAssignments({ profile }) {
   const [subjectLevel, setSubjectLevel] = useState('');
   const [subjectOption, setSubjectOption] = useState('');
   const [gradeRates, setGradeRates] = useState([]);
+  const [scheduleRows, setScheduleRows] = useState([]);
+  const [scheduleSaving, setScheduleSaving] = useState(false);
   const [rateGrade, setRateGrade] = useState('');
   const [rateAmount, setRateAmount] = useState('');
   const [schoolType, setSchoolType] = useState('complexe');
@@ -1429,16 +1431,17 @@ function TeacherAssignments({ profile }) {
   async function loadData() {
     setLoading(true);
     setError('');
-    const [y, c, t, s, a, school, rates] = await Promise.all([
+    const [y, c, t, s, a, school, rates, schedule] = await Promise.all([
       supabase.from('school_years').select('id,name,is_current').eq('school_uuid', profile.school_id).order('name', { ascending: false }),
       supabase.from('classes').select('id,name,school_year_id,level_type,grade,option').eq('school_uuid', profile.school_id).order('name'),
       supabase.from('staff').select('id,matricule,nom,post_nom,prenom,fonction,statut').eq('school_uuid', profile.school_id).ilike('fonction', 'enseignant').ilike('statut', 'actif').order('nom'),
       supabase.from('subjects').select('id,name,code,education_level,option_name').eq('school_uuid', profile.school_id).order('name'),
       supabase.from('teacher_assignments').select('id,staff_id,class_id,subject_id,weekly_hours,is_active,created_at').eq('school_uuid', profile.school_id).order('created_at', { ascending: false }),
       supabase.from('schools').select('school_type').eq('school_uuid', profile.school_id).maybeSingle(),
-      supabase.from('teacher_grade_rates').select('id,academic_grade,hourly_rate_cdf,is_active').eq('school_uuid', profile.school_id).order('academic_grade')
+      supabase.from('teacher_grade_rates').select('id,academic_grade,hourly_rate_cdf,is_active').eq('school_uuid', profile.school_id).order('academic_grade'),
+      supabase.from('teacher_assignment_schedule').select('id,assignment_id,weekday,planned_hours,is_active').eq('school_uuid', profile.school_id).eq('is_active', true)
     ]);
-    const failed = [y, c, t, s, a, school, rates].find(result => result.error);
+    const failed = [y, c, t, s, a, school, rates, schedule].find(result => result.error);
     if (failed) setError('Chargement impossible : ' + failed.error.message);
     else {
       const yearRows = y.data || [];
@@ -1448,6 +1451,7 @@ function TeacherAssignments({ profile }) {
       setSubjects(s.data || []);
       setAssignments(a.data || []);
       setGradeRates(rates.data || []);
+      setScheduleRows(schedule.data || []);
       setSchoolType(school.data?.school_type || 'complexe');
       if (school.data?.school_type === 'secondaire') setSubjectLevel('secondaire');
       const current = yearRows.find(item => item.is_current) || yearRows[0];
@@ -1544,6 +1548,29 @@ function TeacherAssignments({ profile }) {
     setSaving(false);
   }
 
+  async function saveAssignmentSchedule(assignmentId, weekday, plannedHours) {
+    const hours = Number(plannedHours);
+    if (!Number.isFinite(hours) || hours <= 0 || hours > 24) {
+      setError('Les heures prévues par jour doivent être comprises entre 0,5 et 24.');
+      return;
+    }
+    setScheduleSaving(true); setError(''); setNotice('');
+    const { error: scheduleError } = await supabase.from('teacher_assignment_schedule').upsert({
+      school_uuid: profile.school_id,
+      assignment_id: assignmentId,
+      weekday,
+      planned_hours: hours,
+      is_active: true,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'school_uuid,assignment_id,weekday' });
+    if (scheduleError) setError('Enregistrement de l’horaire impossible : ' + scheduleError.message);
+    else {
+      setNotice('Horaire hebdomadaire enregistré.');
+      await loadData();
+    }
+    setScheduleSaving(false);
+  }
+
   const teacherName = id => {
     const person = teachers.find(item => String(item.id) === String(id));
     return person ? [person.nom, person.post_nom, person.prenom].filter(Boolean).join(' ') : 'Enseignant non disponible';
@@ -1611,11 +1638,49 @@ function TeacherAssignments({ profile }) {
           <div style={styles.planList}>{assignments.map(item=><article key={item.id} style={styles.planCard}>
             <div style={styles.planTop}><div><h3>{teacherName(item.staff_id)}</h3><p style={styles.planDescription}>{className(item.class_id)} · {subjectNameFor(item.subject_id)}</p></div><span style={item.is_active?styles.activeBadge:styles.inactiveBadge}>{item.is_active?'Active':'Désactivée'}</span></div>
             <p style={styles.planDescription}>Année : {yearForClass(item.class_id)} · Matière : {subjectNameFor(item.subject_id)} · Volume prévu : {item.weekly_hours} h/semaine</p>
+            {item.is_active && <AssignmentScheduleEditor
+              scheduleRows={scheduleRows.filter(row => row.assignment_id === item.id)}
+              onSave={(weekday, hours) => saveAssignmentSchedule(item.id, weekday, hours)}
+              saving={scheduleSaving}
+            />}
             {item.is_active && <button type="button" disabled={saving} onClick={()=>deactivateAssignment(item)} style={styles.secondaryButton}><XCircle size={15}/> Désactiver cette affectation</button>}
           </article>)}</div>}
       </>}
       <div style={styles.note}>Les tarifs horaires sont propres à chaque établissement et dépendent du grade académique. Le nombre d’heures est défini pour chaque matière, classe et enseignant. Les heures réellement prestées seront ensuite utilisées pour calculer la rémunération.</div>
     </section>
+  );
+}
+
+
+function AssignmentScheduleEditor({ scheduleRows, onSave, saving }) {
+  const [weekday, setWeekday] = useState('1');
+  const [hours, setHours] = useState('2');
+  const dayNames = {1:'Lundi',2:'Mardi',3:'Mercredi',4:'Jeudi',5:'Vendredi',6:'Samedi'};
+  const current = scheduleRows.find(row => String(row.weekday) === weekday);
+  useEffect(() => {
+    setHours(current ? String(current.planned_hours) : '2');
+  }, [weekday, scheduleRows]);
+  return (
+    <div style={{background:'#f8fafc',border:'1px solid #e2e8f0',borderRadius:9,padding:12,margin:'10px 0'}}>
+      <strong style={{fontSize:13}}>Horaire hebdomadaire de cette matière</strong>
+      <p style={styles.planDescription}>Définissez les jours où cet enseignant doit donner ce cours et les heures prévues chaque jour.</p>
+      <div style={styles.formGrid}>
+        <div style={styles.field}><label style={styles.label}>Jour</label>
+          <select style={styles.textInput} value={weekday} onChange={e=>setWeekday(e.target.value)}>
+            {Object.entries(dayNames).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>
+        <div style={styles.field}><label style={styles.label}>Heures prévues ce jour</label>
+          <input type="number" min="0.5" max="24" step="0.5" style={styles.textInput} value={hours} onChange={e=>setHours(e.target.value)} />
+        </div>
+      </div>
+      <button type="button" disabled={saving} onClick={()=>onSave(Number(weekday),hours)} style={styles.secondaryButton}>
+        {saving ? 'Enregistrement...' : current ? 'Modifier ce jour' : 'Ajouter ce jour'}
+      </button>
+      <p style={{...styles.planDescription,marginBottom:0}}>
+        Jours configurés : {scheduleRows.length ? scheduleRows.map(row=>dayNames[row.weekday]+' ('+row.planned_hours+' h)').join(' · ') : 'Aucun jour défini'}
+      </p>
+    </div>
   );
 }
 
@@ -1631,20 +1696,24 @@ function TeacherServiceBook({ profile }) {
   async function loadBook() {
     if (!profile.school_id || !workDate) return;
     setLoading(true); setError(''); setNotice('');
-    const [a, staff, classes, subjects] = await Promise.all([
+    const [a, staff, classes, subjects, schedule] = await Promise.all([
       supabase.from('teacher_assignments').select('id,staff_id,class_id,subject_id,weekly_hours').eq('school_uuid', profile.school_id).eq('is_active', true),
       supabase.from('staff').select('id,nom,post_nom,prenom,academic_grade').eq('school_uuid', profile.school_id),
       supabase.from('classes').select('id,grade,name,section,option').eq('school_uuid', profile.school_id),
-      supabase.from('subjects').select('id,name').eq('school_uuid', profile.school_id)
+      supabase.from('subjects').select('id,name').eq('school_uuid', profile.school_id),
+      supabase.from('teacher_assignment_schedule').select('assignment_id,weekday,planned_hours').eq('school_uuid', profile.school_id).eq('is_active', true)
     ]);
-    const failed = [a, staff, classes, subjects].find(result => result.error);
+    const failed = [a, staff, classes, subjects, schedule].find(result => result.error);
     if (failed) {
       setError('Chargement du cahier impossible : ' + failed.error.message);
       setLoading(false); return;
     }
     const assignments = a.data || [];
-    if (canRecord && assignments.length) {
-      const defaults = assignments.map(item => ({
+    const weekday = new Date(workDate + 'T12:00:00').getDay() || 7;
+    const todaySchedule = (schedule.data || []).filter(item => Number(item.weekday) === weekday);
+    const scheduledAssignments = assignments.filter(item => todaySchedule.some(row => row.assignment_id === item.id));
+    if (canRecord && scheduledAssignments.length) {
+      const defaults = scheduledAssignments.map(item => ({
         school_uuid: profile.school_id,
         assignment_id: item.id,
         attendance_date: workDate,
@@ -1666,8 +1735,9 @@ function TeacherServiceBook({ profile }) {
       const staffMap = new Map((staff.data || []).map(item => [String(item.id), item]));
       const classMap = new Map((classes.data || []).map(item => [String(item.id), item]));
       const subjectMap = new Map((subjects.data || []).map(item => [String(item.id), item]));
-      const assignmentMap = new Map(assignments.map(item => [item.id, item]));
-      setRows((daily || []).map(record => {
+      const assignmentMap = new Map(scheduledAssignments.map(item => [item.id, item]));
+      const hoursMap = new Map(todaySchedule.map(item => [item.assignment_id, Number(item.planned_hours)]));
+      setRows((daily || []).filter(record => assignmentMap.has(record.assignment_id)).map(record => {
         const assignment = assignmentMap.get(record.assignment_id);
         const teacher = assignment ? staffMap.get(String(assignment.staff_id)) : null;
         const schoolClass = assignment ? classMap.get(String(assignment.class_id)) : null;
@@ -1675,6 +1745,7 @@ function TeacherServiceBook({ profile }) {
         return {
           ...record,
           weekly_hours: assignment?.weekly_hours || 0,
+          planned_hours_day: hoursMap.get(record.assignment_id) || 0,
           teacher_name: teacher ? [teacher.nom, teacher.post_nom, teacher.prenom].filter(Boolean).join(' ') : 'Enseignant',
           academic_grade: teacher?.academic_grade || '',
           class_name: schoolClass ? [schoolClass.grade || schoolClass.name, schoolClass.section, schoolClass.option].filter(Boolean).join(' - ') : 'Classe',
@@ -1714,7 +1785,7 @@ function TeacherServiceBook({ profile }) {
     setSavingId('');
   }
 
-  const totalPlanned = rows.reduce((sum,item)=>sum+Number(item.weekly_hours || 0),0);
+  const totalPlanned = rows.reduce((sum,item)=>sum+Number(item.planned_hours_day || 0),0);
   const totalDone = rows.reduce((sum,item)=>sum+(item.status === 'present' ? Number(item.hours_worked || 0) : 0),0);
   const presentCount = rows.filter(item=>item.status === 'present').length;
   const absentCount = rows.filter(item=>item.status === 'absent').length;
@@ -1732,8 +1803,8 @@ function TeacherServiceBook({ profile }) {
       {error && <p style={styles.error}>{error}</p>}
       {notice && <p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
       {loading ? <p style={styles.muted}>Chargement des prestations...</p> : rows.length === 0 ?
-        <div style={styles.empty}>Aucune affectation active n’est disponible pour cette date. Vérifiez d’abord les affectations des enseignants.</div> : <>
-          <div style={styles.note}>Les lignes sont initialisées automatiquement avec le statut « Absent ». Le directeur des études doit signaler « Présent » et saisir les heures effectuées pour chaque enseignant.</div>
+        <div style={styles.empty}>Aucun cours n’est prévu pour cette date. Vérifiez l’horaire hebdomadaire des affectations.</div> : <>
+          <div style={styles.note}>Seules les matières prévues à l’horaire de ce jour apparaissent. Elles sont initialisées « Absent » ; le directeur des études signale « Présent » et saisit les heures réellement effectuées.</div>
           <div style={styles.formGrid}>
             <article style={styles.planCard}><strong>{rows.length}</strong><p style={styles.planDescription}>Prestations prévues</p></article>
             <article style={styles.planCard}><strong>{presentCount}</strong><p style={styles.planDescription}>Présents</p></article>
@@ -1746,7 +1817,7 @@ function TeacherServiceBook({ profile }) {
                 <div><h3>{item.teacher_name}</h3><p style={styles.planDescription}>{item.class_name} · {item.subject_name}</p></div>
                 <span style={item.status === 'present' ? styles.activeBadge : styles.inactiveBadge}>{item.status === 'present' ? 'Présent' : 'Absent'}</span>
               </div>
-              <p style={styles.planDescription}>Grade : {item.academic_grade || 'Non renseigné'} · Volume prévu : {item.weekly_hours} h/semaine</p>
+              <p style={styles.planDescription}>Grade : {item.academic_grade || 'Non renseigné'} · Prévu aujourd’hui : {item.planned_hours_day} h · Volume hebdomadaire : {item.weekly_hours} h</p>
               <div style={styles.formGrid}>
                 <div style={styles.field}><label style={styles.label}>Présence</label><select disabled={!canRecord} style={styles.textInput} value={item.status} onChange={e=>changeRow(item.id,{status:e.target.value,hours_worked:e.target.value==='absent'?'0':item.hours_worked})}><option value="absent">Absent</option><option value="present">Présent</option></select></div>
                 <div style={styles.field}><label style={styles.label}>Heures réellement prestées</label><input disabled={!canRecord || item.status==='absent'} type="number" min="0" max="24" step="0.5" style={styles.textInput} value={item.status==='absent'?'0':item.hours_worked} onChange={e=>changeRow(item.id,{hours_worked:e.target.value})}/></div>
@@ -1755,7 +1826,7 @@ function TeacherServiceBook({ profile }) {
               {canRecord && <button type="button" disabled={savingId===item.id} onClick={()=>saveRow(item)} style={styles.primaryButton}>{savingId===item.id?<LoaderCircle size={17}/>:<CheckCircle2 size={17}/>} Enregistrer cette prestation</button>}
             </article>)}
           </div>
-          <div style={styles.note}>Total des heures prestées pour cette date : <strong>{totalDone.toLocaleString('fr-FR')} h</strong>. Le volume hebdomadaire sert de référence d’affectation ; la paie sera calculée à partir des heures réellement validées, du tarif lié au grade et des primes validées par le chef d’établissement.</div>
+          <div style={styles.note}>Total prévu : <strong>{totalPlanned.toLocaleString('fr-FR')} h</strong> · Total presté : <strong>{totalDone.toLocaleString('fr-FR')} h</strong>. Le volume hebdomadaire sert de référence d’affectation ; la paie sera calculée à partir des heures réellement validées, du tarif lié au grade et des primes validées par le chef d’établissement.</div>
         </>}
       {!canRecord && <p style={styles.note}>Consultation uniquement : le directeur des études ou le chef d’établissement peut enregistrer les prestations.</p>}
     </section>
