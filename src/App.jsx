@@ -145,6 +145,7 @@ function SchoolDashboard({ profile, onLogout }) {
     ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
     ...(canManageAcademics ? [{ id: 'students', title: 'Gestion des élèves', description: 'Inscrire, rechercher et suivre les élèves', icon: Users }] : []),
     ...(canViewPersonnel ? [{ id: 'personnel', title: 'Gestion des enseignants et du personnel', description: 'Enregistrer et consulter les fiches du personnel', icon: Users }] : []),
+    ...(canManageAcademics ? [{ id: 'assignments', title: 'Affectation des enseignants', description: 'Affecter les enseignants aux classes et aux cours', icon: GraduationCap }] : []),
     { id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard },
     ...(canPay ? [{ id: 'plans', title: 'Forfaits et paiement', description: 'Voir les tarifs et déclarer un paiement', icon: Wallet }] : []),
     { id: 'history', title: 'Historique des paiements', description: 'Suivre les déclarations transmises', icon: RefreshCw },
@@ -267,6 +268,7 @@ function SchoolDashboard({ profile, onLogout }) {
         {activeSection === 'academics' && canManageAcademics && <AcademicManagement profile={profile} />}
         {activeSection === 'students' && canManageAcademics && <StudentManagement profile={profile} />}
         {activeSection === 'personnel' && canViewPersonnel && <StaffManagement profile={profile} />}
+        {activeSection === 'assignments' && canManageAcademics && <TeacherAssignments profile={profile} />}
         </>}
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
@@ -1331,6 +1333,190 @@ function StudentManagement({ profile }) {
   );
 }
 
+
+
+function TeacherAssignments({ profile }) {
+  const [years, setYears] = useState([]);
+  const [classes, setClasses] = useState([]);
+  const [teachers, setTeachers] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [selectedYear, setSelectedYear] = useState('');
+  const [selectedClass, setSelectedClass] = useState('');
+  const [selectedTeacher, setSelectedTeacher] = useState('');
+  const [selectedSubject, setSelectedSubject] = useState('');
+  const [weeklyHours, setWeeklyHours] = useState('4');
+  const [subjectName, setSubjectName] = useState('');
+  const [subjectCode, setSubjectCode] = useState('');
+  const [subjectLevel, setSubjectLevel] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const visibleClasses = classes.filter(item => String(item.school_year_id) === String(selectedYear));
+  const selectedYearName = years.find(item => String(item.id) === String(selectedYear))?.name || '';
+
+  async function loadData() {
+    setLoading(true);
+    setError('');
+    const [y, c, t, s, a] = await Promise.all([
+      supabase.from('school_years').select('id,name,is_current').eq('school_uuid', profile.school_id).order('name', { ascending: false }),
+      supabase.from('classes').select('id,name,school_year_id').eq('school_uuid', profile.school_id).order('name'),
+      supabase.from('staff').select('id,matricule,nom,post_nom,prenom,fonction,statut').eq('school_uuid', profile.school_id).eq('fonction', 'enseignant').eq('statut', 'actif').order('nom'),
+      supabase.from('subjects').select('id,name,code,education_level').eq('school_uuid', profile.school_id).order('name'),
+      supabase.from('teacher_assignments').select('id,staff_id,class_id,subject_id,weekly_hours,is_active,created_at').eq('school_uuid', profile.school_id).order('created_at', { ascending: false })
+    ]);
+    const failed = [y, c, t, s, a].find(result => result.error);
+    if (failed) setError('Chargement impossible : ' + failed.error.message);
+    else {
+      const yearRows = y.data || [];
+      setYears(yearRows);
+      setClasses(c.data || []);
+      setTeachers(t.data || []);
+      setSubjects(s.data || []);
+      setAssignments(a.data || []);
+      const current = yearRows.find(item => item.is_current) || yearRows[0];
+      if (current && !selectedYear) setSelectedYear(String(current.id));
+      if (!selectedSubject && (s.data || []).length) setSelectedSubject(String(s.data[0].id));
+    }
+    setLoading(false);
+  }
+
+  useEffect(() => { loadData(); }, []);
+
+  async function createSubject(e) {
+    e.preventDefault();
+    if (!subjectName.trim()) return;
+    setSaving(true); setError(''); setNotice('');
+    const { error: insertError } = await supabase.from('subjects').insert({
+      school_uuid: profile.school_id,
+      name: subjectName.trim(),
+      code: subjectCode.trim() || null,
+      education_level: subjectLevel || null
+    });
+    if (insertError) setError(insertError.code === '23505'
+      ? 'Cette matière existe déjà dans votre établissement.'
+      : 'Création de la matière impossible : ' + insertError.message);
+    else {
+      setNotice('Matière enregistrée avec succès.');
+      setSubjectName(''); setSubjectCode(''); setSubjectLevel('');
+      await loadData();
+    }
+    setSaving(false);
+  }
+
+  async function createAssignment(e) {
+    e.preventDefault();
+    if (!selectedYear || !selectedClass || !selectedTeacher || !selectedSubject) {
+      setError('Sélectionnez une année, une classe, un enseignant et une matière.');
+      return;
+    }
+    const hours = Number(weeklyHours);
+    if (!Number.isFinite(hours) || hours <= 0 || hours > 60) {
+      setError('Le nombre d’heures doit être supérieur à 0 et ne pas dépasser 60.');
+      return;
+    }
+    setSaving(true); setError(''); setNotice('');
+    const existing = assignments.find(item =>
+      String(item.staff_id) === String(selectedTeacher) &&
+      String(item.class_id) === String(selectedClass) &&
+      String(item.subject_id) === String(selectedSubject)
+    );
+    const result = existing
+      ? await supabase.from('teacher_assignments').update({ is_active: true, weekly_hours: hours })
+          .eq('id', existing.id).eq('school_uuid', profile.school_id)
+      : await supabase.from('teacher_assignments').insert({
+          school_uuid: profile.school_id,
+          staff_id: Number(selectedTeacher),
+          class_id: Number(selectedClass),
+          subject_id: Number(selectedSubject),
+          weekly_hours: hours,
+          is_active: true
+        });
+    if (result.error) setError('Affectation impossible : ' + result.error.message);
+    else {
+      setNotice(existing ? 'Affectation réactivée et mise à jour.' : 'Enseignant affecté à la classe et à la matière avec succès.');
+      await loadData();
+    }
+    setSaving(false);
+  }
+
+  async function deactivateAssignment(item) {
+    setSaving(true); setError(''); setNotice('');
+    const { error: updateError } = await supabase.from('teacher_assignments')
+      .update({ is_active: false }).eq('id', item.id).eq('school_uuid', profile.school_id);
+    if (updateError) setError('Désactivation impossible : ' + updateError.message);
+    else {
+      setNotice('Affectation désactivée. Son historique est conservé.');
+      await loadData();
+    }
+    setSaving(false);
+  }
+
+  const teacherName = id => {
+    const person = teachers.find(item => String(item.id) === String(id));
+    return person ? [person.nom, person.post_nom, person.prenom].filter(Boolean).join(' ') : 'Enseignant non disponible';
+  };
+  const className = id => classes.find(item => String(item.id) === String(id))?.name || 'Classe non disponible';
+  const subjectNameFor = id => subjects.find(item => String(item.id) === String(id))?.name || 'Matière non disponible';
+  const yearForClass = id => {
+    const item = classes.find(row => String(row.id) === String(id));
+    return years.find(row => String(row.id) === String(item?.school_year_id))?.name || 'Année non précisée';
+  };
+
+  return (
+    <section style={styles.panel}>
+      <div style={styles.panelTitle}>
+        <div><h2>Affectation des enseignants</h2><p>Répartissez les enseignants par classe, matière et volume horaire hebdomadaire.</p></div>
+        <button type="button" onClick={loadData} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button>
+      </div>
+      {error && <p style={styles.error}>{error}</p>}
+      {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
+      {loading ? <p style={styles.muted}>Chargement des classes, enseignants et matières...</p> : <>
+        <h3>1. Matières de l’établissement</h3>
+        <p style={styles.planDescription}>Ajoutez d’abord les matières enseignées dans votre école. Elles seront réutilisables pour toutes les classes.</p>
+        <form onSubmit={createSubject}>
+          <div style={styles.formGrid}>
+            <div style={styles.field}><label style={styles.label}>Nom de la matière *</label><input style={styles.textInput} value={subjectName} onChange={e=>setSubjectName(e.target.value)} placeholder="Ex. Mathématiques" required /></div>
+            <div style={styles.field}><label style={styles.label}>Code (facultatif)</label><input style={styles.textInput} value={subjectCode} onChange={e=>setSubjectCode(e.target.value)} placeholder="Ex. MATH" /></div>
+            <div style={styles.field}><label style={styles.label}>Niveau concerné</label><select style={styles.textInput} value={subjectLevel} onChange={e=>setSubjectLevel(e.target.value)}><option value="">Tous les niveaux</option><option value="primaire">Primaire</option><option value="education_base">Éducation de base</option><option value="secondaire">Secondaire</option></select></div>
+          </div>
+          <button type="submit" disabled={saving || !subjectName.trim()} style={styles.primaryButton}><Plus size={17} /> Ajouter la matière</button>
+        </form>
+        <p style={styles.planDescription}>{subjects.length} matière(s) enregistrée(s).</p>
+        <div style={{...styles.planList, marginBottom:22}}>
+          {subjects.map(item=><article key={item.id} style={styles.planCard}><strong>{item.name}</strong><p style={styles.planDescription}>{item.code || 'Sans code'} · {item.education_level || 'Tous les niveaux'}</p></article>)}
+        </div>
+        <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}} />
+        <h3>2. Nouvelle affectation</h3>
+        {years.length === 0 ? <div style={styles.note}>Créez d’abord une année scolaire et les classes correspondantes.</div> :
+        teachers.length === 0 ? <div style={styles.note}>Aucun enseignant actif n’est enregistré. Ajoutez d’abord les enseignants dans « Gestion des enseignants et du personnel » en choisissant la fonction « Enseignant ».</div> :
+        subjects.length === 0 ? <div style={styles.note}>Ajoutez au moins une matière avant de créer une affectation.</div> :
+        <form onSubmit={createAssignment}>
+          <div style={styles.formGrid}>
+            <div style={styles.field}><label style={styles.label}>Année scolaire *</label><select style={styles.textInput} value={selectedYear} onChange={e=>{setSelectedYear(e.target.value);setSelectedClass('');}} required>{years.map(item=><option key={item.id} value={item.id}>{item.name}{item.is_current?' (en cours)':''}</option>)}</select></div>
+            <div style={styles.field}><label style={styles.label}>Classe *</label><select style={styles.textInput} value={selectedClass} onChange={e=>setSelectedClass(e.target.value)} required><option value="">Choisir une classe</option>{visibleClasses.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
+            <div style={styles.field}><label style={styles.label}>Enseignant *</label><select style={styles.textInput} value={selectedTeacher} onChange={e=>setSelectedTeacher(e.target.value)} required><option value="">Choisir un enseignant</option>{teachers.map(item=><option key={item.id} value={item.id}>{[item.nom,item.post_nom,item.prenom].filter(Boolean).join(' ')} · {item.matricule}</option>)}</select></div>
+            <div style={styles.field}><label style={styles.label}>Matière *</label><select style={styles.textInput} value={selectedSubject} onChange={e=>setSelectedSubject(e.target.value)} required>{subjects.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
+            <div style={styles.field}><label style={styles.label}>Heures par semaine *</label><input type="number" min="0.5" max="60" step="0.5" style={styles.textInput} value={weeklyHours} onChange={e=>setWeeklyHours(e.target.value)} required /></div>
+          </div>
+          {visibleClasses.length === 0 && <p style={styles.note}>Aucune classe n’est enregistrée pour {selectedYearName}. Sélectionnez une autre année ou créez ses classes.</p>}
+          <button type="submit" disabled={saving || visibleClasses.length===0 || !selectedClass} style={styles.primaryButton}><Plus size={17} /> Enregistrer l’affectation</button>
+        </form>}
+        <div style={{borderTop:'1px solid #e2e8f0',margin:'22px 0'}} />
+        <h3>3. Affectations enregistrées</h3>
+        {assignments.length === 0 ? <div style={styles.empty}>Aucune affectation n’a encore été enregistrée.</div> :
+          <div style={styles.planList}>{assignments.map(item=><article key={item.id} style={styles.planCard}>
+            <div style={styles.planTop}><div><h3>{teacherName(item.staff_id)}</h3><p style={styles.planDescription}>{className(item.class_id)} · {subjectNameFor(item.subject_id)}</p></div><span style={item.is_active?styles.activeBadge:styles.inactiveBadge}>{item.is_active?'Active':'Désactivée'}</span></div>
+            <p style={styles.planDescription}>Année : {yearForClass(item.class_id)} · Volume : {item.weekly_hours} h/semaine</p>
+            {item.is_active && <button type="button" disabled={saving} onClick={()=>deactivateAssignment(item)} style={styles.secondaryButton}><XCircle size={15}/> Désactiver cette affectation</button>}
+          </article>)}</div>}
+      </>}
+      <div style={styles.note}>Les affectations sont propres à l’établissement. Le directeur des études peut les gérer et consulter les volumes horaires. Les affectations désactivées restent dans l’historique.</div>
+    </section>
+  );
+}
 
 function StaffManagement({ profile }) {
   const canEdit = profile.role === 'chef_etablissement';
