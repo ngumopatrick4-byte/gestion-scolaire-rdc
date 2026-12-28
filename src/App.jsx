@@ -238,6 +238,7 @@ function SchoolDashboard({ profile, onLogout }) {
           {loading ? <p style={styles.muted}>Chargement...</p> : payments.length===0 ? <div style={styles.empty}>Aucun paiement transmis.</div> :
           <div style={styles.planList}>{payments.map(p=><article key={p.id} style={styles.planCard}><div style={styles.planTop}><h3>{Number(p.amount).toLocaleString('fr-FR')} {p.currency}</h3><span style={p.status==='confirmed'?styles.activeBadge:p.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{label(p.status)}</span></div><p style={styles.planDescription}>Mode : {p.payment_method} · Référence : {p.transaction_reference || 'Non fournie'}</p><p style={styles.planDescription}>Date : {new Date(p.created_at).toLocaleString('fr-FR')}</p></article>)}</div>}
         </section>
+        <UserManagement profile={profile} />
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
     </main>
@@ -528,9 +529,110 @@ function AdminDashboard({ profile, onLogout }) {
           <div style={styles.note}>Important : confirmer un paiement valide son règlement. L’activation automatique de l’abonnement sera ajoutée séparément avec une procédure serveur sécurisée.</div>
         </section>
         
+        <UserManagement profile={profile} />
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
     </main>
+  );
+}
+
+function UserManagement({ profile }) {
+  const isSuper = profile.role === 'super_admin';
+  const [schools, setSchools] = useState([]);
+  const [mode, setMode] = useState(isSuper ? 'create_school' : 'create_staff');
+  const [schoolId, setSchoolId] = useState('');
+  const [schoolName, setSchoolName] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
+  const [role, setRole] = useState('enseignant');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    if (isSuper) {
+      supabase.from('schools').select('school_uuid,name').order('name')
+        .then(({ data, error: e }) => {
+          if (e) setError('Chargement des écoles impossible : ' + e.message);
+          else {
+            setSchools(data || []);
+            if (data?.length) setSchoolId(data[0].school_uuid);
+          }
+        });
+    }
+  }, []);
+
+  async function submit(e) {
+    e.preventDefault();
+    setSaving(true); setError(''); setNotice('');
+    const body = {
+      mode, school_name: schoolName, school_id: schoolId,
+      full_name: fullName, email, password, phone, role
+    };
+    const { data, error: invokeError } = await supabase.functions.invoke('created-school-user', { body });
+    if (invokeError) setError('Création impossible : ' + invokeError.message);
+    else if (data?.error) setError(data.error);
+    else {
+      setNotice(data?.message || 'Compte créé avec succès.');
+      setSchoolName(''); setFullName(''); setEmail(''); setPassword(''); setPhone('');
+    }
+    setSaving(false);
+  }
+
+  return (
+    <section style={styles.panel}>
+      <div style={styles.panelTitle}>
+        <div><h2>{isSuper ? 'Gestion des écoles et des utilisateurs' : 'Gestion de votre équipe'}</h2>
+          <p>Créez les accès directement depuis l’application.</p></div>
+      </div>
+      <form onSubmit={submit}>
+        {isSuper && <div style={styles.field}>
+          <label style={styles.label}>Opération</label>
+          <select style={styles.textInput} value={mode} onChange={e=>setMode(e.target.value)}>
+            <option value="create_school">Créer une école et son chef d’établissement</option>
+            <option value="create_staff">Créer un utilisateur dans une école existante</option>
+          </select>
+        </div>}
+        {mode === 'create_school' ? <div style={styles.field}>
+          <label style={styles.label}>Nom de l’établissement</label>
+          <input style={styles.textInput} value={schoolName} onChange={e=>setSchoolName(e.target.value)} required placeholder="Nom de l’école" />
+        </div> : isSuper ? <div style={styles.field}>
+          <label style={styles.label}>Établissement</label>
+          <select style={styles.textInput} value={schoolId} onChange={e=>setSchoolId(e.target.value)} required>
+            {schools.map(s=><option key={s.school_uuid} value={s.school_uuid}>{s.name}</option>)}
+          </select>
+        </div> : null}
+        <div style={styles.formGrid}>
+          <div style={styles.field}><label style={styles.label}>{mode === 'create_school' ? 'Nom du chef d’établissement' : 'Nom complet'}</label>
+            <input style={styles.textInput} value={fullName} onChange={e=>setFullName(e.target.value)} required /></div>
+          <div style={styles.field}><label style={styles.label}>Adresse e-mail</label>
+            <input type="email" style={styles.textInput} value={email} onChange={e=>setEmail(e.target.value)} required /></div>
+          <div style={styles.field}><label style={styles.label}>Mot de passe provisoire (8 caractères minimum)</label>
+            <input type="password" minLength={8} style={styles.textInput} value={password} onChange={e=>setPassword(e.target.value)} required /></div>
+          <div style={styles.field}><label style={styles.label}>Téléphone</label>
+            <input style={styles.textInput} value={phone} onChange={e=>setPhone(e.target.value)} /></div>
+          {mode === 'create_staff' && <div style={styles.field}><label style={styles.label}>Fonction</label>
+            <select style={styles.textInput} value={role} onChange={e=>setRole(e.target.value)}>
+              <option value="directeur_etudes">Directeur des études</option>
+              <option value="comptable">Comptable</option>
+              <option value="percepteur">Percepteur</option>
+              <option value="enseignant">Enseignant</option>
+              <option value="secretaire">Secrétaire</option>
+              <option value="charge_discipline">Chargé de discipline</option>
+              <option value="eleve">Élève</option>
+            </select></div>}
+        </div>
+        {error && <p style={styles.error}>{error}</p>}
+        {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
+        <button type="submit" disabled={saving || (mode === 'create_staff' && isSuper && !schoolId)} style={styles.primaryButton}>
+          {saving ? <LoaderCircle size={18}/> : <Plus size={18}/>}
+          {saving ? 'Création en cours...' : mode === 'create_school' ? 'Créer l’école et son responsable' : 'Créer le compte utilisateur'}
+        </button>
+      </form>
+      <div style={styles.note}>Le mot de passe provisoire doit être communiqué à l’utilisateur de manière confidentielle. Les comptes sont créés côté serveur avec vérification des autorisations.</div>
+    </section>
   );
 }
 
