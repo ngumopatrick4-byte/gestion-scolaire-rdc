@@ -131,41 +131,6 @@ export default function App() {
             {loading ? 'Connexion en cours...' : 'Se connecter'}
           </button>
         </form>
-        <section style={styles.panel}>
-          <div style={styles.panelTitle}>
-            <div><h2>Paiements des abonnements</h2><p>Consultez les références et vérifiez les paiements transmis par les établissements.</p></div>
-            <button onClick={loadPayments} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button>
-          </div>
-          {paymentError && <p style={styles.error}>{paymentError}</p>}
-          {paymentNotice && <p style={styles.notice}><CheckCircle2 size={17} /> {paymentNotice}</p>}
-          {loadingPayments ? <p style={styles.muted}><LoaderCircle size={17} /> Chargement des paiements...</p> :
-            payments.length === 0 ? <div style={styles.empty}>Aucun paiement transmis pour le moment.</div> :
-            <div style={styles.planList}>
-              {payments.map(payment => (
-                <article key={payment.id} style={styles.planCard}>
-                  <div style={styles.planTop}>
-                    <div><h3>{Number(payment.amount).toLocaleString('fr-FR')} {payment.currency}</h3>
-                      <span style={styles.duration}>École : {payment.school_uuid}</span></div>
-                    <span style={payment.status === 'confirmed' ? styles.activeBadge : payment.status === 'pending' ? styles.pendingBadge : styles.inactiveBadge}>
-                      {payment.status === 'confirmed' ? 'Confirmé' : payment.status === 'pending' ? 'En attente' : payment.status === 'rejected' ? 'Rejeté' : payment.status}
-                    </span>
-                  </div>
-                  <p style={styles.planDescription}>Mode : {payment.payment_method || 'Non précisé'} · Référence : {payment.transaction_reference || 'Non fournie'}</p>
-                  <p style={styles.planDescription}>Payeur : {payment.payer_name || 'Non précisé'} · Téléphone : {payment.payer_phone || 'Non précisé'}</p>
-                  <p style={styles.planDescription}>Date : {payment.paid_at ? new Date(payment.paid_at).toLocaleString('fr-FR') : new Date(payment.created_at).toLocaleString('fr-FR')}</p>
-                  {payment.status === 'pending' && <div style={styles.planActions}>
-                    <button disabled={processingPayment === payment.id} onClick={() => reviewPayment(payment, 'confirmed')} style={styles.primaryButton}>
-                      {processingPayment === payment.id ? <LoaderCircle size={15} /> : <CheckCircle2 size={15} />} Confirmer
-                    </button>
-                    <button disabled={processingPayment === payment.id} onClick={() => reviewPayment(payment, 'rejected')} style={styles.secondaryButton}>
-                      <XCircle size={15} /> Rejeter
-                    </button>
-                  </div>}
-                </article>
-              ))}
-            </div>}
-          <div style={styles.note}>Important : confirmer un paiement valide son règlement. L’activation automatique de l’abonnement sera ajoutée séparément avec une procédure serveur sécurisée.</div>
-        </section>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </section>
     </main>
@@ -420,6 +385,42 @@ function AdminDashboard({ profile, onLogout }) {
               ))}
             </div>}
         </section>
+        <section style={styles.panel}>
+          <div style={styles.panelTitle}>
+            <div><h2>Paiements des abonnements</h2><p>Consultez les références et vérifiez les paiements transmis par les établissements.</p></div>
+            <button onClick={loadPayments} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button>
+          </div>
+          {paymentError && <p style={styles.error}>{paymentError}</p>}
+          {paymentNotice && <p style={styles.notice}><CheckCircle2 size={17} /> {paymentNotice}</p>}
+          {loadingPayments ? <p style={styles.muted}><LoaderCircle size={17} /> Chargement des paiements...</p> :
+            payments.length === 0 ? <div style={styles.empty}>Aucun paiement transmis pour le moment.</div> :
+            <div style={styles.planList}>
+              {payments.map(payment => (
+                <article key={payment.id} style={styles.planCard}>
+                  <div style={styles.planTop}>
+                    <div><h3>{Number(payment.amount).toLocaleString('fr-FR')} {payment.currency}</h3>
+                      <span style={styles.duration}>École : {payment.school_uuid}</span></div>
+                    <span style={payment.status === 'confirmed' ? styles.activeBadge : payment.status === 'pending' ? styles.pendingBadge : styles.inactiveBadge}>
+                      {payment.status === 'confirmed' ? 'Confirmé' : payment.status === 'pending' ? 'En attente' : payment.status === 'rejected' ? 'Rejeté' : payment.status}
+                    </span>
+                  </div>
+                  <p style={styles.planDescription}>Mode : {payment.payment_method || 'Non précisé'} · Référence : {payment.transaction_reference || 'Non fournie'}</p>
+                  <p style={styles.planDescription}>Payeur : {payment.payer_name || 'Non précisé'} · Téléphone : {payment.payer_phone || 'Non précisé'}</p>
+                  <p style={styles.planDescription}>Date : {payment.paid_at ? new Date(payment.paid_at).toLocaleString('fr-FR') : new Date(payment.created_at).toLocaleString('fr-FR')}</p>
+                  {payment.status === 'pending' && <div style={styles.planActions}>
+                    <button disabled={processingPayment === payment.id} onClick={() => reviewPayment(payment, 'confirmed')} style={styles.primaryButton}>
+                      {processingPayment === payment.id ? <LoaderCircle size={15} /> : <CheckCircle2 size={15} />} Confirmer
+                    </button>
+                    <button disabled={processingPayment === payment.id} onClick={() => reviewPayment(payment, 'rejected')} style={styles.secondaryButton}>
+                      <XCircle size={15} /> Rejeter
+                    </button>
+                  </div>}
+                </article>
+              ))}
+            </div>}
+          <div style={styles.note}>Important : confirmer un paiement valide son règlement. L’activation automatique de l’abonnement sera ajoutée séparément avec une procédure serveur sécurisée.</div>
+        </section>
+        
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
     </main>
