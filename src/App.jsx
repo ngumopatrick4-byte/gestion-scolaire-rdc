@@ -3,7 +3,7 @@ import { supabase } from './supabaseClient.js';
 import {
   GraduationCap, Eye, EyeOff, Lock, Mail, LogOut, School,
   ShieldCheck, LoaderCircle, CreditCard, Plus, Pencil, RefreshCw,
-  CheckCircle2, XCircle
+  CheckCircle2, XCircle, LayoutGrid, ArrowLeft, Building2, Users, Wallet, Gift
 } from 'lucide-react';
 
 const emptyPlan = {
@@ -258,6 +258,14 @@ function AdminDashboard({ profile, onLogout }) {
   const [paymentError, setPaymentError] = useState('');
   const [paymentNotice, setPaymentNotice] = useState('');
   const [processingPayment, setProcessingPayment] = useState(null);
+  const [activeSection, setActiveSection] = useState('menu');
+
+  const adminSections = [
+    { id: 'plans', title: 'Forfaits et tarifs', description: 'Créer, modifier et activer les tarifs', icon: CreditCard },
+    { id: 'payments', title: 'Paiements', description: 'Vérifier les paiements des écoles', icon: Wallet },
+    { id: 'trials', title: 'Essais gratuits', description: 'Accorder ou prolonger un accès gratuit', icon: Gift },
+    { id: 'schools', title: 'Établissements et comptes', description: 'Créer les écoles et leurs utilisateurs', icon: Building2 }
+  ];
 
   async function loadPayments() {
     setLoadingPayments(true);
@@ -411,6 +419,28 @@ function AdminDashboard({ profile, onLogout }) {
           <div style={styles.welcomeIcon}><CreditCard size={30} /></div>
         </section>
 
+        {activeSection === 'menu' ? (
+          <section style={styles.panel}>
+            <div style={styles.panelTitle}><div><h2>Menu d’administration</h2><p>Choisissez une rubrique pour l’ouvrir.</p></div></div>
+            <div style={styles.adminMenuGrid}>
+              {adminSections.map(item => {
+                const Icon = item.icon;
+                return <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} style={styles.adminMenuCard}>
+                  <span style={styles.adminMenuIcon}><Icon size={25} /></span>
+                  <strong>{item.title}</strong>
+                  <span>{item.description}</span>
+                </button>;
+              })}
+            </div>
+          </section>
+        ) : (
+          <div style={styles.sectionToolbar}>
+            <button type="button" onClick={() => setActiveSection('menu')} style={styles.secondaryButton}><ArrowLeft size={16} /> Retour au menu</button>
+            <strong>{adminSections.find(item => item.id === activeSection)?.title}</strong>
+          </div>
+        )}
+
+        <div style={{ display: activeSection === 'plans' ? 'block' : 'none' }}>
         <section style={styles.panel}>
           <div style={styles.panelTitle}>
             <div><h2>{editingId ? 'Modifier un forfait' : 'Créer un forfait'}</h2>
@@ -460,7 +490,10 @@ function AdminDashboard({ profile, onLogout }) {
             </button>
           </form>
         </section>
+        </div>
 
+
+        <div style={{ display: activeSection === 'plans' ? 'block' : 'none' }}>
         <section style={styles.panel}>
           <div style={styles.panelTitle}>
             <div><h2>Forfaits disponibles</h2><p>Tarifs configurés pour les établissements scolaires.</p></div>
@@ -493,6 +526,8 @@ function AdminDashboard({ profile, onLogout }) {
               ))}
             </div>}
         </section>
+        </div>
+        <div style={{ display: activeSection === 'payments' ? 'block' : 'none' }}>
         <section style={styles.panel}>
           <div style={styles.panelTitle}>
             <div><h2>Paiements des abonnements</h2><p>Consultez les références et vérifiez les paiements transmis par les établissements.</p></div>
@@ -528,9 +563,10 @@ function AdminDashboard({ profile, onLogout }) {
             </div>}
           <div style={styles.note}>Important : confirmer un paiement valide son règlement. L’activation automatique de l’abonnement sera ajoutée séparément avec une procédure serveur sécurisée.</div>
         </section>
+        </div>
         
-        <TrialManagement />
-        <UserManagement profile={profile} />
+        <div style={{ display: activeSection === 'trials' ? 'block' : 'none' }}><TrialManagement /></div>
+        <div style={{ display: activeSection === 'schools' ? 'block' : 'none' }}><UserManagement profile={profile} /></div>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
     </main>
@@ -839,5 +875,9 @@ const styles = {
   pendingBadge: { color: '#92400e', background: '#fef3c7', borderRadius: '20px', padding: '5px 9px', fontSize: '11px', fontWeight: 'bold' },
   planDescription: { color: '#64748b', fontSize: '13px', lineHeight: 1.4 },
   prices: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', background: '#f8fafc', borderRadius: '8px', padding: '12px', margin: '13px 0' },
-  planActions: { display: 'flex', flexWrap: 'wrap', gap: '8px' }
+  planActions: { display: 'flex', flexWrap: 'wrap', gap: '8px' },
+  adminMenuGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '13px' },
+  adminMenuCard: { minHeight: '145px', border: '1px solid #dbe4f0', borderRadius: '14px', background: '#fff', padding: '18px 14px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: '10px', textAlign: 'left', color: '#172b4d', cursor: 'pointer', boxShadow: '0 3px 12px rgba(15,40,80,.04)' },
+  adminMenuIcon: { width: '46px', height: '46px', borderRadius: '12px', background: '#eaf1fb', color: '#123b70', display: 'grid', placeItems: 'center' },
+  sectionToolbar: { display: 'flex', alignItems: 'center', gap: '14px', background: '#fff', borderRadius: '12px', padding: '12px 15px', marginBottom: '14px' }
 };
