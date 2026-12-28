@@ -139,10 +139,12 @@ function SchoolDashboard({ profile, onLogout }) {
   const [activeSection, setActiveSection] = useState('menu');
   const canPay = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
   const canManageTeam = profile.role === 'chef_etablissement';
+  const canViewPersonnel = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
   const canManageAcademics = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
   const schoolSections = [
     ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
     ...(canManageAcademics ? [{ id: 'students', title: 'Gestion des élèves', description: 'Inscrire, rechercher et suivre les élèves', icon: Users }] : []),
+    ...(canViewPersonnel ? [{ id: 'personnel', title: 'Gestion des enseignants et du personnel', description: 'Enregistrer et consulter les fiches du personnel', icon: Users }] : []),
     { id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard },
     ...(canPay ? [{ id: 'plans', title: 'Forfaits et paiement', description: 'Voir les tarifs et déclarer un paiement', icon: Wallet }] : []),
     { id: 'history', title: 'Historique des paiements', description: 'Suivre les déclarations transmises', icon: RefreshCw },
@@ -264,6 +266,7 @@ function SchoolDashboard({ profile, onLogout }) {
         {activeSection === 'team' && canManageTeam && <UserManagement profile={profile} />}
         {activeSection === 'academics' && canManageAcademics && <AcademicManagement profile={profile} />}
         {activeSection === 'students' && canManageAcademics && <StudentManagement profile={profile} />}
+        {activeSection === 'personnel' && canViewPersonnel && <StaffManagement profile={profile} />}
         </>}
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
@@ -1324,6 +1327,153 @@ function StudentManagement({ profile }) {
             </article>)}
           </div>}
       </>}
+    </section>
+  );
+}
+
+
+function StaffManagement({ profile }) {
+  const canEdit = profile.role === 'chef_etablissement';
+  const [staff, setStaff] = useState([]);
+  const [nom, setNom] = useState('');
+  const [postNom, setPostNom] = useState('');
+  const [prenom, setPrenom] = useState('');
+  const [sexe, setSexe] = useState('');
+  const [dateNaissance, setDateNaissance] = useState('');
+  const [telephone, setTelephone] = useState('');
+  const [email, setEmail] = useState('');
+  const [adresse, setAdresse] = useState('');
+  const [fonction, setFonction] = useState('enseignant');
+  const [typeEngagement, setTypeEngagement] = useState('permanent');
+  const [datePriseService, setDatePriseService] = useState('');
+  const [statut, setStatut] = useState('actif');
+  const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function loadStaff() {
+    setLoading(true);
+    setError('');
+    const { data, error: loadError } = await supabase.from('staff')
+      .select('id,matricule,nom,post_nom,prenom,sexe,date_naissance,telephone,email,adresse,fonction,type_engagement,date_prise_service,statut,created_at')
+      .eq('school_uuid', profile.school_id).order('nom');
+    if (loadError) setError('Chargement du personnel impossible : ' + loadError.message);
+    else setStaff(data || []);
+    setLoading(false);
+  }
+
+  useEffect(() => { loadStaff(); }, []);
+
+  function clearForm() {
+    setNom(''); setPostNom(''); setPrenom(''); setSexe('');
+    setDateNaissance(''); setTelephone(''); setEmail(''); setAdresse('');
+    setFonction('enseignant'); setTypeEngagement('permanent');
+    setDatePriseService(''); setStatut('actif'); setEditing(null);
+  }
+
+  function editStaff(person) {
+    setEditing(person);
+    setNom(person.nom || ''); setPostNom(person.post_nom || '');
+    setPrenom(person.prenom || ''); setSexe(person.sexe || '');
+    setDateNaissance(person.date_naissance || '');
+    setTelephone(person.telephone || ''); setEmail(person.email || '');
+    setAdresse(person.adresse || ''); setFonction(person.fonction || 'enseignant');
+    setTypeEngagement(person.type_engagement || 'permanent');
+    setDatePriseService(person.date_prise_service || '');
+    setStatut(person.statut || 'actif');
+    setError(''); setNotice('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function saveStaff(e) {
+    e.preventDefault();
+    if (!canEdit) return;
+    if (!nom.trim()) { setError('Le nom est obligatoire.'); return; }
+    setSaving(true); setError(''); setNotice('');
+    const values = {
+      nom: nom.trim(), post_nom: postNom.trim() || null,
+      prenom: prenom.trim() || null, sexe: sexe || null,
+      date_naissance: dateNaissance || null, telephone: telephone.trim() || null,
+      email: email.trim() || null, adresse: adresse.trim() || null,
+      fonction, type_engagement: typeEngagement,
+      date_prise_service: datePriseService || null, statut
+    };
+    let result;
+    if (editing) {
+      result = await supabase.from('staff').update(values)
+        .eq('id', editing.id).eq('school_uuid', profile.school_id);
+    } else {
+      result = await supabase.from('staff').insert({
+        ...values, school_uuid: profile.school_id,
+        matricule: 'PER-' + Date.now().toString().slice(-8)
+      });
+    }
+    if (result.error) setError('Enregistrement impossible : ' + result.error.message);
+    else {
+      setNotice(editing ? 'Fiche du personnel modifiée avec succès.' : 'Membre du personnel enregistré avec succès.');
+      clearForm();
+      await loadStaff();
+    }
+    setSaving(false);
+  }
+
+  const filtered = staff.filter(person =>
+    [person.nom, person.post_nom, person.prenom, person.matricule, person.telephone, person.fonction]
+      .filter(Boolean).join(' ').toLowerCase().includes(search.toLowerCase())
+  );
+  const functionLabel = value => ({
+    chef_etablissement: 'Chef d’établissement',
+    directeur_etudes: 'Directeur des études',
+    charge_discipline: 'Chargé de discipline',
+    enseignant: 'Enseignant',
+    comptable: 'Comptable',
+    percepteur: 'Percepteur',
+    secretaire: 'Secrétaire',
+    autre: 'Autre'
+  }[value] || value);
+
+  return (
+    <section style={styles.panel}>
+      <div style={styles.panelTitle}>
+        <div><h2>Gestion des enseignants et du personnel</h2>
+          <p>Fiches administratives de tous les membres du personnel de votre établissement.</p></div>
+        <button type="button" onClick={loadStaff} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button>
+      </div>
+      {canEdit ? <form onSubmit={saveStaff}>
+        <h3>{editing ? 'Modifier la fiche du personnel' : 'Enregistrer un membre du personnel'}</h3>
+        <div style={styles.formGrid}>
+          <div style={styles.field}><label style={styles.label}>Nom *</label><input style={styles.textInput} value={nom} onChange={e=>setNom(e.target.value)} required /></div>
+          <div style={styles.field}><label style={styles.label}>Post-nom</label><input style={styles.textInput} value={postNom} onChange={e=>setPostNom(e.target.value)} /></div>
+          <div style={styles.field}><label style={styles.label}>Prénom</label><input style={styles.textInput} value={prenom} onChange={e=>setPrenom(e.target.value)} /></div>
+          <div style={styles.field}><label style={styles.label}>Sexe</label><select style={styles.textInput} value={sexe} onChange={e=>setSexe(e.target.value)}><option value="">Choisir</option><option value="M">Masculin</option><option value="F">Féminin</option></select></div>
+          <div style={styles.field}><label style={styles.label}>Date de naissance</label><input type="date" style={styles.textInput} value={dateNaissance} onChange={e=>setDateNaissance(e.target.value)} /></div>
+          <div style={styles.field}><label style={styles.label}>Téléphone</label><input style={styles.textInput} value={telephone} onChange={e=>setTelephone(e.target.value)} /></div>
+          <div style={styles.field}><label style={styles.label}>Adresse e-mail</label><input type="email" style={styles.textInput} value={email} onChange={e=>setEmail(e.target.value)} /></div>
+          <div style={styles.field}><label style={styles.label}>Adresse / quartier</label><input style={styles.textInput} value={adresse} onChange={e=>setAdresse(e.target.value)} /></div>
+          <div style={styles.field}><label style={styles.label}>Fonction *</label><select style={styles.textInput} value={fonction} onChange={e=>setFonction(e.target.value)}><option value="enseignant">Enseignant</option><option value="directeur_etudes">Directeur des études</option><option value="chef_etablissement">Chef d’établissement</option><option value="charge_discipline">Chargé de discipline</option><option value="comptable">Comptable</option><option value="percepteur">Percepteur</option><option value="secretaire">Secrétaire</option><option value="autre">Autre</option></select></div>
+          <div style={styles.field}><label style={styles.label}>Type d’engagement</label><select style={styles.textInput} value={typeEngagement} onChange={e=>setTypeEngagement(e.target.value)}><option value="permanent">Permanent</option><option value="temporaire">Temporaire</option><option value="journalier">Journalier</option></select></div>
+          <div style={styles.field}><label style={styles.label}>Date de prise de service</label><input type="date" style={styles.textInput} value={datePriseService} onChange={e=>setDatePriseService(e.target.value)} /></div>
+          <div style={styles.field}><label style={styles.label}>Statut</label><select style={styles.textInput} value={statut} onChange={e=>setStatut(e.target.value)}><option value="actif">Actif</option><option value="suspendu">Suspendu</option><option value="sorti">Sorti de l’établissement</option></select></div>
+        </div>
+        {error && <p style={styles.error}>{error}</p>}
+        {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
+        <button type="submit" disabled={saving} style={styles.primaryButton}>{saving ? <LoaderCircle size={18}/> : <Plus size={18}/>} {saving ? 'Enregistrement...' : editing ? 'Enregistrer les modifications' : 'Enregistrer le membre du personnel'}</button>
+        {editing && <button type="button" onClick={clearForm} style={{...styles.secondaryButton, marginLeft:8}}>Annuler</button>}
+      </form> : <div style={styles.note}>Consultation uniquement : seul le chef d’établissement peut créer ou modifier les fiches du personnel.</div>}
+      <div style={{...styles.panelTitle, marginTop:24}}>
+        <div><h3>Liste du personnel</h3><p>{staff.length} membre(s) enregistré(s).</p></div>
+      </div>
+      <div style={styles.field}><label style={styles.label}>Rechercher par nom, matricule, téléphone ou fonction</label><input style={styles.textInput} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Saisir un nom ou un matricule..." /></div>
+      {loading ? <p style={styles.muted}>Chargement...</p> : filtered.length === 0 ? <div style={styles.empty}>Aucun membre du personnel trouvé.</div> :
+        <div style={styles.planList}>{filtered.map(person => <article key={person.id} style={styles.planCard}>
+          <div style={styles.planTop}><div><h3>{[person.nom, person.post_nom, person.prenom].filter(Boolean).join(' ')}</h3><p style={styles.planDescription}>{person.matricule} · {functionLabel(person.fonction)}</p></div><span style={person.statut === 'actif' ? styles.activeBadge : styles.inactiveBadge}>{person.statut === 'actif' ? 'Actif' : person.statut === 'suspendu' ? 'Suspendu' : 'Sorti'}</span></div>
+          <p style={styles.planDescription}>Engagement : {person.type_engagement || 'Permanent'} · Téléphone : {person.telephone || 'Non renseigné'}</p>
+          <p style={styles.planDescription}>E-mail : {person.email || 'Non renseigné'} · Prise de service : {person.date_prise_service || 'Non renseignée'}</p>
+          {canEdit && <button type="button" onClick={()=>editStaff(person)} style={styles.secondaryButton}><Pencil size={15}/> Modifier la fiche</button>}
+        </article>)}</div>}
     </section>
   );
 }
