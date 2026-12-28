@@ -1430,6 +1430,20 @@ function TeacherAssignments({ profile }) {
 
   const visibleClasses = classes.filter(item => String(item.school_year_id) === String(selectedYear));
   const selectedYearName = years.find(item => String(item.id) === String(selectedYear))?.name || '';
+  const subjectGroups = [
+    ...visibleClasses.map(cls => ({
+      id: String(cls.id),
+      title: cls.name,
+      subtitle: cls.option ? 'Option : ' + cls.option : (cls.level_type === 'education_base' ? 'Éducation de base' : cls.level_type === 'primaire' ? 'Primaire' : 'Secondaire'),
+      items: subjects.filter(item => String(item.class_id) === String(cls.id)).sort((a,b) => a.name.localeCompare(b.name, 'fr'))
+    })),
+    ...((subjects.filter(item => !item.class_id || !classes.some(cls => String(cls.id) === String(item.class_id)))).length ? [{
+      id: 'unlinked',
+      title: 'Matières anciennes ou sans classe',
+      subtitle: 'À vérifier et rattacher à une classe',
+      items: subjects.filter(item => !item.class_id || !classes.some(cls => String(cls.id) === String(item.class_id))).sort((a,b) => a.name.localeCompare(b.name, 'fr'))
+    }] : [])
+  ];
 
   async function loadData() {
     setLoading(true);
@@ -1616,9 +1630,20 @@ function TeacherAssignments({ profile }) {
           </div>
           <button type="submit" disabled={saving || !subjectName.trim()} style={styles.primaryButton}><Plus size={17} /> Ajouter la matière</button>
         </form>
-        <p style={styles.planDescription}>{subjects.length} matière(s) enregistrée(s).</p>
-        <div style={{...styles.planList, marginBottom:22}}>
-          {subjects.map(item=><article key={item.id} style={styles.planCard}><strong>{item.name}</strong><p style={styles.planDescription}>{item.code || 'Sans code'} · {classes.find(row => String(row.id) === String(item.class_id))?.name || (item.class_id ? 'Classe non disponible' : 'Ancienne matière non liée à une classe')}{item.option_name ? ' · Option : ' + item.option_name : ''}</p></article>)}
+        <p style={styles.planDescription}>{subjects.length} matière(s) enregistrée(s) · classement par classe.</p>
+        <div style={{display:'grid',gap:10,marginBottom:22}}>
+          {subjectGroups.map((group,index)=><details key={group.id} open={index===0} style={{border:'1px solid #dbe3ee',borderRadius:12,background:'#fff',overflow:'hidden'}}>
+            <summary style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:'14px 16px',cursor:'pointer',listStyle:'none',background:'#f8fafc'}}>
+              <span><strong style={{display:'block',color:'#172554'}}>{group.title}</strong><small style={{color:'#64748b'}}>{group.subtitle}</small></span>
+              <span style={{whiteSpace:'nowrap',fontSize:13,fontWeight:700,color:'#1d4ed8',background:'#dbeafe',padding:'5px 9px',borderRadius:20}}>{group.items.length} matière(s)</span>
+            </summary>
+            <div style={{padding:'8px 14px 12px'}}>
+              {group.items.length ? group.items.map(item=><div key={item.id} style={{padding:'10px 2px',borderBottom:'1px solid #eef2f7'}}>
+                <strong>{item.name}</strong><p style={{...styles.planDescription,margin:'3px 0 0'}}>{item.code || 'Sans code'}{item.option_name ? ' · Option : ' + item.option_name : ''}</p>
+              </div>) : <p style={styles.muted}>Aucune matière enregistrée pour cette classe.</p>}
+            </div>
+          </details>)}
+          {subjectGroups.length===0 && <div style={styles.empty}>Aucune classe n’est enregistrée pour cette année scolaire.</div>}
         </div>
         <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}} />
         <h3>2. Tarifs horaires par grade académique</h3>
