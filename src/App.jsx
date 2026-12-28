@@ -1823,7 +1823,7 @@ function ClassTimetable({ profile }) {
         </div>
         <div style={{borderTop:'1px solid #e2e8f0',margin:'18px 0'}}/>
         <h3>Ajouter un cours</h3>
-        {classAssignments.length===0 ? <p style={styles.note}>Aucune affectation active n’est enregistrée pour cette classe. Affectez d’abord les enseignants et les matières.</p> :
+        {!selectedClass ? <p style={styles.note}>Sélectionnez d’abord une classe pour afficher ses affectations et construire son emploi du temps.</p> : classAssignments.length===0 ? <p style={styles.note}>Aucune affectation active n’est enregistrée pour cette classe. Affectez d’abord les enseignants et les matières.</p> :
           <form onSubmit={addEntry}>
             <div style={styles.formGrid}>
               <div style={styles.field}><label style={styles.label}>Matière et enseignant</label>
