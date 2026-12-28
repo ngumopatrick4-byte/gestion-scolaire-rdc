@@ -146,6 +146,7 @@ function SchoolDashboard({ profile, onLogout }) {
     ...(canManageAcademics ? [{ id: 'students', title: 'Gestion des élèves', description: 'Inscrire, rechercher et suivre les élèves', icon: Users }] : []),
     ...(canViewPersonnel ? [{ id: 'personnel', title: 'Gestion des enseignants et du personnel', description: 'Enregistrer et consulter les fiches du personnel', icon: Users }] : []),
     ...(canManageAcademics ? [{ id: 'assignments', title: 'Affectation des enseignants', description: 'Affecter les enseignants aux classes et aux cours', icon: GraduationCap }] : []),
+    ...(canManageTeam ? [{ id: 'school_settings', title: 'Profil de l’établissement', description: 'Choisir et modifier le type d’école', icon: Building2 }] : []),
     { id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard },
     ...(canPay ? [{ id: 'plans', title: 'Forfaits et paiement', description: 'Voir les tarifs et déclarer un paiement', icon: Wallet }] : []),
     { id: 'history', title: 'Historique des paiements', description: 'Suivre les déclarations transmises', icon: RefreshCw },
@@ -269,11 +270,60 @@ function SchoolDashboard({ profile, onLogout }) {
         {activeSection === 'students' && canManageAcademics && <StudentManagement profile={profile} />}
         {activeSection === 'personnel' && canViewPersonnel && <StaffManagement profile={profile} />}
         {activeSection === 'assignments' && canManageAcademics && <TeacherAssignments profile={profile} />}
+        {activeSection === 'school_settings' && canManageTeam && <SchoolTypeSettings profile={profile} />}
         </>}
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
     </main>
   );
+}
+
+
+function SchoolTypeSettings({ profile }) {
+  const [school, setSchool] = useState(null);
+  const [schoolType, setSchoolType] = useState('complexe');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function loadSchool() {
+    setLoading(true); setError('');
+    const { data, error: loadError } = await supabase.from('schools')
+      .select('name,school_type').eq('school_uuid', profile.school_id).maybeSingle();
+    if (loadError) setError('Chargement du profil impossible : ' + loadError.message);
+    else if (data) { setSchool(data); setSchoolType(data.school_type || 'complexe'); }
+    setLoading(false);
+  }
+
+  useEffect(() => { loadSchool(); }, []);
+
+  async function saveSchoolType(e) {
+    e.preventDefault(); setSaving(true); setError(''); setNotice('');
+    const { error: updateError } = await supabase.from('schools')
+      .update({ school_type: schoolType }).eq('school_uuid', profile.school_id);
+    if (updateError) setError('Modification impossible : ' + updateError.message);
+    else { setNotice('Type d’établissement mis à jour.'); await loadSchool(); }
+    setSaving(false);
+  }
+
+  return <section style={styles.panel}>
+    <div style={styles.panelTitle}><div><h2>Profil de l’établissement</h2><p>Définissez l’organisation pédagogique de votre école.</p></div>
+      <button type="button" onClick={loadSchool} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+    {error && <p style={styles.error}>{error}</p>}
+    {notice && <p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
+    {loading ? <p style={styles.muted}>Chargement...</p> : <form onSubmit={saveSchoolType}>
+      <p><strong>{school?.name || 'Votre établissement'}</strong></p>
+      <div style={styles.field}><label style={styles.label}>Type d’établissement</label>
+        <select style={styles.textInput} value={schoolType} onChange={e=>setSchoolType(e.target.value)}>
+          <option value="primaire">École primaire</option>
+          <option value="secondaire">École secondaire</option>
+          <option value="complexe">Complexe scolaire (primaire et secondaire)</option>
+        </select></div>
+      <div style={styles.note}>Ce choix adapte les niveaux de classes et les matières proposés. Les élèves, classes et matières déjà enregistrés sont conservés.</div>
+      <button type="submit" disabled={saving} style={styles.primaryButton}>{saving ? 'Enregistrement...' : 'Enregistrer le type d’établissement'}</button>
+    </form>}
+  </section>;
 }
 
 
