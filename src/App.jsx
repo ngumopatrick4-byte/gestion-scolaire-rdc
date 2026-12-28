@@ -1068,7 +1068,6 @@ function TrialManagement() {
 function StudentManagement({ profile }) {
   const [years, setYears] = useState([]);
   const [schoolName, setSchoolName] = useState('');
-  const [schoolType, setSchoolType] = useState('secondaire');
   const [prefectName, setPrefectName] = useState('');
   const [directorName, setDirectorName] = useState('');
   const [classes, setClasses] = useState([]);
@@ -1439,6 +1438,7 @@ function TeacherAssignments({ profile }) {
       setSubjects(s.data || []);
       setAssignments(a.data || []);
       setSchoolType(school.data?.school_type || 'complexe');
+      if (school.data?.school_type === 'secondaire') setSubjectLevel('secondaire');
       const current = yearRows.find(item => item.is_current) || yearRows[0];
       if (current && !selectedYear) setSelectedYear(String(current.id));
       if (!selectedSubject && (s.data || []).length) setSelectedSubject(String(s.data[0].id));
@@ -1734,6 +1734,7 @@ function UserManagement({ profile }) {
   const [mode, setMode] = useState(isSuper ? 'create_school' : 'create_staff');
   const [schoolId, setSchoolId] = useState('');
   const [schoolName, setSchoolName] = useState('');
+  const [schoolType, setSchoolType] = useState('secondaire');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
