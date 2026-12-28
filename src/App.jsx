@@ -286,51 +286,105 @@ function SchoolDashboard({ profile, onLogout }) {
 
 function SchoolTypeSettings({ profile }) {
   const [school, setSchool] = useState(null);
+  const [schoolName, setSchoolName] = useState('');
   const [schoolType, setSchoolType] = useState('complexe');
+  const [activeTab, setActiveTab] = useState('identity');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
   async function loadSchool() {
-    setLoading(true); setError('');
+    setLoading(true); setError(''); setNotice('');
     const { data, error: loadError } = await supabase.from('schools')
       .select('name,school_type').eq('school_uuid', profile.school_id).maybeSingle();
     if (loadError) setError('Chargement du profil impossible : ' + loadError.message);
-    else if (data) { setSchool(data); setSchoolType(data.school_type || 'complexe'); }
+    else if (data) {
+      setSchool(data);
+      setSchoolName(data.name || '');
+      setSchoolType(data.school_type || 'complexe');
+    }
     setLoading(false);
   }
 
   useEffect(() => { loadSchool(); }, []);
 
+  async function saveIdentity(e) {
+    e.preventDefault();
+    const cleanName = schoolName.trim();
+    if (!cleanName) { setError('Le nom de l’établissement est obligatoire.'); return; }
+    setSaving(true); setError(''); setNotice('');
+    const { error: updateError } = await supabase.from('schools')
+      .update({ name: cleanName }).eq('school_uuid', profile.school_id);
+    if (updateError) setError('Modification du nom impossible : ' + updateError.message);
+    else {
+      setNotice('Nom de l’établissement modifié avec succès.');
+      await loadSchool();
+    }
+    setSaving(false);
+  }
+
   async function saveSchoolType(e) {
     e.preventDefault(); setSaving(true); setError(''); setNotice('');
     const { error: updateError } = await supabase.from('schools')
       .update({ school_type: schoolType }).eq('school_uuid', profile.school_id);
-    if (updateError) setError('Modification impossible : ' + updateError.message);
+    if (updateError) setError('Modification du type impossible : ' + updateError.message);
     else { setNotice('Type d’établissement mis à jour.'); await loadSchool(); }
     setSaving(false);
   }
 
+  const tabButton = (id, label) => (
+    <button type="button" onClick={() => { setActiveTab(id); setError(''); setNotice(''); }}
+      style={{...styles.secondaryButton, minHeight:42, padding:'9px 13px',
+        border:activeTab===id?'2px solid #2563eb':'1px solid #cbd5e1',
+        background:activeTab===id?'#eff6ff':'#fff',
+        color:activeTab===id?'#1d4ed8':'#334155', fontWeight:activeTab===id?'bold':'normal'}}>
+      {label}
+    </button>
+  );
+
   return <section style={styles.panel}>
-    <div style={styles.panelTitle}><div><h2>Profil de l’établissement</h2><p>Définissez l’organisation pédagogique de votre école.</p></div>
-      <button type="button" onClick={loadSchool} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+    <div style={styles.panelTitle}>
+      <div><h2>Profil de l’établissement</h2><p>Gérez l’identité et l’organisation pédagogique de votre école.</p></div>
+      <button type="button" onClick={loadSchool} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
+    </div>
     {error && <p style={styles.error}>{error}</p>}
     {notice && <p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
-    {loading ? <p style={styles.muted}>Chargement...</p> : <form onSubmit={saveSchoolType}>
-      <p><strong>{school?.name || 'Votre établissement'}</strong></p>
-      <div style={styles.field}><label style={styles.label}>Type d’établissement</label>
-        <select style={styles.textInput} value={schoolType} onChange={e=>setSchoolType(e.target.value)}>
-          <option value="primaire">École primaire</option>
-          <option value="secondaire">École secondaire</option>
-          <option value="complexe">Complexe scolaire (primaire et secondaire)</option>
-        </select></div>
-      <div style={styles.note}>Ce choix adapte les niveaux de classes et les matières proposés. Les élèves, classes et matières déjà enregistrés sont conservés.</div>
-      <button type="submit" disabled={saving} style={styles.primaryButton}>{saving ? 'Enregistrement...' : 'Enregistrer le type d’établissement'}</button>
-    </form>}
+    {loading ? <p style={styles.muted}>Chargement...</p> : <>
+      <div style={{display:'flex',flexWrap:'wrap',gap:9,marginBottom:18}}>
+        {tabButton('identity','Identité de l’établissement')}
+        {tabButton('organization','Organisation pédagogique')}
+      </div>
+      {activeTab === 'identity' ? <form onSubmit={saveIdentity}>
+        <div style={{...styles.planCard,marginBottom:14}}>
+          <p style={{...styles.planDescription,marginTop:0}}>Nom actuellement enregistré</p>
+          <h3 style={{margin:'4px 0 14px',color:'#123b70'}}>{school?.name || 'Votre établissement'}</h3>
+          <div style={styles.field}>
+            <label style={styles.label}>Nouveau nom de l’établissement</label>
+            <input style={styles.textInput} value={schoolName}
+              onChange={e=>setSchoolName(e.target.value)} maxLength={160}
+              placeholder="Saisir le nom officiel de l’établissement" required />
+          </div>
+        </div>
+        <div style={styles.note}>La modification du nom sera appliquée à l’espace de cet établissement. Elle ne supprime ni les élèves, ni les classes, ni les matières, ni les paiements.</div>
+        <button type="submit" disabled={saving || !schoolName.trim() || schoolName.trim()===school?.name}
+          style={styles.primaryButton}>{saving ? 'Enregistrement...' : 'Enregistrer le nouveau nom'}</button>
+      </form> : <form onSubmit={saveSchoolType}>
+        <div style={styles.field}>
+          <label style={styles.label}>Type d’établissement</label>
+          <select style={styles.textInput} value={schoolType} onChange={e=>setSchoolType(e.target.value)}>
+            <option value="primaire">École primaire</option>
+            <option value="secondaire">École secondaire</option>
+            <option value="complexe">Complexe scolaire (primaire et secondaire)</option>
+          </select>
+        </div>
+        <div style={styles.note}>Ce choix adapte les niveaux de classes et les matières proposés. Les élèves, classes et matières déjà enregistrés sont conservés.</div>
+        <button type="submit" disabled={saving || schoolType===(school?.school_type || 'complexe')}
+          style={styles.primaryButton}>{saving ? 'Enregistrement...' : 'Enregistrer le type d’établissement'}</button>
+      </form>}
+    </>}
   </section>;
 }
-
 
 function AcademicManagement({ profile }) {
   const [years, setYears] = useState([]);
