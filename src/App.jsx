@@ -1490,6 +1490,7 @@ function TeacherAssignments({ profile }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [assignmentSection, setAssignmentSection] = useState('menu');
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState(null);
 
   const visibleClasses = classes.filter(item => String(item.school_year_id) === String(selectedYear));
   const selectedYearName = years.find(item => String(item.id) === String(selectedYear))?.name || '';
@@ -1695,7 +1696,7 @@ function TeacherAssignments({ profile }) {
           <button type="button" onClick={()=>setAssignmentSection('menu')} style={styles.secondaryButton}><ArrowLeft size={16}/> Retour aux rubriques</button>
           <strong>{{subjects:'Matières de l’établissement',rates:'Tarifs horaires par grade',new_assignment:'Nouvelle affectation',saved_assignments:'Affectations enregistrées'}[assignmentSection]}</strong>
         </div>}
-        <div hidden={assignmentSection !== 'subjects'}>
+        <div style={{display: assignmentSection === 'subjects' ? 'block' : 'none'}}>
         <h3>1. Matières de l’établissement</h3>
         <p style={styles.planDescription}>Enregistrez les matières classe par classe. Pour le secondaire, l’option est reprise automatiquement de la classe choisie.</p>
         <form onSubmit={createSubject}>
@@ -1725,7 +1726,7 @@ function TeacherAssignments({ profile }) {
         <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}} />
 
         </div>
-        <div hidden={assignmentSection !== 'rates'}>
+        <div style={{display: assignmentSection === 'rates' ? 'block' : 'none'}}>
         <h3>2. Tarifs horaires par grade académique</h3>
         <p style={styles.planDescription}>Le chef d’établissement définit le tarif en francs congolais pour chaque grade. Le tarif sera associé automatiquement à l’enseignant selon son grade.</p>
         {profile.role === 'chef_etablissement' && <form onSubmit={saveGradeRate}>
@@ -1739,7 +1740,7 @@ function TeacherAssignments({ profile }) {
         <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}} />
 
         </div>
-        <div hidden={assignmentSection !== 'new_assignment'}>
+        <div style={{display: assignmentSection === 'new_assignment' ? 'block' : 'none'}}>
         <h3>3. Nouvelle affectation</h3>
         {years.length === 0 ? <div style={styles.note}>Créez d’abord une année scolaire et les classes correspondantes.</div> :
         teachers.length === 0 ? <div style={styles.note}>Aucun enseignant actif n’est enregistré. Ajoutez d’abord les enseignants dans « Gestion des enseignants et du personnel » en choisissant la fonction « Enseignant ».</div> :
@@ -1758,19 +1759,27 @@ function TeacherAssignments({ profile }) {
         <div style={{borderTop:'1px solid #e2e8f0',margin:'22px 0'}} />
 
         </div>
-        <div hidden={assignmentSection !== 'saved_assignments'}>
+        <div style={{display: assignmentSection === 'saved_assignments' ? 'block' : 'none'}}>
         <h3>4. Affectations enregistrées</h3>
         {assignments.length === 0 ? <div style={styles.empty}>Aucune affectation n’a encore été enregistrée.</div> :
-          <div style={styles.planList}>{assignments.map(item=><article key={item.id} style={styles.planCard}>
-            <div style={styles.planTop}><div><h3>{teacherName(item.staff_id)}</h3><p style={styles.planDescription}>{className(item.class_id)} · {subjectNameFor(item.subject_id)}</p></div><span style={item.is_active?styles.activeBadge:styles.inactiveBadge}>{item.is_active?'Active':'Désactivée'}</span></div>
-            <p style={styles.planDescription}>Année : {yearForClass(item.class_id)} · Matière : {subjectNameFor(item.subject_id)} · Volume prévu : {item.weekly_hours} h/semaine</p>
-            {item.is_active && <AssignmentScheduleEditor
-              scheduleRows={scheduleRows.filter(row => row.assignment_id === item.id)}
-              onSave={(weekday, hours) => saveAssignmentSchedule(item.id, weekday, hours)}
-              saving={scheduleSaving}
-            />}
-            {item.is_active && <button type="button" disabled={saving} onClick={()=>deactivateAssignment(item)} style={styles.secondaryButton}><XCircle size={15}/> Désactiver cette affectation</button>}
-          </article>)}</div>}
+          <div style={{display:'grid',gap:9}}>
+            {assignments.map(item=><div key={item.id}>
+              <button type="button" onClick={()=>setSelectedAssignmentId(selectedAssignmentId===item.id?null:item.id)}
+                style={{width:'100%',textAlign:'left',padding:'13px 15px',borderRadius:10,border:selectedAssignmentId===item.id?'2px solid #2563eb':'1px solid #dbe4f0',background:selectedAssignmentId===item.id?'#eff6ff':'#fff',color:'#172b4d',cursor:'pointer',display:'flex',justifyContent:'space-between',alignItems:'center',gap:10}}>
+                <span><strong style={{display:'block'}}>{teacherName(item.staff_id)}</strong><small style={{color:'#64748b'}}>{className(item.class_id)} · {subjectNameFor(item.subject_id)}</small></span>
+                <span style={{fontSize:11,fontWeight:700,color:item.is_active?'#15803d':'#64748b'}}>{item.is_active?'Active':'Désactivée'}</span>
+              </button>
+              {selectedAssignmentId===item.id && <article style={{...styles.planCard,marginTop:6,border:'1px solid #bfdbfe'}}>
+                <p style={styles.planDescription}>Année : {yearForClass(item.class_id)} · Matière : {subjectNameFor(item.subject_id)} · Volume prévu : {item.weekly_hours} h/semaine</p>
+                {item.is_active && <AssignmentScheduleEditor
+                  scheduleRows={scheduleRows.filter(row => row.assignment_id === item.id)}
+                  onSave={(weekday, hours) => saveAssignmentSchedule(item.id, weekday, hours)}
+                  saving={scheduleSaving}
+                />}
+                {item.is_active && <button type="button" disabled={saving} onClick={()=>deactivateAssignment(item)} style={styles.secondaryButton}><XCircle size={15}/> Désactiver cette affectation</button>}
+              </article>}
+            </div>)}
+          </div>}
 
         </div>
       </>}
