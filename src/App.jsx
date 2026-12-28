@@ -432,7 +432,6 @@ function AcademicManagement({ profile }) {
           <button type="submit" disabled={saving} style={styles.primaryButton}><Plus size={17} /> Enregistrer l’année scolaire</button>
         </form>}
         </>}
-        <div style={{ borderTop: '1px solid #e2e8f0', margin: '22px 0' }} />
         {academicSection === 'classes' && <>
         <h3>Créer une classe</h3>
         {years.length === 0 ? <div style={styles.note}>Le chef d’établissement doit d’abord enregistrer une année scolaire.</div> :
