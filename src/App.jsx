@@ -83,23 +83,7 @@ export default function App() {
     if (profile.role === 'super_admin') {
       return <AdminDashboard profile={profile} onLogout={handleLogout} />;
     }
-    return (
-      <main style={styles.page}>
-        <section style={styles.card}>
-          <div style={styles.logo}><GraduationCap size={38} /></div>
-          <h1 style={styles.title}>Gestion Scolaire RDC</h1>
-          <p style={styles.subtitle}>Bienvenue dans votre espace de gestion.</p>
-          <div style={styles.profile}>
-            <ShieldCheck size={30} color="#168653" />
-            <h2>{profile.full_name || profile.email}</h2>
-            <p>Rôle : {profile.role}</p>
-            <p>École : {profile.school_id || 'Non attribuée'}</p>
-            <p style={styles.success}>Connexion sécurisée réussie.</p>
-          </div>
-          <button onClick={handleLogout} style={styles.button}><LogOut size={18} /> Déconnexion</button>
-        </section>
-      </main>
-    );
+    return <SchoolDashboard profile={profile} onLogout={handleLogout} />;
   }
 
   return (
@@ -133,6 +117,129 @@ export default function App() {
         </form>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </section>
+    </main>
+  );
+}
+
+
+function SchoolDashboard({ profile, onLogout }) {
+  const [plans, setPlans] = useState([]);
+  const [subscriptions, setSubscriptions] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [planId, setPlanId] = useState('');
+  const [currency, setCurrency] = useState('CDF');
+  const [method, setMethod] = useState('mpesa');
+  const [reference, setReference] = useState('');
+  const [payerName, setPayerName] = useState(profile.full_name || '');
+  const [payerPhone, setPayerPhone] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const canPay = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
+  const selectedPlan = plans.find(p => p.id === planId);
+
+  async function loadData() {
+    setLoading(true);
+    setError('');
+    const [p, s, h] = await Promise.all([
+      supabase.from('subscription_plans').select('id,name,description,duration_months,price_cdf,price_usd').eq('is_active', true).order('duration_months'),
+      supabase.from('school_subscriptions').select('id,status,starts_at,ends_at,trial_ends_at,created_at').eq('school_uuid', profile.school_id).order('created_at', { ascending: false }),
+      supabase.from('subscription_payments').select('id,amount,currency,payment_method,status,transaction_reference,created_at').eq('school_uuid', profile.school_id).order('created_at', { ascending: false })
+    ]);
+    if (p.error) setError('Forfaits : ' + p.error.message);
+    else {
+      setPlans(p.data || []);
+      if (!planId && p.data?.length) setPlanId(p.data[0].id);
+    }
+    if (s.error) setError('Abonnement : ' + s.error.message);
+    else setSubscriptions(s.data || []);
+    if (h.error) setError('Historique : ' + h.error.message);
+    else setPayments(h.data || []);
+    setLoading(false);
+  }
+
+  useEffect(() => { loadData(); }, []);
+
+  async function submitPayment(e) {
+    e.preventDefault();
+    if (!canPay || !selectedPlan || !profile.school_id) return;
+    if (!reference.trim()) { setError('La référence du paiement est obligatoire.'); return; }
+    const amount = Number(currency === 'CDF' ? selectedPlan.price_cdf : selectedPlan.price_usd);
+    if (!Number.isFinite(amount) || amount <= 0) { setError('Tarif invalide pour cette devise.'); return; }
+    setSaving(true); setError(''); setNotice('');
+    const { error: insertError } = await supabase.from('subscription_payments').insert({
+      school_uuid: profile.school_id,
+      requested_plan_id: selectedPlan.id,
+      amount,
+      currency,
+      payment_method: method,
+      status: 'pending',
+      transaction_reference: reference.trim(),
+      payer_name: payerName.trim() || null,
+      payer_phone: payerPhone.trim() || null,
+      paid_at: new Date().toISOString()
+    });
+    if (insertError) setError('Transmission impossible : ' + insertError.message);
+    else {
+      setNotice('Paiement transmis. Il reste en attente de vérification par l’administration Mr-pen.');
+      setReference('');
+      await loadData();
+    }
+    setSaving(false);
+  }
+
+  const label = s => ({ pending:'En attente', trial:'Période d’essai', active:'Actif', expired:'Expiré', suspended:'Suspendu', cancelled:'Annulé', confirmed:'Confirmé', rejected:'Rejeté' }[s] || s);
+  return (
+    <main style={styles.adminPage}>
+      <header style={styles.adminHeader}><div style={styles.headerInner}>
+        <div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25} /></div><div><strong>Gestion Scolaire RDC</strong><span>Espace établissement</span></div></div>
+        <button onClick={onLogout} style={styles.logoutButton}><LogOut size={17} /> Déconnexion</button>
+      </div></header>
+      <div style={styles.adminContent}>
+        <section style={styles.welcome}><div><p style={styles.eyebrow}>ESPACE DE L’ÉTABLISSEMENT</p><h1>Abonnement et paiements</h1><p>Bienvenue {profile.full_name || profile.email}.</p></div><div style={styles.welcomeIcon}><CreditCard size={30} /></div></section>
+        {error && <p style={styles.error}>{error}</p>}
+        {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
+        <section style={styles.panel}>
+          <div style={styles.panelTitle}><div><h2>Votre abonnement</h2><p>État de l’accès aux services.</p></div><button onClick={loadData} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button></div>
+          {loading ? <p style={styles.muted}>Chargement...</p> : subscriptions.length === 0 ? <div style={styles.empty}>Aucun abonnement enregistré pour cette école.</div> :
+            <div style={styles.planList}>{subscriptions.map(s => <article key={s.id} style={styles.planCard}>
+              <div style={styles.planTop}><h3>{label(s.status)}</h3><span style={s.status === 'active' || s.status === 'trial' ? styles.activeBadge : styles.pendingBadge}>{label(s.status)}</span></div>
+              <p style={styles.planDescription}>Début : {s.starts_at ? new Date(s.starts_at).toLocaleDateString('fr-FR') : 'Non défini'}</p>
+              <p style={styles.planDescription}>Fin : {s.ends_at ? new Date(s.ends_at).toLocaleDateString('fr-FR') : s.trial_ends_at ? new Date(s.trial_ends_at).toLocaleDateString('fr-FR') : 'Non définie'}</p>
+            </article>)}</div>}
+        </section>
+        <section style={styles.panel}>
+          <div style={styles.panelTitle}><div><h2>Forfaits disponibles</h2><p>Tarifs fixés par l’administration Mr-pen.</p></div></div>
+          {loading ? <p style={styles.muted}>Chargement des forfaits...</p> : plans.length === 0 ? <div style={styles.empty}>Aucun forfait disponible actuellement.</div> :
+            <div style={styles.planList}>{plans.map(p => <article key={p.id} onClick={() => setPlanId(p.id)} style={{...styles.planCard,cursor:'pointer',border:planId===p.id?'2px solid #2563eb':'1px solid #e2e8f0'}}>
+              <div style={styles.planTop}><h3>{p.name}</h3><span style={styles.duration}>{({1:'Mensuel',3:'Trimestriel',6:'Semestriel',12:'Annuel'})[p.duration_months] || p.duration_months+' mois'}</span></div>
+              {p.description && <p style={styles.planDescription}>{p.description}</p>}
+              <div style={styles.prices}><div><strong>{Number(p.price_cdf).toLocaleString('fr-FR')} CDF</strong><span>Francs congolais</span></div><div><strong>{Number(p.price_usd).toLocaleString('en-US')} USD</strong><span>Dollars américains</span></div></div>
+              <strong style={{fontSize:13,color:planId===p.id?'#1d4ed8':'#64748b'}}>{planId===p.id?'Forfait sélectionné ✓':'Sélectionner'}</strong>
+            </article>)}</div>}
+        </section>
+        <section style={styles.panel}>
+          <div style={styles.panelTitle}><div><h2>Déclarer un paiement</h2><p>Le paiement sera vérifié par l’administration.</p></div></div>
+          {!canPay ? <div style={styles.empty}>Votre rôle ({profile.role}) permet de consulter les abonnements. Pour payer, adressez-vous au chef d’établissement, au comptable ou au percepteur.</div> :
+          <form onSubmit={submitPayment}>
+            <div style={styles.formGrid}>
+              <div style={styles.field}><label style={styles.label}>Devise</label><select style={styles.textInput} value={currency} onChange={e=>setCurrency(e.target.value)}><option value="CDF">Franc congolais (CDF)</option><option value="USD">Dollar américain (USD)</option></select></div>
+              <div style={styles.field}><label style={styles.label}>Mode de paiement</label><select style={styles.textInput} value={method} onChange={e=>setMethod(e.target.value)}><option value="mpesa">M-Pesa</option><option value="airtel_money">Airtel Money</option><option value="orange_money">Orange Money</option><option value="bank_transfer">Virement bancaire</option><option value="manual">Autre / Manuel</option></select></div>
+              <div style={styles.field}><label style={styles.label}>Nom du payeur</label><input style={styles.textInput} value={payerName} onChange={e=>setPayerName(e.target.value)} placeholder="Nom complet" /></div>
+              <div style={styles.field}><label style={styles.label}>Téléphone du payeur</label><input style={styles.textInput} value={payerPhone} onChange={e=>setPayerPhone(e.target.value)} placeholder="Numéro de téléphone" /></div>
+              <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Référence de transaction / versement</label><input style={styles.textInput} value={reference} onChange={e=>setReference(e.target.value)} placeholder="Référence fournie par l’opérateur ou la banque" required /></div>
+            </div>
+            {selectedPlan && <div style={styles.note}>Montant à déclarer : <strong>{Number(currency==='CDF'?selectedPlan.price_cdf:selectedPlan.price_usd).toLocaleString(currency==='CDF'?'fr-FR':'en-US')} {currency}</strong> — forfait {selectedPlan.name}. La déclaration restera en attente de confirmation.</div>}
+            <button type="submit" disabled={saving || loading || !selectedPlan} style={styles.primaryButton}>{saving?<LoaderCircle size={18}/>:<CreditCard size={18}/>} {saving?'Transmission...':'Transmettre le paiement'}</button>
+          </form>}
+        </section>
+        <section style={styles.panel}><div style={styles.panelTitle}><div><h2>Historique des paiements</h2><p>Déclarations envoyées par votre établissement.</p></div></div>
+          {loading ? <p style={styles.muted}>Chargement...</p> : payments.length===0 ? <div style={styles.empty}>Aucun paiement transmis.</div> :
+          <div style={styles.planList}>{payments.map(p=><article key={p.id} style={styles.planCard}><div style={styles.planTop}><h3>{Number(p.amount).toLocaleString('fr-FR')} {p.currency}</h3><span style={p.status==='confirmed'?styles.activeBadge:p.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{label(p.status)}</span></div><p style={styles.planDescription}>Mode : {p.payment_method} · Référence : {p.transaction_reference || 'Non fournie'}</p><p style={styles.planDescription}>Date : {new Date(p.created_at).toLocaleString('fr-FR')}</p></article>)}</div>}
+        </section>
+        <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
+      </div>
     </main>
   );
 }
