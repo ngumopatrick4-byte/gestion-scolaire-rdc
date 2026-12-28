@@ -529,10 +529,166 @@ function AdminDashboard({ profile, onLogout }) {
           <div style={styles.note}>Important : confirmer un paiement valide son règlement. L’activation automatique de l’abonnement sera ajoutée séparément avec une procédure serveur sécurisée.</div>
         </section>
         
+        <TrialManagement />
         <UserManagement profile={profile} />
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
     </main>
+  );
+}
+
+function TrialManagement() {
+  const [schools, setSchools] = useState([]);
+  const [plans, setPlans] = useState([]);
+  const [subscriptions, setSubscriptions] = useState([]);
+  const [schoolId, setSchoolId] = useState('');
+  const [planId, setPlanId] = useState('');
+  const [days, setDays] = useState(30);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function loadTrials() {
+    setLoading(true);
+    setError('');
+    const [schoolResult, planResult, subResult] = await Promise.all([
+      supabase.from('schools').select('school_uuid,name').order('name'),
+      supabase.from('subscription_plans').select('id,name,duration_months,is_active').eq('is_active', true).order('duration_months'),
+      supabase.from('school_subscriptions').select('id,school_uuid,plan_id,status,starts_at,ends_at,trial_ends_at,created_at').order('created_at', { ascending: false })
+    ]);
+    if (schoolResult.error) setError('Écoles : ' + schoolResult.error.message);
+    else {
+      setSchools(schoolResult.data || []);
+      if (!schoolId && schoolResult.data?.length) setSchoolId(schoolResult.data[0].school_uuid);
+    }
+    if (planResult.error) setError('Forfaits : ' + planResult.error.message);
+    else {
+      setPlans(planResult.data || []);
+      if (!planId && planResult.data?.length) setPlanId(planResult.data[0].id);
+    }
+    if (subResult.error) setError('Abonnements : ' + subResult.error.message);
+    else setSubscriptions(subResult.data || []);
+    setLoading(false);
+  }
+
+  useEffect(() => { loadTrials(); }, []);
+
+  const latestForSchool = subscriptions.find(s => s.school_uuid === schoolId);
+  const currentTrial = latestForSchool?.status === 'trial' ? latestForSchool : null;
+
+  async function grantOrExtend(e) {
+    e.preventDefault();
+    const duration = Number(days);
+    if (!schoolId || !planId || !Number.isInteger(duration) || duration < 1 || duration > 365) {
+      setError('Choisissez une école, un forfait et une durée entre 1 et 365 jours.');
+      return;
+    }
+    setSaving(true); setError(''); setNotice('');
+    const now = new Date();
+    const existingEnd = currentTrial?.trial_ends_at ? new Date(currentTrial.trial_ends_at) : null;
+    const base = existingEnd && existingEnd > now ? existingEnd : now;
+    const end = new Date(base.getTime() + duration * 24 * 60 * 60 * 1000);
+    const payload = {
+      school_uuid: schoolId,
+      plan_id: planId,
+      status: 'trial',
+      starts_at: currentTrial?.starts_at || now.toISOString(),
+      ends_at: null,
+      trial_ends_at: end.toISOString()
+    };
+    const result = currentTrial
+      ? await supabase.from('school_subscriptions').update({ trial_ends_at: payload.trial_ends_at, plan_id: planId }).eq('id', currentTrial.id)
+      : await supabase.from('school_subscriptions').insert(payload);
+    if (result.error) setError('Activation impossible : ' + result.error.message);
+    else {
+      setNotice(currentTrial
+        ? 'Période d’essai prolongée de ' + duration + ' jour(s).'
+        : 'Période d’essai accordée pour ' + duration + ' jour(s).');
+      await loadTrials();
+    }
+    setSaving(false);
+  }
+
+  async function suspendTrial(subscription) {
+    if (subscription.status !== 'trial') return;
+    setSaving(true); setError(''); setNotice('');
+    const { error: updateError } = await supabase
+      .from('school_subscriptions')
+      .update({ status: 'suspended' })
+      .eq('id', subscription.id)
+      .eq('status', 'trial');
+    if (updateError) setError('Suspension impossible : ' + updateError.message);
+    else {
+      setNotice('Période d’essai suspendue.');
+      await loadTrials();
+    }
+    setSaving(false);
+  }
+
+  const schoolName = id => schools.find(s => s.school_uuid === id)?.name || id;
+  const planName = id => plans.find(p => p.id === id)?.name || 'Forfait';
+  const statusLabel = status => ({ trial: 'Essai en cours', suspended: 'Suspendu', expired: 'Expiré', active: 'Abonnement actif', pending: 'En attente', cancelled: 'Annulé' }[status] || status);
+
+  return (
+    <section style={styles.panel}>
+      <div style={styles.panelTitle}>
+        <div><h2>Gestion des périodes d’essai gratuites</h2>
+          <p>Accordez, prolongez ou suspendez l’accès gratuit d’un établissement.</p></div>
+        <button type="button" onClick={loadTrials} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button>
+      </div>
+      {error && <p style={styles.error}>{error}</p>}
+      {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
+      <form onSubmit={grantOrExtend}>
+        <div style={styles.formGrid}>
+          <div style={styles.field}>
+            <label style={styles.label}>Établissement</label>
+            <select style={styles.textInput} value={schoolId} onChange={e => setSchoolId(e.target.value)} required>
+              {schools.map(s => <option key={s.school_uuid} value={s.school_uuid}>{s.name}</option>)}
+            </select>
+          </div>
+          <div style={styles.field}>
+            <label style={styles.label}>Forfait de référence</label>
+            <select style={styles.textInput} value={planId} onChange={e => setPlanId(e.target.value)} required>
+              {plans.map(p => <option key={p.id} value={p.id}>{p.name} ({p.duration_months} mois)</option>)}
+            </select>
+          </div>
+          <div style={styles.field}>
+            <label style={styles.label}>Jours gratuits à accorder / ajouter</label>
+            <input style={styles.textInput} type="number" min="1" max="365" step="1" value={days}
+              onChange={e => setDays(e.target.value)} required />
+          </div>
+        </div>
+        {currentTrial && <div style={styles.note}>Cet établissement a déjà un essai jusqu’au {currentTrial.trial_ends_at ? new Date(currentTrial.trial_ends_at).toLocaleDateString('fr-FR') : 'date inconnue'}. Les jours seront ajoutés à la date de fin si l’essai est encore valide.</div>}
+        <button type="submit" disabled={saving || loading || !schools.length || !plans.length} style={styles.primaryButton}>
+          {saving ? <LoaderCircle size={18} /> : <CheckCircle2 size={18} />}
+          {saving ? 'Traitement...' : currentTrial ? 'Prolonger la période d’essai' : 'Accorder l’essai gratuit'}
+        </button>
+      </form>
+      <div style={{ ...styles.panelTitle, marginTop: 24 }}>
+        <div><h2>État des établissements</h2><p>Dernière période d’essai ou abonnement enregistré pour chaque école.</p></div>
+      </div>
+      {loading ? <p style={styles.muted}>Chargement...</p> : schools.length === 0 ? <div style={styles.empty}>Aucun établissement enregistré.</div> :
+        <div style={styles.planList}>
+          {schools.map(school => {
+            const sub = subscriptions.find(item => item.school_uuid === school.school_uuid);
+            return <article key={school.school_uuid} style={styles.planCard}>
+              <div style={styles.planTop}>
+                <div><h3>{school.name}</h3><span style={styles.duration}>{sub ? planName(sub.plan_id) : 'Aucun forfait'}</span></div>
+                <span style={sub?.status === 'trial' || sub?.status === 'active' ? styles.activeBadge : sub ? styles.pendingBadge : styles.inactiveBadge}>
+                  {sub ? statusLabel(sub.status) : 'Sans abonnement'}
+                </span>
+              </div>
+              <p style={styles.planDescription}>Fin : {sub?.trial_ends_at ? new Date(sub.trial_ends_at).toLocaleDateString('fr-FR') : sub?.ends_at ? new Date(sub.ends_at).toLocaleDateString('fr-FR') : 'Non définie'}</p>
+              {sub?.status === 'trial' && <div style={styles.planActions}>
+                <button type="button" disabled={saving} onClick={() => { setSchoolId(school.school_uuid); window.scrollTo({ top: 0, behavior: 'smooth' }); }} style={styles.secondaryButton}>Gérer cet essai</button>
+                <button type="button" disabled={saving} onClick={() => suspendTrial(sub)} style={styles.secondaryButton}><XCircle size={15} /> Suspendre l’essai</button>
+              </div>}
+            </article>;
+          })}
+        </div>}
+      <div style={styles.note}>La durée est limitée à 365 jours par opération. La suspension bloque l’essai sans supprimer l’historique.</div>
+    </section>
   );
 }
 
