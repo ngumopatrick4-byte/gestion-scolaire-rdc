@@ -314,6 +314,33 @@ function AcademicManagement({ profile }) {
 
   useEffect(() => { loadAcademicData(); }, []);
 
+  function prepareNextYear() {
+    const latest = [...years].sort((a, b) => (b.start_date || '').localeCompare(a.start_date || ''))[0];
+    if (!latest) {
+      setYearName('2027-2028');
+      setYearStart('2027-09-01');
+      setYearEnd('2028-07-31');
+      return;
+    }
+    const start = (latest.start_date || '').split('-').map(Number);
+    const end = (latest.end_date || '').split('-').map(Number);
+    if (start.length !== 3 || end.length !== 3 || !start[0] || !end[0]) {
+      setError('Impossible de calculer les dates : vérifiez les dates de la dernière année scolaire.');
+      return;
+    }
+    const nextStartYear = start[0] + 1;
+    const nextEndYear = end[0] + 1;
+    const labelMatch = String(latest.name || '').match(/^(\\d{4})\\s*[-/]\\s*(\\d{4})$/);
+    const nextLabel = labelMatch
+      ? nextStartYear + '-' + nextEndYear
+      : nextStartYear + '-' + nextEndYear;
+    setYearName(nextLabel);
+    setYearStart(nextStartYear + '-' + String(start[1]).padStart(2, '0') + '-' + String(start[2]).padStart(2, '0'));
+    setYearEnd(nextEndYear + '-' + String(end[1]).padStart(2, '0') + '-' + String(end[2]).padStart(2, '0'));
+    setNotice('Année suivante préparée automatiquement. Vérifiez les dates avant de l’enregistrer.');
+    setError('');
+  }
+
   async function createYear(e) {
     e.preventDefault();
     if (!canManageYears) return;
@@ -321,19 +348,34 @@ function AcademicManagement({ profile }) {
       setError('Vérifiez le nom et les dates de l’année scolaire.');
       return;
     }
+    if (years.some(y => y.name.trim().toLowerCase() === yearName.trim().toLowerCase())) {
+      setError('Cette année scolaire existe déjà. Choisissez un autre intitulé.');
+      return;
+    }
     setSaving(true); setError(''); setNotice('');
+    const today = new Date().toISOString().slice(0, 10);
+    const shouldActivate = !years.some(y => y.is_current) || yearStart <= today;
     const { data, error: insertError } = await supabase.from('school_years').insert({
       school_uuid: profile.school_id, name: yearName.trim(),
       start_date: yearStart, end_date: yearEnd, is_current: false
     }).select('id').single();
     if (insertError) setError('Création de l’année impossible : ' + insertError.message);
     else {
-      const { error: updateError } = await supabase.from('school_years')
-        .update({ is_current: false }).eq('school_uuid', profile.school_id);
-      const { error: currentError } = updateError ? { error: updateError } : await supabase.from('school_years')
-        .update({ is_current: true }).eq('id', data.id).eq('school_uuid', profile.school_id);
-      if (currentError) setError('Année créée, mais activation impossible : ' + currentError.message);
-      else setNotice('Année scolaire créée et définie comme année en cours.');
+      let activationError = null;
+      if (shouldActivate) {
+        const { error: clearError } = await supabase.from('school_years')
+          .update({ is_current: false }).eq('school_uuid', profile.school_id);
+        if (clearError) activationError = clearError;
+        else {
+          const { error: setCurrentError } = await supabase.from('school_years')
+            .update({ is_current: true }).eq('id', data.id).eq('school_uuid', profile.school_id);
+          activationError = setCurrentError;
+        }
+      }
+      if (activationError) setError('Année créée, mais activation impossible : ' + activationError.message);
+      else setNotice(shouldActivate
+        ? 'Année scolaire créée et définie comme année en cours. Les années précédentes restent dans l’historique.'
+        : 'Année scolaire préparée et enregistrée. L’année actuelle reste active jusqu’au début de la nouvelle période.');
       await loadAcademicData();
     }
     setSaving(false);
@@ -423,7 +465,12 @@ function AcademicManagement({ profile }) {
             {!y.is_current && canManageYears && <button type="button" disabled={saving} onClick={() => setCurrentYear(y.id)} style={styles.secondaryButton}>Définir comme année en cours</button>}
           </article>)}</div>}
         {canManageYears && <form onSubmit={createYear} style={{ marginTop: 18 }}>
-          <h3>Ajouter une année scolaire</h3>
+          <div style={styles.panelTitle}>
+            <h3>Ajouter une année scolaire</h3>
+            <button type="button" onClick={prepareNextYear} disabled={saving} style={styles.secondaryButton}>
+              <CalendarDays size={16} /> Générer l’année suivante
+            </button>
+          </div>
           <div style={styles.formGrid}>
             <div style={styles.field}><label style={styles.label}>Intitulé</label><input style={styles.textInput} value={yearName} onChange={e=>setYearName(e.target.value)} placeholder="2027-2028" required /></div>
             <div style={styles.field}><label style={styles.label}>Date de début</label><input type="date" style={styles.textInput} value={yearStart} onChange={e=>setYearStart(e.target.value)} required /></div>
