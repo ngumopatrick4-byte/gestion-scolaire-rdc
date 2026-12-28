@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
 
       const { data: school, error: schoolError } = await admin
         .from("schools")
-        .insert({ name: schoolName, email, phone })
+        .insert({ name: schoolName, email, phone, school_type: ["primaire", "secondaire", "complexe"].includes(String(body.school_type)) ? String(body.school_type) : "complexe" })
         .select("school_uuid")
         .single();
       if (schoolError || !school) return json({ error: "Création de l'école impossible : " + (schoolError?.message || "erreur inconnue") }, 400);
