@@ -1554,6 +1554,14 @@ function TeacherAssignments({ profile }) {
       setError('Les heures prévues par jour doivent être comprises entre 0,5 et 24.');
       return;
     }
+    const assignment = assignments.find(item => item.id === assignmentId);
+    const alreadyPlanned = scheduleRows
+      .filter(row => row.assignment_id === assignmentId && Number(row.weekday) !== Number(weekday))
+      .reduce((sum, row) => sum + Number(row.planned_hours || 0), 0);
+    if (assignment && alreadyPlanned + hours > Number(assignment.weekly_hours)) {
+      setError('Le total des heures configurées par semaine dépasserait les ' + assignment.weekly_hours + ' h prévues pour cette matière.');
+      return;
+    }
     setScheduleSaving(true); setError(''); setNotice('');
     const { error: scheduleError } = await supabase.from('teacher_assignment_schedule').upsert({
       school_uuid: profile.school_id,
