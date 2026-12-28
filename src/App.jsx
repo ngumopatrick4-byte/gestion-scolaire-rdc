@@ -257,7 +257,7 @@ function SchoolDashboard({ profile, onLogout }) {
               <div style={styles.prices}><div><strong>{Number(p.price_cdf).toLocaleString('fr-FR')} CDF</strong><span>Francs congolais</span></div><div><strong>{Number(p.price_usd).toLocaleString('en-US')} USD</strong><span>Dollars américains</span></div></div>
               <strong style={{fontSize:13,color:planId===p.id?'#1d4ed8':'#64748b'}}>{planId===p.id?'Forfait sélectionné ✓':'Sélectionner'}</strong>
             </article>)}</div>}
-        </section>}
+        </section>
         </>}
         {planView === 'payment' && <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>Déclarer un paiement</h2><p>Le paiement sera vérifié par l’administration.</p></div></div>
