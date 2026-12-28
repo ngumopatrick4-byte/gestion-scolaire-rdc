@@ -361,7 +361,6 @@ const styles = {
   adminHeader: { background: '#123b70', color: '#fff', padding: '14px 20px', boxShadow: '0 3px 12px rgba(15,40,80,.15)' },
   headerInner: { maxWidth: '1050px', margin: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' },
   headerBrand: { display: 'flex', alignItems: 'center', gap: '10px' },
-  headerBrand span: { display: 'block', fontSize: '12px', opacity: .8, marginTop: '3px' },
   smallLogo: { width: '42px', height: '42px', borderRadius: '12px', background: 'rgba(255,255,255,.15)', display: 'grid', placeItems: 'center' },
   logoutButton: { display: 'flex', alignItems: 'center', gap: '7px', border: '1px solid rgba(255,255,255,.45)', color: '#fff', background: 'transparent', borderRadius: '8px', padding: '9px 12px', cursor: 'pointer' },
   adminContent: { maxWidth: '1050px', margin: 'auto', padding: '24px 16px 40px' },
