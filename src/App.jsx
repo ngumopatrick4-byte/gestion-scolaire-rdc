@@ -353,7 +353,8 @@ function AcademicManagement({ profile }) {
     const [y, c, school] = await Promise.all([
       supabase.from('school_years').select('id,name,start_date,end_date,is_current').eq('school_uuid', profile.school_id).order('name', { ascending: false }),
       supabase.from('classes').select('id,name,level_type,grade,section,option,capacity,school_year_id').eq('school_uuid', profile.school_id).order('name'),
-      supabase.from('schools').select('school_type').eq('school_uuid', profile.school_id).maybeSingle()
+      supabase.from('schools').select('school_type').eq('school_uuid', profile.school_id).maybeSingle(),
+      supabase.from('teacher_grade_rates').select('id,academic_grade,hourly_rate_cdf,is_active').eq('school_uuid', profile.school_id).order('academic_grade')
     ]);
     if (y.error) setError('Années scolaires : ' + y.error.message);
     else {
@@ -1410,6 +1411,9 @@ function TeacherAssignments({ profile }) {
   const [subjectCode, setSubjectCode] = useState('');
   const [subjectLevel, setSubjectLevel] = useState('');
   const [subjectOption, setSubjectOption] = useState('');
+  const [gradeRates, setGradeRates] = useState([]);
+  const [rateGrade, setRateGrade] = useState('');
+  const [rateAmount, setRateAmount] = useState('');
   const [schoolType, setSchoolType] = useState('complexe');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -1422,7 +1426,7 @@ function TeacherAssignments({ profile }) {
   async function loadData() {
     setLoading(true);
     setError('');
-    const [y, c, t, s, a, school] = await Promise.all([
+    const [y, c, t, s, a, school, rates] = await Promise.all([
       supabase.from('school_years').select('id,name,is_current').eq('school_uuid', profile.school_id).order('name', { ascending: false }),
       supabase.from('classes').select('id,name,school_year_id,level_type,grade,option').eq('school_uuid', profile.school_id).order('name'),
       supabase.from('staff').select('id,matricule,nom,post_nom,prenom,fonction,statut').eq('school_uuid', profile.school_id).ilike('fonction', 'enseignant').ilike('statut', 'actif').order('nom'),
@@ -1430,7 +1434,7 @@ function TeacherAssignments({ profile }) {
       supabase.from('teacher_assignments').select('id,staff_id,class_id,subject_id,weekly_hours,is_active,created_at').eq('school_uuid', profile.school_id).order('created_at', { ascending: false }),
       supabase.from('schools').select('school_type').eq('school_uuid', profile.school_id).maybeSingle()
     ]);
-    const failed = [y, c, t, s, a, school].find(result => result.error);
+    const failed = [y, c, t, s, a, school, rates].find(result => result.error);
     if (failed) setError('Chargement impossible : ' + failed.error.message);
     else {
       const yearRows = y.data || [];
@@ -1439,6 +1443,7 @@ function TeacherAssignments({ profile }) {
       setTeachers(t.data || []);
       setSubjects(s.data || []);
       setAssignments(a.data || []);
+      setGradeRates(rates.data || []);
       setSchoolType(school.data?.school_type || 'complexe');
       if (school.data?.school_type === 'secondaire') setSubjectLevel('secondaire');
       const current = yearRows.find(item => item.is_current) || yearRows[0];
@@ -1449,6 +1454,21 @@ function TeacherAssignments({ profile }) {
   }
 
   useEffect(() => { loadData(); }, []);
+
+  async function saveGradeRate(e) {
+    e.preventDefault();
+    const grade = rateGrade.trim();
+    const amount = Number(rateAmount);
+    if (!grade || !Number.isFinite(amount) || amount <= 0) { setError('Indiquez un grade académique et un tarif horaire positif.'); return; }
+    setSaving(true); setError(''); setNotice('');
+    const existing = gradeRates.find(item => item.academic_grade.toLowerCase() === grade.toLowerCase());
+    const result = existing
+      ? await supabase.from('teacher_grade_rates').update({ academic_grade: grade, hourly_rate_cdf: amount, is_active: true }).eq('id', existing.id).eq('school_uuid', profile.school_id)
+      : await supabase.from('teacher_grade_rates').insert({ school_uuid: profile.school_id, academic_grade: grade, hourly_rate_cdf: amount });
+    if (result.error) setError('Enregistrement du tarif impossible : ' + result.error.message);
+    else { setNotice('Tarif horaire enregistré.'); setRateGrade(''); setRateAmount(''); await loadData(); }
+    setSaving(false);
+  }
 
   async function createSubject(e) {
     e.preventDefault();
@@ -1555,7 +1575,18 @@ function TeacherAssignments({ profile }) {
           {subjects.map(item=><article key={item.id} style={styles.planCard}><strong>{item.name}</strong><p style={styles.planDescription}>{item.code || 'Sans code'} · {item.education_level || 'Tous les niveaux'}{item.option_name ? ' · Option : ' + item.option_name : ''}</p></article>)}
         </div>
         <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}} />
-        <h3>2. Nouvelle affectation</h3>
+        <h3>2. Tarifs horaires par grade académique</h3>
+        <p style={styles.planDescription}>Le chef d’établissement définit le tarif en francs congolais pour chaque grade. Le tarif sera associé automatiquement à l’enseignant selon son grade.</p>
+        {profile.role === 'chef_etablissement' && <form onSubmit={saveGradeRate}>
+          <div style={styles.formGrid}>
+            <div style={styles.field}><label style={styles.label}>Grade académique *</label><input style={styles.textInput} value={rateGrade} onChange={e=>setRateGrade(e.target.value)} placeholder="Ex. Gradué, Licencié, Master" required /></div>
+            <div style={styles.field}><label style={styles.label}>Tarif par heure (FC) *</label><input type="number" min="1" step="1" style={styles.textInput} value={rateAmount} onChange={e=>setRateAmount(e.target.value)} placeholder="Ex. 5000" required /></div>
+          </div>
+          <button type="submit" disabled={saving} style={styles.primaryButton}><Plus size={17}/> Enregistrer le tarif du grade</button>
+        </form>}
+        {gradeRates.length === 0 ? <div style={styles.empty}>Aucun tarif horaire n’est encore défini.</div> : <div style={styles.planList}>{gradeRates.map(rate=><article key={rate.id} style={styles.planCard}><strong>{rate.academic_grade}</strong><p style={styles.planDescription}>{Number(rate.hourly_rate_cdf).toLocaleString('fr-FR')} FC par heure</p></article>)}</div>}
+        <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}} />
+        <h3>3. Nouvelle affectation</h3>
         {years.length === 0 ? <div style={styles.note}>Créez d’abord une année scolaire et les classes correspondantes.</div> :
         teachers.length === 0 ? <div style={styles.note}>Aucun enseignant actif n’est enregistré. Ajoutez d’abord les enseignants dans « Gestion des enseignants et du personnel » en choisissant la fonction « Enseignant ».</div> :
         subjects.length === 0 ? <div style={styles.note}>Ajoutez au moins une matière avant de créer une affectation.</div> :
@@ -1571,7 +1602,7 @@ function TeacherAssignments({ profile }) {
           <button type="submit" disabled={saving || visibleClasses.length===0 || !selectedClass} style={styles.primaryButton}><Plus size={17} /> Enregistrer l’affectation</button>
         </form>}
         <div style={{borderTop:'1px solid #e2e8f0',margin:'22px 0'}} />
-        <h3>3. Affectations enregistrées</h3>
+        <h3>4. Affectations enregistrées</h3>
         {assignments.length === 0 ? <div style={styles.empty}>Aucune affectation n’a encore été enregistrée.</div> :
           <div style={styles.planList}>{assignments.map(item=><article key={item.id} style={styles.planCard}>
             <div style={styles.planTop}><div><h3>{teacherName(item.staff_id)}</h3><p style={styles.planDescription}>{className(item.class_id)} · {subjectNameFor(item.subject_id)}</p></div><span style={item.is_active?styles.activeBadge:styles.inactiveBadge}>{item.is_active?'Active':'Désactivée'}</span></div>
@@ -1579,7 +1610,7 @@ function TeacherAssignments({ profile }) {
             {item.is_active && <button type="button" disabled={saving} onClick={()=>deactivateAssignment(item)} style={styles.secondaryButton}><XCircle size={15}/> Désactiver cette affectation</button>}
           </article>)}</div>}
       </>}
-      <div style={styles.note}>Les affectations sont propres à l’établissement. Le directeur des études peut les gérer et consulter les volumes horaires. Les affectations désactivées restent dans l’historique.</div>
+      <div style={styles.note}>Les tarifs horaires sont propres à chaque établissement et dépendent du grade académique. Le nombre d’heures est défini pour chaque matière, classe et enseignant. Les heures réellement prestées seront ensuite utilisées pour calculer la rémunération.</div>
     </section>
   );
 }
@@ -1599,6 +1630,7 @@ function StaffManagement({ profile }) {
   const [typeEngagement, setTypeEngagement] = useState('permanent');
   const [datePriseService, setDatePriseService] = useState('');
   const [statut, setStatut] = useState('actif');
+  const [academicGrade, setAcademicGrade] = useState('');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -1610,7 +1642,7 @@ function StaffManagement({ profile }) {
     setLoading(true);
     setError('');
     const { data, error: loadError } = await supabase.from('staff')
-      .select('id,matricule,nom,post_nom,prenom,sexe,date_naissance,telephone,email,adresse,fonction,type_engagement,date_prise_service,statut,created_at')
+      .select('id,matricule,nom,post_nom,prenom,sexe,date_naissance,telephone,email,adresse,fonction,academic_grade,type_engagement,date_prise_service,statut,created_at')
       .eq('school_uuid', profile.school_id).order('nom');
     if (loadError) setError('Chargement du personnel impossible : ' + loadError.message);
     else setStaff(data || []);
@@ -1623,7 +1655,7 @@ function StaffManagement({ profile }) {
     setNom(''); setPostNom(''); setPrenom(''); setSexe('');
     setDateNaissance(''); setTelephone(''); setEmail(''); setAdresse('');
     setFonction('enseignant'); setTypeEngagement('permanent');
-    setDatePriseService(''); setStatut('actif'); setEditing(null);
+    setDatePriseService(''); setStatut('actif'); setAcademicGrade(''); setEditing(null);
   }
 
   function editStaff(person) {
@@ -1633,6 +1665,7 @@ function StaffManagement({ profile }) {
     setDateNaissance(person.date_naissance || '');
     setTelephone(person.telephone || ''); setEmail(person.email || '');
     setAdresse(person.adresse || ''); setFonction(person.fonction || 'enseignant');
+    setAcademicGrade(person.academic_grade || '');
     setTypeEngagement(person.type_engagement || 'permanent');
     setDatePriseService(person.date_prise_service || '');
     setStatut(person.statut || 'actif');
@@ -1650,7 +1683,7 @@ function StaffManagement({ profile }) {
       prenom: prenom.trim() || null, sexe: sexe || null,
       date_naissance: dateNaissance || null, telephone: telephone.trim() || null,
       email: email.trim() || null, adresse: adresse.trim() || null,
-      fonction, type_engagement: typeEngagement,
+      fonction, academic_grade: fonction === 'enseignant' ? (academicGrade.trim() || null) : null, type_engagement: typeEngagement,
       date_prise_service: datePriseService || null, statut
     };
     let result;
@@ -1706,6 +1739,7 @@ function StaffManagement({ profile }) {
           <div style={styles.field}><label style={styles.label}>Adresse e-mail</label><input type="email" style={styles.textInput} value={email} onChange={e=>setEmail(e.target.value)} /></div>
           <div style={styles.field}><label style={styles.label}>Adresse / quartier</label><input style={styles.textInput} value={adresse} onChange={e=>setAdresse(e.target.value)} /></div>
           <div style={styles.field}><label style={styles.label}>Fonction *</label><select style={styles.textInput} value={fonction} onChange={e=>setFonction(e.target.value)}><option value="enseignant">Enseignant</option><option value="directeur_etudes">Directeur des études</option><option value="chef_etablissement">Chef d’établissement</option><option value="charge_discipline">Chargé de discipline</option><option value="comptable">Comptable</option><option value="percepteur">Percepteur</option><option value="secretaire">Secrétaire</option><option value="autre">Autre</option></select></div>
+          {fonction === 'enseignant' && <div style={styles.field}><label style={styles.label}>Grade académique</label><input style={styles.textInput} value={academicGrade} onChange={e=>setAcademicGrade(e.target.value)} placeholder="Ex. Gradué, Licencié, Master, Docteur" /></div>}
           <div style={styles.field}><label style={styles.label}>Type d’engagement</label><select style={styles.textInput} value={typeEngagement} onChange={e=>setTypeEngagement(e.target.value)}><option value="permanent">Permanent</option><option value="temporaire">Temporaire</option><option value="journalier">Journalier</option></select></div>
           <div style={styles.field}><label style={styles.label}>Date de prise de service</label><input type="date" style={styles.textInput} value={datePriseService} onChange={e=>setDatePriseService(e.target.value)} /></div>
           <div style={styles.field}><label style={styles.label}>Statut</label><select style={styles.textInput} value={statut} onChange={e=>setStatut(e.target.value)}><option value="actif">Actif</option><option value="suspendu">Suspendu</option><option value="sorti">Sorti de l’établissement</option></select></div>
@@ -1722,7 +1756,7 @@ function StaffManagement({ profile }) {
       {loading ? <p style={styles.muted}>Chargement...</p> : filtered.length === 0 ? <div style={styles.empty}>Aucun membre du personnel trouvé.</div> :
         <div style={styles.planList}>{filtered.map(person => <article key={person.id} style={styles.planCard}>
           <div style={styles.planTop}><div><h3>{[person.nom, person.post_nom, person.prenom].filter(Boolean).join(' ')}</h3><p style={styles.planDescription}>{person.matricule} · {functionLabel(person.fonction)}</p></div><span style={person.statut === 'actif' ? styles.activeBadge : styles.inactiveBadge}>{person.statut === 'actif' ? 'Actif' : person.statut === 'suspendu' ? 'Suspendu' : 'Sorti'}</span></div>
-          <p style={styles.planDescription}>Engagement : {person.type_engagement || 'Permanent'} · Téléphone : {person.telephone || 'Non renseigné'}</p>
+          <p style={styles.planDescription}>Grade académique : {person.academic_grade || 'Non renseigné'} · Engagement : {person.type_engagement || 'Permanent'} · Téléphone : {person.telephone || 'Non renseigné'}</p>
           <p style={styles.planDescription}>E-mail : {person.email || 'Non renseigné'} · Prise de service : {person.date_prise_service || 'Non renseignée'}</p>
           {canEdit && <button type="button" onClick={()=>editStaff(person)} style={styles.secondaryButton}><Pencil size={15}/> Modifier la fiche</button>}
         </article>)}</div>}
