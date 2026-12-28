@@ -555,14 +555,16 @@ function AcademicManagement({ profile }) {
                 </select></div>
               <div style={styles.field}><label style={styles.label}>Niveau d’enseignement</label>
                 <select style={styles.textInput} value={levelType} onChange={e=>{setLevelType(e.target.value);setGrade(e.target.value==='primaire'?'1re primaire':e.target.value==='education_base'?'7e éducation de base':'1re secondaire');}}>
-                  {(schoolType === 'primaire' || schoolType === 'complexe') && <option value="primaire">Primaire</option>}{(schoolType === 'complexe') && <option value="education_base">Éducation de base</option>}{(schoolType === 'secondaire' || schoolType === 'complexe') && <option value="secondaire">Secondaire</option>}
+                  {(schoolType === 'primaire' || schoolType === 'complexe') && <option value="primaire">Primaire</option>}{(schoolType === 'secondaire' || schoolType === 'complexe') && <option value="education_base">Éducation de base (7e et 8e)</option>}{(schoolType === 'secondaire' || schoolType === 'complexe') && <option value="secondaire">Secondaire (1re à 4e)</option>}
                 </select></div>
               <div style={styles.field}><label style={styles.label}>Classe / grade</label>
-                <input style={styles.textInput} value={grade} onChange={e=>setGrade(e.target.value)} placeholder="Ex. 1re primaire, 7e, 1re secondaire" required /></div>
+                {levelType === 'education_base' ? <select style={styles.textInput} value={grade} onChange={e=>setGrade(e.target.value)} required><option value="7e éducation de base">7e éducation de base</option><option value="8e éducation de base">8e éducation de base</option></select>
+                : levelType === 'secondaire' ? <select style={styles.textInput} value={grade} onChange={e=>setGrade(e.target.value)} required><option value="1re secondaire">1re secondaire</option><option value="2e secondaire">2e secondaire</option><option value="3e secondaire">3e secondaire</option><option value="4e secondaire">4e secondaire</option></select>
+                : <input style={styles.textInput} value={grade} onChange={e=>setGrade(e.target.value)} placeholder="Ex. 1re primaire, 2e primaire..." required />}</div>
               <div style={styles.field}><label style={styles.label}>Section (facultatif)</label>
                 <input style={styles.textInput} value={section} onChange={e=>setSection(e.target.value)} placeholder="A, B ou C" /></div>
-              <div style={styles.field}><label style={styles.label}>Option (facultatif)</label>
-                <input style={styles.textInput} value={option} onChange={e=>setOption(e.target.value)} placeholder="Ex. Pédagogie, Scientifique..." /></div>
+              {levelType === 'secondaire' && <div style={styles.field}><label style={styles.label}>Option (facultatif)</label>
+                <input style={styles.textInput} value={option} onChange={e=>setOption(e.target.value)} placeholder="Ex. Pédagogie, Scientifique, Commerciale..." /></div>}
               <div style={styles.field}><label style={styles.label}>Capacité maximale</label>
                 <input type="number" min="1" step="1" style={styles.textInput} value={capacity} onChange={e=>setCapacity(e.target.value)} required /></div>
             </div>
