@@ -1461,6 +1461,7 @@ function TeacherAssignments({ profile }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [assignmentSection, setAssignmentSection] = useState('menu');
 
   const visibleClasses = classes.filter(item => String(item.school_year_id) === String(selectedYear));
   const selectedYearName = years.find(item => String(item.id) === String(selectedYear))?.name || '';
@@ -1653,6 +1654,20 @@ function TeacherAssignments({ profile }) {
       {error && <p style={styles.error}>{error}</p>}
       {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
       {loading ? <p style={styles.muted}>Chargement des classes, enseignants et matières...</p> : <>
+        {assignmentSection === 'menu' ? <div style={styles.adminMenuGrid}>
+          {[
+            {id:'subjects',title:'Matières de l’établissement',description:'Créer et consulter les matières classées par classe'},
+            {id:'rates',title:'Tarifs horaires par grade',description:'Définir les tarifs en francs congolais selon le grade'},
+            {id:'new_assignment',title:'Nouvelle affectation',description:'Affecter un enseignant à une classe et une matière'},
+            {id:'saved_assignments',title:'Affectations enregistrées',description:'Consulter les affectations et leurs horaires'}
+          ].map(item=><button key={item.id} type="button" onClick={()=>setAssignmentSection(item.id)} style={styles.adminMenuCard}>
+            <strong>{item.title}</strong><span style={styles.planDescription}>{item.description}</span>
+          </button>)}
+        </div> : <div style={styles.sectionToolbar}>
+          <button type="button" onClick={()=>setAssignmentSection('menu')} style={styles.secondaryButton}><ArrowLeft size={16}/> Retour aux rubriques</button>
+          <strong>{{subjects:'Matières de l’établissement',rates:'Tarifs horaires par grade',new_assignment:'Nouvelle affectation',saved_assignments:'Affectations enregistrées'}[assignmentSection]}</strong>
+        </div>}
+        <div hidden={assignmentSection !== 'subjects'}>
         <h3>1. Matières de l’établissement</h3>
         <p style={styles.planDescription}>Enregistrez les matières classe par classe. Pour le secondaire, l’option est reprise automatiquement de la classe choisie.</p>
         <form onSubmit={createSubject}>
@@ -1679,6 +1694,9 @@ function TeacherAssignments({ profile }) {
           </details>)}
           {subjectGroups.length===0 && <div style={styles.empty}>Aucune classe n’est enregistrée pour cette année scolaire.</div>}
         </div>
+        </div>
+        <div hidden={assignmentSection !== 'rates'}>
+        </div>
         <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}} />
         <h3>2. Tarifs horaires par grade académique</h3>
         <p style={styles.planDescription}>Le chef d’établissement définit le tarif en francs congolais pour chaque grade. Le tarif sera associé automatiquement à l’enseignant selon son grade.</p>
@@ -1690,6 +1708,8 @@ function TeacherAssignments({ profile }) {
           <button type="submit" disabled={saving} style={styles.primaryButton}><Plus size={17}/> Enregistrer le tarif du grade</button>
         </form>}
         {gradeRates.length === 0 ? <div style={styles.empty}>Aucun tarif horaire n’est encore défini.</div> : <div style={styles.planList}>{gradeRates.map(rate=><article key={rate.id} style={styles.planCard}><strong>{rate.academic_grade}</strong><p style={styles.planDescription}>{Number(rate.hourly_rate_cdf).toLocaleString('fr-FR')} FC par heure</p></article>)}</div>}
+        <div hidden={assignmentSection !== 'new_assignment'}>
+        </div>
         <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}} />
         <h3>3. Nouvelle affectation</h3>
         {years.length === 0 ? <div style={styles.note}>Créez d’abord une année scolaire et les classes correspondantes.</div> :
@@ -1719,7 +1739,9 @@ function TeacherAssignments({ profile }) {
             />}
             {item.is_active && <button type="button" disabled={saving} onClick={()=>deactivateAssignment(item)} style={styles.secondaryButton}><XCircle size={15}/> Désactiver cette affectation</button>}
           </article>)}</div>}
+        <div hidden={assignmentSection !== 'saved_assignments'}>
       </>}
+        </div>
       <div style={styles.note}>Les tarifs horaires sont propres à chaque établissement et dépendent du grade académique. Le nombre d’heures est défini pour chaque matière, classe et enseignant. Les heures réellement prestées seront ensuite utilisées pour calculer la rémunération.</div>
     </section>
   );
