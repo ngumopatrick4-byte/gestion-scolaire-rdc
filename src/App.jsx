@@ -3,7 +3,7 @@ import { supabase } from './supabaseClient.js';
 import {
   GraduationCap, Eye, EyeOff, Lock, Mail, LogOut, School, CalendarDays,
   ShieldCheck, LoaderCircle, CreditCard, Plus, Pencil, RefreshCw,
-  CheckCircle2, XCircle, LayoutGrid, ArrowLeft, Building2, Users, Wallet, Gift
+  CheckCircle2, XCircle, LayoutGrid, ArrowLeft, Building2, Users, Wallet, Gift, ClipboardList
 } from 'lucide-react';
 
 const emptyPlan = {
@@ -1435,7 +1435,8 @@ function TeacherAssignments({ profile }) {
       supabase.from('staff').select('id,matricule,nom,post_nom,prenom,fonction,statut').eq('school_uuid', profile.school_id).ilike('fonction', 'enseignant').ilike('statut', 'actif').order('nom'),
       supabase.from('subjects').select('id,name,code,education_level,option_name').eq('school_uuid', profile.school_id).order('name'),
       supabase.from('teacher_assignments').select('id,staff_id,class_id,subject_id,weekly_hours,is_active,created_at').eq('school_uuid', profile.school_id).order('created_at', { ascending: false }),
-      supabase.from('schools').select('school_type').eq('school_uuid', profile.school_id).maybeSingle()
+      supabase.from('schools').select('school_type').eq('school_uuid', profile.school_id).maybeSingle(),
+      supabase.from('teacher_grade_rates').select('id,academic_grade,hourly_rate_cdf,is_active').eq('school_uuid', profile.school_id).order('academic_grade')
     ]);
     const failed = [y, c, t, s, a, school, rates].find(result => result.error);
     if (failed) setError('Chargement impossible : ' + failed.error.message);
@@ -1720,7 +1721,7 @@ function TeacherServiceBook({ profile }) {
 
   return (
     <section style={styles.panel}>
-      <div className={styles.panelTitle}>
+      <div style={styles.panelTitle}>
         <div><h2>Cahier de suivi des prestations</h2><p>Le directeur des études enregistre la présence et les heures réellement prestées chaque jour.</p></div>
         <button type="button" onClick={loadBook} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
       </div>
