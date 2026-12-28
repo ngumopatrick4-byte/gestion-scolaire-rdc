@@ -2122,8 +2122,8 @@ function StaffManagement({ profile }) {
   return (
     <section style={styles.panel}>
       <div style={styles.panelTitle}>
-        <div><h2>{canAddTeacher ? 'Ajouter un enseignant' : 'Gestion des enseignants et du personnel'}</h2>
-          <p>{canAddTeacher ? 'Enregistrez un nouvel enseignant lorsque les cours ne peuvent pas être couverts par l’équipe disponible.' : 'Fiches administratives de tous les membres du personnel de votre établissement.'}</p></div>
+        <div><h2>Gestion des enseignants et du personnel</h2>
+          <p>Fiches administratives de tous les membres du personnel. L’engagement officiel relève du Chef d’établissement.</p></div>
         <button type="button" onClick={loadStaff} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button>
       </div>
       {canCreate ? <form onSubmit={saveStaff}>
