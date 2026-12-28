@@ -460,7 +460,7 @@ function AcademicManagement({ profile }) {
         <h3>Années scolaires</h3>
         {years.length === 0 ? <div style={styles.empty}>Aucune année scolaire n’est encore enregistrée pour cet établissement.</div> :
           <div style={styles.planList}>{years.map(y => <article key={y.id} style={styles.planCard}>
-            <div style={styles.planTop}><h3>{y.name}</h3><span style={y.is_current ? styles.activeBadge : styles.inactiveBadge}>{y.is_current ? 'En cours' : 'Archivée'}</span></div>
+            <div style={styles.planTop}><h3>{y.name}</h3><span style={y.is_current ? styles.activeBadge : styles.inactiveBadge}>{y.is_current ? 'En cours' : y.start_date > new Date().toISOString().slice(0, 10) ? 'À venir' : 'Archivée'}</span></div>
             <p style={styles.planDescription}>Du {y.start_date ? new Date(y.start_date + 'T00:00:00').toLocaleDateString('fr-FR') : '—'} au {y.end_date ? new Date(y.end_date + 'T00:00:00').toLocaleDateString('fr-FR') : '—'}</p>
             {!y.is_current && canManageYears && <button type="button" disabled={saving} onClick={() => setCurrentYear(y.id)} style={styles.secondaryButton}>Définir comme année en cours</button>}
           </article>)}</div>}
