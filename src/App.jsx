@@ -142,6 +142,7 @@ function SchoolDashboard({ profile, onLogout }) {
   const canManageAcademics = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
   const schoolSections = [
     ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
+    ...(canManageAcademics ? [{ id: 'students', title: 'Gestion des élèves', description: 'Inscrire, rechercher et suivre les élèves', icon: Users }] : []),
     { id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard },
     ...(canPay ? [{ id: 'plans', title: 'Forfaits et paiement', description: 'Voir les tarifs et déclarer un paiement', icon: Wallet }] : []),
     { id: 'history', title: 'Historique des paiements', description: 'Suivre les déclarations transmises', icon: RefreshCw },
@@ -262,6 +263,7 @@ function SchoolDashboard({ profile, onLogout }) {
         </section>}
         {activeSection === 'team' && canManageTeam && <UserManagement profile={profile} />}
         {activeSection === 'academics' && canManageAcademics && <AcademicManagement profile={profile} />}
+        {activeSection === 'students' && canManageAcademics && <StudentManagement profile={profile} />}
         </>}
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
@@ -996,6 +998,201 @@ function TrialManagement() {
           })}
         </div>}
       <div style={styles.note}>La durée est limitée à 365 jours par opération. La suspension bloque l’essai sans supprimer l’historique.</div>
+    </section>
+  );
+}
+
+function StudentManagement({ profile }) {
+  const [years, setYears] = useState([]);
+  const [classes, setClasses] = useState([]);
+  const [students, setStudents] = useState([]);
+  const [enrollments, setEnrollments] = useState([]);
+  const [selectedYear, setSelectedYear] = useState('');
+  const [selectedClass, setSelectedClass] = useState('');
+  const [search, setSearch] = useState('');
+  const [nom, setNom] = useState('');
+  const [postNom, setPostNom] = useState('');
+  const [prenom, setPrenom] = useState('');
+  const [sexe, setSexe] = useState('');
+  const [dateNaissance, setDateNaissance] = useState('');
+  const [lieuNaissance, setLieuNaissance] = useState('');
+  const [adresse, setAdresse] = useState('');
+  const [telephone, setTelephone] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function loadStudents() {
+    setLoading(true);
+    setError('');
+    const [y, c, st, en] = await Promise.all([
+      supabase.from('school_years').select('id,name,is_current').eq('school_uuid', profile.school_id).order('name', { ascending: false }),
+      supabase.from('classes').select('id,name,grade,section,option,capacity,school_year_id').eq('school_uuid', profile.school_id).order('name'),
+      supabase.from('students').select('id,matricule,nom,post_nom,prenom,sexe,date_naissance,lieu_naissance,adresse,telephone').eq('school_uuid', profile.school_id).order('nom'),
+      supabase.from('enrollments').select('id,student_id,class_id,school_year_id,status,enrollment_date').eq('school_uuid', profile.school_id).order('created_at', { ascending: false })
+    ]);
+    if (y.error) setError('Années scolaires : ' + y.error.message);
+    else {
+      setYears(y.data || []);
+      const current = (y.data || []).find(item => item.is_current) || (y.data || [])[0];
+      if (current) setSelectedYear(String(current.id));
+    }
+    if (c.error) setError('Classes : ' + c.error.message);
+    else setClasses(c.data || []);
+    if (st.error) setError('Élèves : ' + st.error.message);
+    else setStudents(st.data || []);
+    if (en.error) setError('Inscriptions : ' + en.error.message);
+    else setEnrollments(en.data || []);
+    setLoading(false);
+  }
+
+  useEffect(() => { loadStudents(); }, []);
+
+  const yearClasses = classes.filter(item => String(item.school_year_id) === String(selectedYear));
+  const visibleEnrollments = enrollments
+    .filter(item => String(item.school_year_id) === String(selectedYear))
+    .map(item => ({ ...item, student: students.find(st => st.id === item.student_id), schoolClass: classes.find(cl => cl.id === item.class_id) }))
+    .filter(item => item.student)
+    .filter(item => {
+      const full = [item.student.nom, item.student.post_nom, item.student.prenom, item.student.matricule].filter(Boolean).join(' ').toLowerCase();
+      return full.includes(search.trim().toLowerCase());
+    })
+    .sort((a, b) => (a.student.nom || '').localeCompare(b.student.nom || '', 'fr', { sensitivity: 'base' }));
+
+  function changeYear(value) {
+    setSelectedYear(value);
+    setSelectedClass('');
+  }
+
+  async function registerStudent(e) {
+    e.preventDefault();
+    const schoolClass = classes.find(item => String(item.id) === String(selectedClass));
+    const schoolYear = years.find(item => String(item.id) === String(selectedYear));
+    if (!schoolClass || !schoolYear) {
+      setError('Choisissez une année scolaire et une classe avant l’inscription.');
+      return;
+    }
+    const currentCount = enrollments.filter(item => String(item.class_id) === String(schoolClass.id) && String(item.school_year_id) === String(schoolYear.id) && item.status === 'inscrit').length;
+    if (currentCount >= Number(schoolClass.capacity || 50)) {
+      setError('Cette classe a atteint sa capacité maximale. Choisissez une autre section.');
+      return;
+    }
+    setSaving(true); setError(''); setNotice('');
+    const matricule = 'ELV-' + Date.now().toString().slice(-8);
+    const { data: created, error: studentError } = await supabase.from('students').insert({
+      school_uuid: profile.school_id,
+      matricule,
+      nom: nom.trim(),
+      post_nom: postNom.trim() || null,
+      prenom: prenom.trim() || null,
+      sexe: sexe || null,
+      date_naissance: dateNaissance || null,
+      lieu_naissance: lieuNaissance.trim() || null,
+      adresse: adresse.trim() || null,
+      telephone: telephone.trim() || null,
+      classe_id: schoolClass.id,
+      annee_scolaire: schoolYear.name
+    }).select('id').single();
+
+    if (studentError) {
+      setError('Enregistrement de l’élève impossible : ' + studentError.message);
+      setSaving(false);
+      return;
+    }
+
+    const { error: enrollmentError } = await supabase.from('enrollments').insert({
+      school_uuid: profile.school_id,
+      student_id: created.id,
+      class_id: schoolClass.id,
+      school_year_id: schoolYear.id,
+      status: 'inscrit'
+    });
+
+    if (enrollmentError) {
+      setNotice('La fiche de l’élève a été créée avec le matricule ' + matricule + ', mais son inscription en classe reste à terminer.');
+      setError('Inscription en classe impossible : ' + enrollmentError.message);
+    } else {
+      setNotice('Élève inscrit avec succès. Matricule : ' + matricule);
+      setNom(''); setPostNom(''); setPrenom(''); setSexe('');
+      setDateNaissance(''); setLieuNaissance(''); setAdresse(''); setTelephone('');
+      await loadStudents();
+    }
+    setSaving(false);
+  }
+
+  async function markAbandon(enrollmentId) {
+    if (!window.confirm('Confirmer l’enregistrement de l’abandon de cet élève pour cette année scolaire ?')) return;
+    setError(''); setNotice('');
+    const { error: updateError } = await supabase.from('enrollments').update({ status: 'abandon' }).eq('id', enrollmentId).eq('school_uuid', profile.school_id);
+    if (updateError) setError('Modification impossible : ' + updateError.message);
+    else {
+      setNotice('Abandon enregistré. La fiche de l’élève et son historique sont conservés.');
+      await loadStudents();
+    }
+  }
+
+  return (
+    <section style={styles.panel}>
+      <div style={styles.panelTitle}>
+        <div><h2>Gestion des élèves</h2><p>Inscription, matricule automatique et classement alphabétique.</p></div>
+        <button type="button" onClick={loadStudents} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button>
+      </div>
+      {error && <p style={styles.error}>{error}</p>}
+      {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
+      {loading ? <p style={styles.muted}>Chargement des élèves...</p> : <>
+        <div style={styles.formGrid}>
+          <div style={styles.field}>
+            <label style={styles.label}>Année scolaire</label>
+            <select style={styles.textInput} value={selectedYear} onChange={e => changeYear(e.target.value)}>
+              {years.map(item => <option key={item.id} value={item.id}>{item.name}{item.is_current ? ' (en cours)' : ''}</option>)}
+            </select>
+          </div>
+          <div style={styles.field}>
+            <label style={styles.label}>Classe</label>
+            <select style={styles.textInput} value={selectedClass} onChange={e => setSelectedClass(e.target.value)}>
+              <option value="">Choisir une classe</option>
+              {yearClasses.map(item => <option key={item.id} value={item.id}>{item.grade || item.name}{item.section ? ' - ' + item.section : ''}{item.option ? ' - ' + item.option : ''}</option>)}
+            </select>
+          </div>
+        </div>
+        <div style={styles.note}>Chaque inscription est liée à une classe et à une année scolaire précises. Les anciens dossiers restent conservés.</div>
+        <h3 style={{ marginTop: 22 }}>Inscrire un nouvel élève</h3>
+        <form onSubmit={registerStudent}>
+          <div style={styles.formGrid}>
+            <div style={styles.field}><label style={styles.label}>Nom *</label><input style={styles.textInput} value={nom} onChange={e => setNom(e.target.value)} required /></div>
+            <div style={styles.field}><label style={styles.label}>Post-nom</label><input style={styles.textInput} value={postNom} onChange={e => setPostNom(e.target.value)} /></div>
+            <div style={styles.field}><label style={styles.label}>Prénom</label><input style={styles.textInput} value={prenom} onChange={e => setPrenom(e.target.value)} /></div>
+            <div style={styles.field}><label style={styles.label}>Sexe</label><select style={styles.textInput} value={sexe} onChange={e => setSexe(e.target.value)}><option value="">Choisir</option><option value="M">Masculin</option><option value="F">Féminin</option></select></div>
+            <div style={styles.field}><label style={styles.label}>Date de naissance</label><input type="date" style={styles.textInput} value={dateNaissance} onChange={e => setDateNaissance(e.target.value)} /></div>
+            <div style={styles.field}><label style={styles.label}>Lieu de naissance</label><input style={styles.textInput} value={lieuNaissance} onChange={e => setLieuNaissance(e.target.value)} /></div>
+            <div style={styles.field}><label style={styles.label}>Adresse</label><input style={styles.textInput} value={adresse} onChange={e => setAdresse(e.target.value)} /></div>
+            <div style={styles.field}><label style={styles.label}>Téléphone</label><input style={styles.textInput} value={telephone} onChange={e => setTelephone(e.target.value)} /></div>
+          </div>
+          <button type="submit" disabled={saving || !selectedYear || !selectedClass} style={styles.primaryButton}>
+            {saving ? <LoaderCircle size={18} /> : <Plus size={18} />} {saving ? 'Enregistrement...' : 'Enregistrer l’élève et son inscription'}
+          </button>
+        </form>
+        <div style={{ ...styles.panelTitle, marginTop: 28 }}>
+          <div><h2>Liste des élèves</h2><p>{visibleEnrollments.length} inscription(s) pour l’année sélectionnée.</p></div>
+        </div>
+        <div style={styles.field}>
+          <label style={styles.label}>Rechercher par nom ou matricule</label>
+          <input style={styles.textInput} value={search} onChange={e => setSearch(e.target.value)} placeholder="Saisir un nom ou un matricule..." />
+        </div>
+        {visibleEnrollments.length === 0 ? <div style={styles.empty}>Aucun élève inscrit pour cette année scolaire.</div> :
+          <div style={styles.planList}>
+            {visibleEnrollments.map(item => <article key={item.id} style={styles.planCard}>
+              <div style={styles.planTop}>
+                <div><h3>{[item.student.nom, item.student.post_nom, item.student.prenom].filter(Boolean).join(' ')}</h3><span style={styles.duration}>{item.student.matricule}</span></div>
+                <span style={item.status === 'inscrit' ? styles.activeBadge : styles.pendingBadge}>{item.status === 'inscrit' ? 'Inscrit' : item.status === 'abandon' ? 'Abandon' : item.status === 'transfere' ? 'Transféré' : item.status}</span>
+              </div>
+              <p style={styles.planDescription}>Classe : {item.schoolClass ? (item.schoolClass.grade || item.schoolClass.name) + (item.schoolClass.section ? ' - ' + item.schoolClass.section : '') : 'Non définie'}</p>
+              {item.student.sexe && <p style={styles.planDescription}>Sexe : {item.student.sexe === 'M' ? 'Masculin' : item.student.sexe === 'F' ? 'Féminin' : item.student.sexe}</p>}
+              {item.status === 'inscrit' && <button type="button" onClick={() => markAbandon(item.id)} style={styles.secondaryButton}>Marquer comme abandon</button>}
+            </article>)}
+          </div>}
+      </>}
     </section>
   );
 }
