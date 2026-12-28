@@ -2057,6 +2057,7 @@ function StaffManagement({ profile }) {
   const [academicGrade, setAcademicGrade] = useState('');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(null);
+  const [selectedStaff, setSelectedStaff] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -2177,87 +2178,39 @@ function StaffManagement({ profile }) {
         <div><h3>Liste du personnel</h3><p>{staff.length} membre(s) enregistré(s).</p></div>
       </div>
       <div style={styles.field}><label style={styles.label}>Rechercher par nom, matricule, téléphone ou fonction</label><input style={styles.textInput} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Saisir un nom ou un matricule..." /></div>
-      {loading ? <p style={styles.muted}>Chargement...</p> : filtered.length === 0 ? <div style={styles.empty}>Aucun membre du personnel trouvé.</div> :
-        <div style={styles.planList}>{filtered.map(person => <article key={person.id} style={styles.planCard}>
-          <div style={styles.planTop}><div><h3>{[person.nom, person.post_nom, person.prenom].filter(Boolean).join(' ')}</h3><p style={styles.planDescription}>{person.matricule} · {functionLabel(person.fonction)}</p></div><span style={person.statut === 'actif' ? styles.activeBadge : styles.inactiveBadge}>{person.statut === 'actif' ? 'Actif' : person.statut === 'suspendu' ? 'Suspendu' : 'Sorti'}</span></div>
-          <p style={styles.planDescription}>Grade académique : {person.academic_grade || 'Non renseigné'} · Engagement : {person.type_engagement || 'Permanent'} · Téléphone : {person.telephone || 'Non renseigné'}</p>
-          <p style={styles.planDescription}>E-mail : {person.email || 'Non renseigné'} · Prise de service : {person.date_prise_service || 'Non renseignée'}</p>
-          {canEdit && <button type="button" onClick={()=>editStaff(person)} style={styles.secondaryButton}><Pencil size={15}/> Modifier la fiche</button>}
-        </article>)}</div>}
-    </section>
-  );
-}
-
-
-function TeacherRecruitmentRequests({ profile }) {
-  const [requests, setRequests] = useState([]);
-  const [candidateName, setCandidateName] = useState('');
-  const [specialty, setSpecialty] = useState('');
-  const [reason, setReason] = useState('');
-  const [userId, setUserId] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-
-  async function loadRequests() {
-    setLoading(true); setError('');
-    const [{ data: authData }, result] = await Promise.all([
-      supabase.auth.getUser(),
-      supabase.from('teacher_recruitment_requests')
-        .select('id,candidate_name,subject_or_specialty,reason,status,decision_note,created_at')
-        .eq('school_uuid', profile.school_id).order('created_at', { ascending: false })
-    ]);
-    if (authData?.user) setUserId(authData.user.id);
-    if (result.error) setError('Chargement des demandes impossible : ' + result.error.message);
-    else setRequests(result.data || []);
-    setLoading(false);
-  }
-
-  useEffect(() => { loadRequests(); }, []);
-
-  async function submitRequest(e) {
-    e.preventDefault();
-    if (!userId || !candidateName.trim() || !reason.trim()) return;
-    setSaving(true); setError(''); setNotice('');
-    const { error: insertError } = await supabase.from('teacher_recruitment_requests').insert({
-      school_uuid: profile.school_id, requested_by: userId,
-      candidate_name: candidateName.trim(),
-      subject_or_specialty: specialty.trim() || null,
-      reason: reason.trim(), status: 'pending'
-    });
-    if (insertError) setError('Envoi impossible : ' + insertError.message);
-    else {
-      setNotice('Demande transmise au Chef d’établissement pour décision.');
-      setCandidateName(''); setSpecialty(''); setReason('');
-      await loadRequests();
-    }
-    setSaving(false);
-  }
-
-  const statusLabel = s => s === 'approved' ? 'Approuvée' : s === 'rejected' ? 'Refusée' : 'En attente';
-  return (
-    <section style={styles.panel}>
-      <div style={styles.panelTitle}><div><h2>Signaler un besoin de recrutement</h2><p>Le Directeur des études propose un recrutement. Seul le Chef d’établissement peut approuver et engager officiellement l’enseignant.</p></div><button type="button" onClick={loadRequests} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
-      <form onSubmit={submitRequest}>
-        <div style={styles.formGrid}>
-          <div style={styles.field}><label style={styles.label}>Profil ou nom du candidat souhaité *</label><input style={styles.textInput} value={candidateName} onChange={e=>setCandidateName(e.target.value)} required placeholder="Nom du candidat ou profil recherché"/></div>
-          <div style={styles.field}><label style={styles.label}>Matière / spécialité *</label><input style={styles.textInput} value={specialty} onChange={e=>setSpecialty(e.target.value)} required placeholder="Ex. Mathématiques, Français, Mécanique"/></div>
-          <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Motif du recrutement *</label><textarea style={{...styles.textInput,height:'90px',padding:'10px'}} value={reason} onChange={e=>setReason(e.target.value)} required placeholder="Préciser les cours non couverts et le besoin en heures..."/></div>
+      {loading ? <p style={styles.muted}>Chargement...</p> : filtered.length === 0 ? <div style={styles.empty}>Aucun membre du personnel trouvé.</div> : (
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:8,marginTop:12}}>
+          {filtered.map(person => {
+            const fullName = [person.nom, person.post_nom, person.prenom].filter(Boolean).join(' ');
+            const active = selectedStaff?.id === person.id;
+            return <button key={person.id} type="button" onClick={()=>setSelectedStaff(active ? null : person)}
+              style={{textAlign:'left',padding:'13px 14px',borderRadius:9,border:active?'2px solid #2563eb':'1px solid #dbe4f0',background:active?'#eff6ff':'#fff',color:'#172b4d',cursor:'pointer',display:'flex',justifyContent:'space-between',alignItems:'center',gap:8}}>
+              <span><strong style={{display:'block',fontSize:14}}>{fullName}</strong><small style={{color:'#64748b'}}>{person.matricule} · {functionLabel(person.fonction)}</small></span>
+              <span style={{fontSize:11,color:person.statut==='actif'?'#15803d':'#64748b',fontWeight:700}}>{person.statut==='actif'?'Actif':person.statut==='suspendu'?'Suspendu':'Sorti'}</span>
+            </button>;
+          })}
         </div>
-        {error && <p style={styles.error}>{error}</p>}
-        {notice && <p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
-        <button type="submit" disabled={saving || !userId} style={styles.primaryButton}>{saving ? <LoaderCircle size={18}/> : <Plus size={18}/>} {saving ? 'Transmission...' : 'Transmettre la demande'}</button>
-      </form>
-      <div style={{...styles.panelTitle,marginTop:24}}><div><h3>Suivi des demandes</h3><p>{requests.length} demande(s) enregistrée(s).</p></div></div>
-      {loading ? <p style={styles.muted}>Chargement...</p> : requests.length === 0 ? <div style={styles.empty}>Aucune demande de recrutement.</div> :
-        <div style={styles.planList}>{requests.map(r=><article key={r.id} style={styles.planCard}>
-          <div style={styles.planTop}><h3>{r.candidate_name}</h3><span style={r.status==='approved'?styles.activeBadge:r.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{statusLabel(r.status)}</span></div>
-          <p style={styles.planDescription}>Matière / spécialité : {r.subject_or_specialty || 'Non précisée'}</p>
-          <p style={styles.planDescription}>Motif : {r.reason}</p>
-          {r.decision_note && <p style={styles.planDescription}>Décision : {r.decision_note}</p>}
-          <p style={styles.planDescription}>Date : {new Date(r.created_at).toLocaleDateString('fr-FR')}</p>
-        </article>)}</div>}
+      )}
+      {selectedStaff && (
+        <article style={{...styles.planCard,marginTop:16,border:'2px solid #2563eb',background:'#f8fbff'}}>
+          <div style={styles.panelTitle}>
+            <div><h3 style={{margin:'0 0 5px'}}>{[selectedStaff.nom,selectedStaff.post_nom,selectedStaff.prenom].filter(Boolean).join(' ')}</h3><p style={styles.planDescription}>{selectedStaff.matricule} · {functionLabel(selectedStaff.fonction)}</p></div>
+            <button type="button" onClick={()=>setSelectedStaff(null)} style={styles.secondaryButton}>Fermer</button>
+          </div>
+          <div style={styles.formGrid}>
+            <div><strong>Sexe</strong><p style={styles.planDescription}>{selectedStaff.sexe==='M'?'Masculin':selectedStaff.sexe==='F'?'Féminin':'Non renseigné'}</p></div>
+            <div><strong>Date de naissance</strong><p style={styles.planDescription}>{selectedStaff.date_naissance || 'Non renseignée'}</p></div>
+            <div><strong>Téléphone</strong><p style={styles.planDescription}>{selectedStaff.telephone || 'Non renseigné'}</p></div>
+            <div><strong>E-mail</strong><p style={styles.planDescription}>{selectedStaff.email || 'Non renseigné'}</p></div>
+            <div><strong>Adresse / quartier</strong><p style={styles.planDescription}>{selectedStaff.adresse || 'Non renseignée'}</p></div>
+            <div><strong>Grade académique</strong><p style={styles.planDescription}>{selectedStaff.academic_grade || 'Non renseigné'}</p></div>
+            <div><strong>Type d’engagement</strong><p style={styles.planDescription}>{selectedStaff.type_engagement || 'Permanent'}</p></div>
+            <div><strong>Date de prise de service</strong><p style={styles.planDescription}>{selectedStaff.date_prise_service || 'Non renseignée'}</p></div>
+            <div><strong>Statut</strong><p style={styles.planDescription}>{selectedStaff.statut==='actif'?'Actif':selectedStaff.statut==='suspendu'?'Suspendu':'Sorti de l’établissement'}</p></div>
+          </div>
+          {canEdit && <button type="button" onClick={()=>editStaff(selectedStaff)} style={styles.primaryButton}><Pencil size={15}/> Modifier la fiche de cet enseignant</button>}
+        </article>
+      )}
     </section>
   );
 }
