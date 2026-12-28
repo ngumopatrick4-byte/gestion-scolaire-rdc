@@ -136,7 +136,15 @@ function SchoolDashboard({ profile, onLogout }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [activeSection, setActiveSection] = useState('menu');
   const canPay = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
+  const canManageTeam = profile.role === 'chef_etablissement';
+  const schoolSections = [
+    { id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard },
+    ...(canPay ? [{ id: 'plans', title: 'Forfaits et paiement', description: 'Voir les tarifs et déclarer un paiement', icon: Wallet }] : []),
+    { id: 'history', title: 'Historique des paiements', description: 'Suivre les déclarations transmises', icon: RefreshCw },
+    ...(canManageTeam ? [{ id: 'team', title: 'Gestion de l’équipe', description: 'Créer les comptes du personnel', icon: Users }] : [])
+  ];
   const selectedPlan = plans.find(p => p.id === planId);
 
   async function loadData() {
@@ -200,7 +208,17 @@ function SchoolDashboard({ profile, onLogout }) {
         <section style={styles.welcome}><div><p style={styles.eyebrow}>ESPACE DE L’ÉTABLISSEMENT</p><h1>Abonnement et paiements</h1><p>Bienvenue {profile.full_name || profile.email}.</p></div><div style={styles.welcomeIcon}><CreditCard size={30} /></div></section>
         {error && <p style={styles.error}>{error}</p>}
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
-        <section style={styles.panel}>
+        {activeSection === 'menu' ? <section style={styles.panel}>
+          <div style={styles.panelTitle}><div><h2>Menu de l’établissement</h2><p>Choisissez une rubrique pour l’ouvrir.</p></div></div>
+          <div style={styles.adminMenuGrid}>{schoolSections.map(item => {
+            const Icon = item.icon;
+            return <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} style={styles.adminMenuCard}>
+              <span style={styles.adminMenuIcon}><Icon size={23} /></span><strong>{item.title}</strong><span style={styles.planDescription}>{item.description}</span>
+            </button>;
+          })}</div>
+        </section> : <>
+        <div style={styles.sectionToolbar}><button type="button" onClick={() => setActiveSection('menu')} style={styles.secondaryButton}><ArrowLeft size={16} /> Retour au menu</button><strong>{schoolSections.find(item => item.id === activeSection)?.title}</strong></div>
+        {activeSection === 'subscription' && <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>Votre abonnement</h2><p>État de l’accès aux services.</p></div><button onClick={loadData} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button></div>
           {loading ? <p style={styles.muted}>Chargement...</p> : subscriptions.length === 0 ? <div style={styles.empty}>Aucun abonnement enregistré pour cette école.</div> :
             <div style={styles.planList}>{subscriptions.map(s => <article key={s.id} style={styles.planCard}>
@@ -209,6 +227,7 @@ function SchoolDashboard({ profile, onLogout }) {
               <p style={styles.planDescription}>Fin : {s.ends_at ? new Date(s.ends_at).toLocaleDateString('fr-FR') : s.trial_ends_at ? new Date(s.trial_ends_at).toLocaleDateString('fr-FR') : 'Non définie'}</p>
             </article>)}</div>}
         </section>
+        {activeSection === 'plans' && <>
         <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>Forfaits disponibles</h2><p>Tarifs fixés par l’administration Mr-pen.</p></div></div>
           {loading ? <p style={styles.muted}>Chargement des forfaits...</p> : plans.length === 0 ? <div style={styles.empty}>Aucun forfait disponible actuellement.</div> :
@@ -234,11 +253,13 @@ function SchoolDashboard({ profile, onLogout }) {
             <button type="submit" disabled={saving || loading || !selectedPlan} style={styles.primaryButton}>{saving?<LoaderCircle size={18}/>:<CreditCard size={18}/>} {saving?'Transmission...':'Transmettre le paiement'}</button>
           </form>}
         </section>
-        <section style={styles.panel}><div style={styles.panelTitle}><div><h2>Historique des paiements</h2><p>Déclarations envoyées par votre établissement.</p></div></div>
+        </>}
+        {activeSection === 'history' && <section style={styles.panel}><div style={styles.panelTitle}><div><h2>Historique des paiements</h2><p>Déclarations envoyées par votre établissement.</p></div></div>
           {loading ? <p style={styles.muted}>Chargement...</p> : payments.length===0 ? <div style={styles.empty}>Aucun paiement transmis.</div> :
           <div style={styles.planList}>{payments.map(p=><article key={p.id} style={styles.planCard}><div style={styles.planTop}><h3>{Number(p.amount).toLocaleString('fr-FR')} {p.currency}</h3><span style={p.status==='confirmed'?styles.activeBadge:p.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{label(p.status)}</span></div><p style={styles.planDescription}>Mode : {p.payment_method} · Référence : {p.transaction_reference || 'Non fournie'}</p><p style={styles.planDescription}>Date : {new Date(p.created_at).toLocaleString('fr-FR')}</p></article>)}</div>}
         </section>
-        <UserManagement profile={profile} />
+        {activeSection === 'team' && canManageTeam && <UserManagement profile={profile} />}
+        </>}
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
     </main>
