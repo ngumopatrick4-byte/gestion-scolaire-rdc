@@ -226,7 +226,7 @@ function SchoolDashboard({ profile, onLogout }) {
               <p style={styles.planDescription}>Début : {s.starts_at ? new Date(s.starts_at).toLocaleDateString('fr-FR') : 'Non défini'}</p>
               <p style={styles.planDescription}>Fin : {s.ends_at ? new Date(s.ends_at).toLocaleDateString('fr-FR') : s.trial_ends_at ? new Date(s.trial_ends_at).toLocaleDateString('fr-FR') : 'Non définie'}</p>
             </article>)}</div>}
-        </section>
+        </section>}
         {activeSection === 'plans' && <>
         <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>Forfaits disponibles</h2><p>Tarifs fixés par l’administration Mr-pen.</p></div></div>
@@ -257,7 +257,7 @@ function SchoolDashboard({ profile, onLogout }) {
         {activeSection === 'history' && <section style={styles.panel}><div style={styles.panelTitle}><div><h2>Historique des paiements</h2><p>Déclarations envoyées par votre établissement.</p></div></div>
           {loading ? <p style={styles.muted}>Chargement...</p> : payments.length===0 ? <div style={styles.empty}>Aucun paiement transmis.</div> :
           <div style={styles.planList}>{payments.map(p=><article key={p.id} style={styles.planCard}><div style={styles.planTop}><h3>{Number(p.amount).toLocaleString('fr-FR')} {p.currency}</h3><span style={p.status==='confirmed'?styles.activeBadge:p.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{label(p.status)}</span></div><p style={styles.planDescription}>Mode : {p.payment_method} · Référence : {p.transaction_reference || 'Non fournie'}</p><p style={styles.planDescription}>Date : {new Date(p.created_at).toLocaleString('fr-FR')}</p></article>)}</div>}
-        </section>
+        </section>}
         {activeSection === 'team' && canManageTeam && <UserManagement profile={profile} />}
         </>}
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
