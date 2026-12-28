@@ -131,6 +131,41 @@ export default function App() {
             {loading ? 'Connexion en cours...' : 'Se connecter'}
           </button>
         </form>
+        <section style={styles.panel}>
+          <div style={styles.panelTitle}>
+            <div><h2>Paiements des abonnements</h2><p>Consultez les références et vérifiez les paiements transmis par les établissements.</p></div>
+            <button onClick={loadPayments} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button>
+          </div>
+          {paymentError && <p style={styles.error}>{paymentError}</p>}
+          {paymentNotice && <p style={styles.notice}><CheckCircle2 size={17} /> {paymentNotice}</p>}
+          {loadingPayments ? <p style={styles.muted}><LoaderCircle size={17} /> Chargement des paiements...</p> :
+            payments.length === 0 ? <div style={styles.empty}>Aucun paiement transmis pour le moment.</div> :
+            <div style={styles.planList}>
+              {payments.map(payment => (
+                <article key={payment.id} style={styles.planCard}>
+                  <div style={styles.planTop}>
+                    <div><h3>{Number(payment.amount).toLocaleString('fr-FR')} {payment.currency}</h3>
+                      <span style={styles.duration}>École : {payment.school_uuid}</span></div>
+                    <span style={payment.status === 'confirmed' ? styles.activeBadge : payment.status === 'pending' ? styles.pendingBadge : styles.inactiveBadge}>
+                      {payment.status === 'confirmed' ? 'Confirmé' : payment.status === 'pending' ? 'En attente' : payment.status === 'rejected' ? 'Rejeté' : payment.status}
+                    </span>
+                  </div>
+                  <p style={styles.planDescription}>Mode : {payment.payment_method || 'Non précisé'} · Référence : {payment.transaction_reference || 'Non fournie'}</p>
+                  <p style={styles.planDescription}>Payeur : {payment.payer_name || 'Non précisé'} · Téléphone : {payment.payer_phone || 'Non précisé'}</p>
+                  <p style={styles.planDescription}>Date : {payment.paid_at ? new Date(payment.paid_at).toLocaleString('fr-FR') : new Date(payment.created_at).toLocaleString('fr-FR')}</p>
+                  {payment.status === 'pending' && <div style={styles.planActions}>
+                    <button disabled={processingPayment === payment.id} onClick={() => reviewPayment(payment, 'confirmed')} style={styles.primaryButton}>
+                      {processingPayment === payment.id ? <LoaderCircle size={15} /> : <CheckCircle2 size={15} />} Confirmer
+                    </button>
+                    <button disabled={processingPayment === payment.id} onClick={() => reviewPayment(payment, 'rejected')} style={styles.secondaryButton}>
+                      <XCircle size={15} /> Rejeter
+                    </button>
+                  </div>}
+                </article>
+              ))}
+            </div>}
+          <div style={styles.note}>Important : confirmer un paiement valide son règlement. L’activation automatique de l’abonnement sera ajoutée séparément avec une procédure serveur sécurisée.</div>
+        </section>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </section>
     </main>
@@ -145,6 +180,56 @@ function AdminDashboard({ profile, onLogout }) {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [payments, setPayments] = useState([]);
+  const [loadingPayments, setLoadingPayments] = useState(true);
+  const [paymentError, setPaymentError] = useState('');
+  const [paymentNotice, setPaymentNotice] = useState('');
+  const [processingPayment, setProcessingPayment] = useState(null);
+
+  async function loadPayments() {
+    setLoadingPayments(true);
+    setPaymentError('');
+    const { data, error: loadError } = await supabase
+      .from('subscription_payments')
+      .select('id, school_uuid, subscription_id, amount, currency, payment_method, status, transaction_reference, payer_name, payer_phone, paid_at, created_at, reviewed_at')
+      .order('created_at', { ascending: false });
+    if (loadError) setPaymentError('Chargement des paiements impossible : ' + loadError.message);
+    else setPayments(data || []);
+    setLoadingPayments(false);
+  }
+
+  async function reviewPayment(payment, decision) {
+    if (payment.status !== 'pending') return;
+    setProcessingPayment(payment.id);
+    setPaymentError('');
+    setPaymentNotice('');
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError || !authData?.user) {
+      setPaymentError('Votre session administrateur est introuvable. Reconnectez-vous.');
+      setProcessingPayment(null);
+      return;
+    }
+    const reviewedAt = new Date().toISOString();
+    const changes = {
+      status: decision,
+      reviewed_at: reviewedAt,
+      ...(decision === 'confirmed' ? { confirmed_at: reviewedAt, confirmed_by: authData.user.id } : {})
+    };
+    const { error: updateError } = await supabase
+      .from('subscription_payments')
+      .update(changes)
+      .eq('id', payment.id)
+      .eq('status', 'pending');
+    if (updateError) {
+      setPaymentError('Traitement impossible : ' + updateError.message);
+    } else {
+      setPaymentNotice(decision === 'confirmed'
+        ? 'Paiement confirmé. L’activation de l’abonnement sera traitée par la procédure sécurisée.'
+        : 'Paiement rejeté.');
+      await loadPayments();
+    }
+    setProcessingPayment(null);
+  }
 
   async function loadPlans() {
     setLoadingPlans(true);
@@ -158,7 +243,7 @@ function AdminDashboard({ profile, onLogout }) {
     setLoadingPlans(false);
   }
 
-  useEffect(() => { loadPlans(); }, []);
+  useEffect(() => { loadPlans(); loadPayments(); }, []);
 
   function startEdit(plan) {
     setEditingId(plan.id);
@@ -385,6 +470,7 @@ const styles = {
   duration: { display: 'inline-block', color: '#64748b', fontSize: '12px', marginTop: '5px' },
   activeBadge: { color: '#15803d', background: '#dcfce7', borderRadius: '20px', padding: '5px 9px', fontSize: '11px', fontWeight: 'bold' },
   inactiveBadge: { color: '#64748b', background: '#e2e8f0', borderRadius: '20px', padding: '5px 9px', fontSize: '11px', fontWeight: 'bold' },
+  pendingBadge: { color: '#92400e', background: '#fef3c7', borderRadius: '20px', padding: '5px 9px', fontSize: '11px', fontWeight: 'bold' },
   planDescription: { color: '#64748b', fontSize: '13px', lineHeight: 1.4 },
   prices: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', background: '#f8fafc', borderRadius: '8px', padding: '12px', margin: '13px 0' },
   planActions: { display: 'flex', flexWrap: 'wrap', gap: '8px' }
