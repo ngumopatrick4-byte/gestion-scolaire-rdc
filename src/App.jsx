@@ -1694,10 +1694,10 @@ function TeacherAssignments({ profile }) {
           </details>)}
           {subjectGroups.length===0 && <div style={styles.empty}>Aucune classe n’est enregistrée pour cette année scolaire.</div>}
         </div>
+        <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}} />
+
         </div>
         <div hidden={assignmentSection !== 'rates'}>
-        </div>
-        <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}} />
         <h3>2. Tarifs horaires par grade académique</h3>
         <p style={styles.planDescription}>Le chef d’établissement définit le tarif en francs congolais pour chaque grade. Le tarif sera associé automatiquement à l’enseignant selon son grade.</p>
         {profile.role === 'chef_etablissement' && <form onSubmit={saveGradeRate}>
@@ -1708,9 +1708,10 @@ function TeacherAssignments({ profile }) {
           <button type="submit" disabled={saving} style={styles.primaryButton}><Plus size={17}/> Enregistrer le tarif du grade</button>
         </form>}
         {gradeRates.length === 0 ? <div style={styles.empty}>Aucun tarif horaire n’est encore défini.</div> : <div style={styles.planList}>{gradeRates.map(rate=><article key={rate.id} style={styles.planCard}><strong>{rate.academic_grade}</strong><p style={styles.planDescription}>{Number(rate.hourly_rate_cdf).toLocaleString('fr-FR')} FC par heure</p></article>)}</div>}
-        <div hidden={assignmentSection !== 'new_assignment'}>
-        </div>
         <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}} />
+
+        </div>
+        <div hidden={assignmentSection !== 'new_assignment'}>
         <h3>3. Nouvelle affectation</h3>
         {years.length === 0 ? <div style={styles.note}>Créez d’abord une année scolaire et les classes correspondantes.</div> :
         teachers.length === 0 ? <div style={styles.note}>Aucun enseignant actif n’est enregistré. Ajoutez d’abord les enseignants dans « Gestion des enseignants et du personnel » en choisissant la fonction « Enseignant ».</div> :
@@ -1727,6 +1728,9 @@ function TeacherAssignments({ profile }) {
           <button type="submit" disabled={saving || visibleClasses.length===0 || !selectedClass} style={styles.primaryButton}><Plus size={17} /> Enregistrer l’affectation</button>
         </form>}
         <div style={{borderTop:'1px solid #e2e8f0',margin:'22px 0'}} />
+
+        </div>
+        <div hidden={assignmentSection !== 'saved_assignments'}>
         <h3>4. Affectations enregistrées</h3>
         {assignments.length === 0 ? <div style={styles.empty}>Aucune affectation n’a encore été enregistrée.</div> :
           <div style={styles.planList}>{assignments.map(item=><article key={item.id} style={styles.planCard}>
@@ -1739,9 +1743,9 @@ function TeacherAssignments({ profile }) {
             />}
             {item.is_active && <button type="button" disabled={saving} onClick={()=>deactivateAssignment(item)} style={styles.secondaryButton}><XCircle size={15}/> Désactiver cette affectation</button>}
           </article>)}</div>}
-        <div hidden={assignmentSection !== 'saved_assignments'}>
-      </>}
+
         </div>
+      </>}
       <div style={styles.note}>Les tarifs horaires sont propres à chaque établissement et dépendent du grade académique. Le nombre d’heures est défini pour chaque matière, classe et enseignant. Les heures réellement prestées seront ensuite utilisées pour calculer la rémunération.</div>
     </section>
   );
