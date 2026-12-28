@@ -1004,6 +1004,7 @@ function TrialManagement() {
 
 function StudentManagement({ profile }) {
   const [years, setYears] = useState([]);
+  const [schoolName, setSchoolName] = useState('');
   const [classes, setClasses] = useState([]);
   const [students, setStudents] = useState([]);
   const [enrollments, setEnrollments] = useState([]);
@@ -1028,12 +1029,15 @@ function StudentManagement({ profile }) {
   async function loadStudents() {
     setLoading(true);
     setError('');
-    const [y, c, st, en] = await Promise.all([
+    const [school, y, c, st, en] = await Promise.all([
+      supabase.from('schools').select('name').eq('school_uuid', profile.school_id).maybeSingle(),
       supabase.from('school_years').select('id,name,is_current').eq('school_uuid', profile.school_id).order('name', { ascending: false }),
       supabase.from('classes').select('id,name,grade,section,option,capacity,school_year_id').eq('school_uuid', profile.school_id).order('name'),
       supabase.from('students').select('id,matricule,nom,post_nom,prenom,sexe,date_naissance,lieu_naissance,adresse,telephone').eq('school_uuid', profile.school_id).order('nom'),
       supabase.from('enrollments').select('id,student_id,class_id,school_year_id,status,enrollment_date').eq('school_uuid', profile.school_id).order('created_at', { ascending: false })
     ]);
+    if (school.error) setError('Établissement : ' + school.error.message);
+    else setSchoolName(school.data?.name || 'Établissement scolaire');
     if (y.error) setError('Années scolaires : ' + y.error.message);
     else {
       setYears(y.data || []);
@@ -1198,7 +1202,7 @@ function StudentManagement({ profile }) {
     const safe = value => String(value || '—').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     const popup = window.open('', '_blank');
     if (!popup) { setError('Autorisez les fenêtres contextuelles pour imprimer la fiche.'); return; }
-    popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Fiche d’inscription</title><style>body{font-family:Arial,sans-serif;color:#172b4d;padding:32px}h1{text-align:center;color:#123b70;font-size:22px}h2{font-size:17px;margin-top:30px;border-bottom:1px solid #cbd5e1;padding-bottom:8px}.meta{margin:22px 0;text-align:center;color:#475569}.row{padding:11px;border-bottom:1px solid #e2e8f0}.label{display:inline-block;width:190px;font-weight:bold}.mat{font-size:18px;font-weight:bold;text-align:center;margin:20px}@media print{button{display:none}}</style></head><body><h1>GESTION SCOLAIRE RDC</h1><div class="meta">FICHE D’INSCRIPTION DE L’ÉLÈVE</div><div class="mat">Matricule : '+safe(student.matricule)+'</div><h2>Identification</h2><div class="row"><span class="label">Nom :</span>'+safe(student.nom)+'</div><div class="row"><span class="label">Post-nom :</span>'+safe(student.post_nom)+'</div><div class="row"><span class="label">Prénom :</span>'+safe(student.prenom)+'</div><div class="row"><span class="label">Sexe :</span>'+safe(student.sexe==='M'?'Masculin':student.sexe==='F'?'Féminin':student.sexe)+'</div><div class="row"><span class="label">Date de naissance :</span>'+safe(student.date_naissance)+'</div><div class="row"><span class="label">Lieu de naissance :</span>'+safe(student.lieu_naissance)+'</div><div class="row"><span class="label">Adresse :</span>'+safe(student.adresse)+'</div><div class="row"><span class="label">Téléphone :</span>'+safe(student.telephone)+'</div><h2>Inscription scolaire</h2><div class="row"><span class="label">Année scolaire :</span>'+safe(year?.name)+'</div><div class="row"><span class="label">Classe :</span>'+safe(schoolClass?.grade || schoolClass?.name)+'</div><div class="row"><span class="label">Section :</span>'+safe(schoolClass?.section)+'</div><div class="row"><span class="label">Option :</span>'+safe(schoolClass?.option)+'</div><div class="row"><span class="label">Date d’inscription :</span>'+safe(item.enrollment_date)+'</div><p style="margin-top:55px">Signature du responsable : __________________________</p><script>window.onload=function(){window.print();};</script></body></html>');
+    popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Fiche d’inscription</title><style>body{font-family:Arial,sans-serif;color:#172b4d;padding:32px}h1{text-align:center;color:#123b70;font-size:22px}h2{font-size:17px;margin-top:30px;border-bottom:1px solid #cbd5e1;padding-bottom:8px}.meta{margin:22px 0;text-align:center;color:#475569}.row{padding:11px;border-bottom:1px solid #e2e8f0}.label{display:inline-block;width:190px;font-weight:bold}.mat{font-size:18px;font-weight:bold;text-align:center;margin:20px}@media print{button{display:none}}</style></head><body><h1>'+safe(schoolName || 'Établissement scolaire')+'</h1><div class="meta">FICHE D’INSCRIPTION DE L’ÉLÈVE</div><div class="mat">Matricule : '+safe(student.matricule)+'</div><h2>Identification</h2><div class="row"><span class="label">Nom :</span>'+safe(student.nom)+'</div><div class="row"><span class="label">Post-nom :</span>'+safe(student.post_nom)+'</div><div class="row"><span class="label">Prénom :</span>'+safe(student.prenom)+'</div><div class="row"><span class="label">Sexe :</span>'+safe(student.sexe==='M'?'Masculin':student.sexe==='F'?'Féminin':student.sexe)+'</div><div class="row"><span class="label">Date de naissance :</span>'+safe(student.date_naissance)+'</div><div class="row"><span class="label">Lieu de naissance :</span>'+safe(student.lieu_naissance)+'</div><div class="row"><span class="label">Adresse :</span>'+safe(student.adresse)+'</div><div class="row"><span class="label">Téléphone :</span>'+safe(student.telephone)+'</div><h2>Inscription scolaire</h2><div class="row"><span class="label">Année scolaire :</span>'+safe(year?.name)+'</div><div class="row"><span class="label">Classe :</span>'+safe(schoolClass?.grade || schoolClass?.name)+'</div><div class="row"><span class="label">Section :</span>'+safe(schoolClass?.section)+'</div><div class="row"><span class="label">Option :</span>'+safe(schoolClass?.option)+'</div><div class="row"><span class="label">Date d’inscription :</span>'+safe(item.enrollment_date)+'</div><p style="margin-top:55px">Signature du responsable : __________________________</p><script>window.onload=function(){window.print();};</script></body></html>');
     popup.document.close();
   }
 
