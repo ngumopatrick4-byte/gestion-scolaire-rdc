@@ -1021,6 +1021,9 @@ function StudentManagement({ profile }) {
   const [lieuNaissance, setLieuNaissance] = useState('');
   const [adresse, setAdresse] = useState('');
   const [telephone, setTelephone] = useState('');
+  const [responsableNom, setResponsableNom] = useState('');
+  const [responsableAdresse, setResponsableAdresse] = useState('');
+  const [responsableTelephone, setResponsableTelephone] = useState('');
   const [editingStudent, setEditingStudent] = useState(null);
   const [transferTargets, setTransferTargets] = useState({});
   const [loading, setLoading] = useState(true);
@@ -1035,7 +1038,7 @@ function StudentManagement({ profile }) {
       supabase.from('schools').select('name,prefect_name,director_name').eq('school_uuid', profile.school_id).maybeSingle(),
       supabase.from('school_years').select('id,name,is_current').eq('school_uuid', profile.school_id).order('name', { ascending: false }),
       supabase.from('classes').select('id,name,grade,section,option,capacity,school_year_id').eq('school_uuid', profile.school_id).order('name'),
-      supabase.from('students').select('id,matricule,nom,post_nom,prenom,sexe,date_naissance,lieu_naissance,adresse,telephone').eq('school_uuid', profile.school_id).order('nom'),
+      supabase.from('students').select('id,matricule,nom,post_nom,prenom,sexe,date_naissance,lieu_naissance,adresse,telephone,responsable_nom,responsable_adresse,responsable_telephone').eq('school_uuid', profile.school_id).order('nom'),
       supabase.from('enrollments').select('id,student_id,class_id,school_year_id,status,enrollment_date').eq('school_uuid', profile.school_id).order('created_at', { ascending: false })
     ]);
     if (school.error) setError('Établissement : ' + school.error.message);
@@ -1094,6 +1097,7 @@ function StudentManagement({ profile }) {
   function clearForm() {
     setNom(''); setPostNom(''); setPrenom(''); setSexe('');
     setDateNaissance(''); setLieuNaissance(''); setAdresse(''); setTelephone('');
+    setResponsableNom(''); setResponsableAdresse(''); setResponsableTelephone('');
     setEditingStudent(null);
   }
 
@@ -1107,6 +1111,9 @@ function StudentManagement({ profile }) {
     setLieuNaissance(student.lieu_naissance || '');
     setAdresse(student.adresse || '');
     setTelephone(student.telephone || '');
+    setResponsableNom(student.responsable_nom || '');
+    setResponsableAdresse(student.responsable_adresse || '');
+    setResponsableTelephone(student.responsable_telephone || '');
     setError(''); setNotice('');
     document.getElementById('student-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -1119,7 +1126,10 @@ function StudentManagement({ profile }) {
         nom: nom.trim(), post_nom: postNom.trim() || null, prenom: prenom.trim() || null,
         sexe: sexe || null, date_naissance: dateNaissance || null,
         lieu_naissance: lieuNaissance.trim() || null, adresse: adresse.trim() || null,
-        telephone: telephone.trim() || null
+        telephone: telephone.trim() || null,
+        responsable_nom: responsableNom.trim() || null,
+        responsable_adresse: responsableAdresse.trim() || null,
+        responsable_telephone: responsableTelephone.trim() || null
       }).eq('id', editingStudent.id).eq('school_uuid', profile.school_id);
       if (updateError) setError('Modification impossible : ' + updateError.message);
       else {
@@ -1150,7 +1160,11 @@ function StudentManagement({ profile }) {
       post_nom: postNom.trim() || null, prenom: prenom.trim() || null,
       sexe: sexe || null, date_naissance: dateNaissance || null,
       lieu_naissance: lieuNaissance.trim() || null, adresse: adresse.trim() || null,
-      telephone: telephone.trim() || null, classe_id: schoolClass.id, annee_scolaire: schoolYear.name
+      telephone: telephone.trim() || null,
+      responsable_nom: responsableNom.trim() || null,
+      responsable_adresse: responsableAdresse.trim() || null,
+      responsable_telephone: responsableTelephone.trim() || null,
+      classe_id: schoolClass.id, annee_scolaire: schoolYear.name
     }).select('id').single();
     if (studentError) {
       setError('Enregistrement de l’élève impossible : ' + studentError.message);
@@ -1220,7 +1234,7 @@ function StudentManagement({ profile }) {
     const safe = value => String(value || '—').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     const popup = window.open('', '_blank');
     if (!popup) { setError('Autorisez les fenêtres contextuelles pour imprimer la fiche.'); return; }
-    popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Fiche d’inscription</title><style>body{font-family:Arial,sans-serif;color:#172b4d;padding:32px}h1{text-align:center;color:#123b70;font-size:22px}h2{font-size:17px;margin-top:30px;border-bottom:1px solid #cbd5e1;padding-bottom:8px}.meta{margin:22px 0;text-align:center;color:#475569}.row{padding:11px;border-bottom:1px solid #e2e8f0}.label{display:inline-block;width:190px;font-weight:bold}.mat{font-size:18px;font-weight:bold;text-align:center;margin:20px}@media print{button{display:none}}</style></head><body><h1>'+safe(schoolName || 'Établissement scolaire')+'</h1><div class="meta">FICHE D’INSCRIPTION DE L’ÉLÈVE</div><div class="mat">Matricule : '+safe(student.matricule)+'</div><h2>Identification</h2><div class="row"><span class="label">Nom :</span>'+safe(student.nom)+'</div><div class="row"><span class="label">Post-nom :</span>'+safe(student.post_nom)+'</div><div class="row"><span class="label">Prénom :</span>'+safe(student.prenom)+'</div><div class="row"><span class="label">Sexe :</span>'+safe(student.sexe==='M'?'Masculin':student.sexe==='F'?'Féminin':student.sexe)+'</div><div class="row"><span class="label">Date de naissance :</span>'+safe(student.date_naissance)+'</div><div class="row"><span class="label">Lieu de naissance :</span>'+safe(student.lieu_naissance)+'</div><div class="row"><span class="label">Adresse :</span>'+safe(student.adresse)+'</div><div class="row"><span class="label">Téléphone :</span>'+safe(student.telephone)+'</div><h2>Inscription scolaire</h2><div class="row"><span class="label">Année scolaire :</span>'+safe(year?.name)+'</div><div class="row"><span class="label">Classe :</span>'+safe(schoolClass?.grade || schoolClass?.name)+'</div><div class="row"><span class="label">Section :</span>'+safe(schoolClass?.section)+'</div><div class="row"><span class="label">Option :</span>'+safe(schoolClass?.option)+'</div><div class="row"><span class="label">Date d’inscription :</span>'+safe(item.enrollment_date)+'</div><div style="display:flex;justify-content:space-between;gap:35px;margin-top:65px;text-align:center"><div style="flex:1"><strong>Le Directeur des études</strong><p style="margin-top:55px">'+safe(directorName)+'</p><p>Signature</p></div><div style="flex:1"><strong>Le Préfet / Chef d’établissement</strong><p style="margin-top:55px">'+safe(prefectName)+'</p><p>Signature</p></div></div><script>window.onload=function(){window.print();};</script></body></html>');
+    popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Fiche d’inscription</title><style>body{font-family:Arial,sans-serif;color:#172b4d;padding:32px}h1{text-align:center;color:#123b70;font-size:22px}h2{font-size:17px;margin-top:30px;border-bottom:1px solid #cbd5e1;padding-bottom:8px}.meta{margin:22px 0;text-align:center;color:#475569}.row{padding:11px;border-bottom:1px solid #e2e8f0}.label{display:inline-block;width:190px;font-weight:bold}.mat{font-size:18px;font-weight:bold;text-align:center;margin:20px}@media print{button{display:none}}</style></head><body><h1>'+safe(schoolName || 'Établissement scolaire')+'</h1><div class="meta">FICHE D’INSCRIPTION DE L’ÉLÈVE</div><div class="mat">Matricule : '+safe(student.matricule)+'</div><h2>Identification</h2><div class="row"><span class="label">Nom :</span>'+safe(student.nom)+'</div><div class="row"><span class="label">Post-nom :</span>'+safe(student.post_nom)+'</div><div class="row"><span class="label">Prénom :</span>'+safe(student.prenom)+'</div><div class="row"><span class="label">Sexe :</span>'+safe(student.sexe==='M'?'Masculin':student.sexe==='F'?'Féminin':student.sexe)+'</div><div class="row"><span class="label">Date de naissance :</span>'+safe(student.date_naissance)+'</div><div class="row"><span class="label">Lieu de naissance :</span>'+safe(student.lieu_naissance)+'</div><div class="row"><span class="label">Adresse :</span>'+safe(student.adresse)+'</div><div class="row"><span class="label">Téléphone :</span>'+safe(student.telephone)+'</div><h2>Responsable de l’élève</h2><div class="row"><span class="label">Nom complet :</span>'+safe(student.responsable_nom)+'</div><div class="row"><span class="label">Adresse :</span>'+safe(student.responsable_adresse)+'</div><div class="row"><span class="label">Téléphone :</span>'+safe(student.responsable_telephone)+'</div><h2>Inscription scolaire</h2><div class="row"><span class="label">Année scolaire :</span>'+safe(year?.name)+'</div><div class="row"><span class="label">Classe :</span>'+safe(schoolClass?.grade || schoolClass?.name)+'</div><div class="row"><span class="label">Section :</span>'+safe(schoolClass?.section)+'</div><div class="row"><span class="label">Option :</span>'+safe(schoolClass?.option)+'</div><div class="row"><span class="label">Date d’inscription :</span>'+safe(item.enrollment_date)+'</div><div style="display:flex;justify-content:space-between;gap:35px;margin-top:65px;text-align:center"><div style="flex:1"><strong>Le Directeur des études</strong><p style="margin-top:55px">'+safe(directorName)+'</p><p>Signature</p></div><div style="flex:1"><strong>Le Préfet / Chef d’établissement</strong><p style="margin-top:55px">'+safe(prefectName)+'</p><p>Signature</p></div></div><script>window.onload=function(){window.print();};</script></body></html>');
     popup.document.close();
   }
 
@@ -1265,7 +1279,11 @@ function StudentManagement({ profile }) {
             <div style={styles.field}><label style={styles.label}>Date de naissance</label><input type="date" style={styles.textInput} value={dateNaissance} onChange={e => setDateNaissance(e.target.value)} /></div>
             <div style={styles.field}><label style={styles.label}>Lieu de naissance</label><input style={styles.textInput} value={lieuNaissance} onChange={e => setLieuNaissance(e.target.value)} /></div>
             <div style={styles.field}><label style={styles.label}>Adresse</label><input style={styles.textInput} value={adresse} onChange={e => setAdresse(e.target.value)} /></div>
-            <div style={styles.field}><label style={styles.label}>Téléphone</label><input style={styles.textInput} value={telephone} onChange={e => setTelephone(e.target.value)} /></div>
+            <div style={styles.field}><label style={styles.label}>Téléphone de l’élève</label><input style={styles.textInput} value={telephone} onChange={e => setTelephone(e.target.value)} /></div>
+            <div style={{...styles.field,gridColumn:'1 / -1'}}><strong>Identification du parent ou responsable</strong></div>
+            <div style={styles.field}><label style={styles.label}>Nom complet du responsable</label><input style={styles.textInput} value={responsableNom} onChange={e => setResponsableNom(e.target.value)} placeholder="Nom et post-nom du parent / tuteur" /></div>
+            <div style={styles.field}><label style={styles.label}>Adresse du responsable</label><input style={styles.textInput} value={responsableAdresse} onChange={e => setResponsableAdresse(e.target.value)} placeholder="Adresse ou quartier" /></div>
+            <div style={styles.field}><label style={styles.label}>Téléphone du responsable</label><input style={styles.textInput} value={responsableTelephone} onChange={e => setResponsableTelephone(e.target.value)} placeholder="Numéro joignable" /></div>
           </div>
           <button type="submit" disabled={saving || (!editingStudent && (!selectedYear || !selectedClass))} style={styles.primaryButton}>
             {saving ? <LoaderCircle size={18} /> : editingStudent ? <Pencil size={18} /> : <Plus size={18} />}
