@@ -147,6 +147,7 @@ function SchoolDashboard({ profile, onLogout }) {
     ...(canManageAcademics ? [{ id: 'students', title: 'Gestion des élèves', description: 'Inscrire, rechercher et suivre les élèves', icon: Users }] : []),
     ...(canViewPersonnel ? [{ id: 'personnel', title: 'Gestion des enseignants et du personnel', description: 'Enregistrer et consulter les fiches du personnel', icon: Users }] : []),
     ...(canManageAcademics ? [{ id: 'assignments', title: 'Affectation des enseignants', description: 'Affecter les enseignants aux classes et aux cours', icon: GraduationCap }] : []),
+    ...(canManageAcademics ? [{ id: 'timetable', title: 'Emploi du temps', description: 'Construire les horaires par classe et éviter les conflits', icon: CalendarDays }] : []),
     ...(canViewServiceBook ? [{ id: 'service_book', title: 'Cahier de suivi des prestations', description: 'Enregistrer les présences et les heures réellement prestées', icon: ClipboardList }] : []),
     ...(canManageTeam ? [{ id: 'school_settings', title: 'Profil de l’établissement', description: 'Choisir et modifier le type d’école', icon: Building2 }] : []),
     { id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard },
@@ -272,6 +273,7 @@ function SchoolDashboard({ profile, onLogout }) {
         {activeSection === 'students' && canManageAcademics && <StudentManagement profile={profile} />}
         {activeSection === 'personnel' && canViewPersonnel && <StaffManagement profile={profile} />}
         {activeSection === 'assignments' && canManageAcademics && <TeacherAssignments profile={profile} />}
+        {activeSection === 'timetable' && canManageAcademics && <ClassTimetable profile={profile} />}
         {activeSection === 'service_book' && canViewServiceBook && <TeacherServiceBook profile={profile} />}
         {activeSection === 'school_settings' && canManageTeam && <SchoolTypeSettings profile={profile} />}
         </>}
@@ -1694,6 +1696,170 @@ function AssignmentScheduleEditor({ scheduleRows, onSave, saving }) {
         Jours configurés : {scheduleRows.length ? scheduleRows.map(row=>dayNames[row.weekday]+' ('+row.planned_hours+' h)').join(' · ') : 'Aucun jour défini'}
       </p>
     </div>
+  );
+}
+
+
+function ClassTimetable({ profile }) {
+  const [years, setYears] = useState([]);
+  const [classes, setClasses] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [teachers, setTeachers] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [entries, setEntries] = useState([]);
+  const [selectedYear, setSelectedYear] = useState('');
+  const [selectedClass, setSelectedClass] = useState('');
+  const [weekday, setWeekday] = useState('1');
+  const [assignmentId, setAssignmentId] = useState('');
+  const [periodNo, setPeriodNo] = useState('1');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const dayNames = {1:'Lundi',2:'Mardi',3:'Mercredi',4:'Jeudi',5:'Vendredi',6:'Samedi'};
+  const slotsForDay = (day) => {
+    if ([1,3,5].includes(Number(day))) return [
+      {no:1,start:'07:30',end:'08:20',label:'1re heure · 07:30–08:20'},
+      {no:2,start:'08:20',end:'09:10',label:'2e heure · 08:20–09:10'},
+      {no:3,start:'09:30',end:'10:20',label:'3e heure · 09:30–10:20'},
+      {no:4,start:'10:20',end:'11:10',label:'4e heure · 10:20–11:10'},
+      {no:5,start:'11:10',end:'12:00',label:'5e heure · 11:10–12:00'},
+      {no:6,start:'14:00',end:'14:50',label:'6e heure · 14:00–14:50'},
+      {no:7,start:'14:50',end:'15:40',label:'7e heure · 14:50–15:40'},
+      {no:8,start:'15:40',end:'16:30',label:'8e heure · 15:40–16:30'}
+    ];
+    return [
+      {no:1,start:'07:30',end:'08:20',label:'1re heure · 07:30–08:20'},
+      {no:2,start:'08:20',end:'09:10',label:'2e heure · 08:20–09:10'},
+      {no:3,start:'09:10',end:'10:00',label:'3e heure · 09:10–10:00'},
+      {no:4,start:'10:20',end:'11:10',label:'4e heure · 10:20–11:10'},
+      {no:5,start:'11:10',end:'12:00',label:'5e heure · 11:10–12:00'},
+      {no:6,start:'12:00',end:'12:50',label:'6e heure · 12:00–12:50'}
+    ];
+  };
+
+  async function loadData() {
+    setLoading(true); setError('');
+    const [y,c,a,t,s,e] = await Promise.all([
+      supabase.from('school_years').select('id,name,is_current').eq('school_uuid',profile.school_id).order('name',{ascending:false}),
+      supabase.from('classes').select('id,name,school_year_id,grade,section,option').eq('school_uuid',profile.school_id).order('name'),
+      supabase.from('teacher_assignments').select('id,staff_id,class_id,subject_id,weekly_hours,is_active').eq('school_uuid',profile.school_id).eq('is_active',true),
+      supabase.from('staff').select('id,nom,post_nom,prenom').eq('school_uuid',profile.school_id),
+      supabase.from('subjects').select('id,name').eq('school_uuid',profile.school_id),
+      supabase.from('class_timetable_entries').select('id,assignment_id,weekday,period_no,start_time,end_time').eq('school_uuid',profile.school_id)
+    ]);
+    const failed = [y,c,a,t,s,e].find(x=>x.error);
+    if (failed) setError('Chargement de l’emploi du temps impossible : '+failed.error.message);
+    else {
+      setYears(y.data||[]); setClasses(c.data||[]); setAssignments(a.data||[]);
+      setTeachers(t.data||[]); setSubjects(s.data||[]); setEntries(e.data||[]);
+      const current = (y.data||[]).find(x=>x.is_current)||(y.data||[])[0];
+      if (!selectedYear && current) setSelectedYear(String(current.id));
+    }
+    setLoading(false);
+  }
+  useEffect(()=>{loadData();},[]);
+  const yearClasses = classes.filter(x=>String(x.school_year_id)===String(selectedYear));
+  const classAssignments = assignments.filter(x=>String(x.class_id)===String(selectedClass));
+  const dayEntries = entries.filter(x=>String(x.weekday)===weekday && classAssignments.some(a=>a.id===x.assignment_id))
+    .sort((a,b)=>Number(a.period_no)-Number(b.period_no));
+  const personName = id => {
+    const p=teachers.find(x=>String(x.id)===String(id));
+    return p ? [p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ') : 'Enseignant';
+  };
+  const subjectName = id => subjects.find(x=>String(x.id)===String(id))?.name || 'Matière';
+  const classLabel = id => classes.find(x=>String(x.id)===String(id))?.name || 'Classe';
+  async function addEntry(e) {
+    e.preventDefault();
+    const slot=slotsForDay(weekday).find(x=>String(x.no)===periodNo);
+    if (!selectedClass || !assignmentId || !slot) {setError('Choisissez la classe, la matière et le créneau.');return;}
+    setSaving(true);setError('');setNotice('');
+    const {error:insertError}=await supabase.from('class_timetable_entries').insert({
+      school_uuid:profile.school_id, assignment_id:assignmentId, weekday:Number(weekday),
+      period_no:slot.no,start_time:slot.start,end_time:slot.end
+    });
+    if(insertError) setError(insertError.message.includes('Conflit enseignant') || insertError.message.includes('classe a déjà')
+      ? insertError.message : 'Enregistrement impossible : '+insertError.message);
+    else {setNotice('Cours ajouté à l’emploi du temps.');await loadData();}
+    setSaving(false);
+  }
+  async function removeEntry(id) {
+    setSaving(true);setError('');setNotice('');
+    const {error:deleteError}=await supabase.from('class_timetable_entries').delete().eq('id',id).eq('school_uuid',profile.school_id);
+    if(deleteError) setError('Suppression impossible : '+deleteError.message);
+    else {setNotice('Créneau retiré.');await loadData();}
+    setSaving(false);
+  }
+  return (
+    <section style={styles.panel}>
+      <div style={styles.panelTitle}><div><h2>Construction de l’emploi du temps</h2><p>Chaque cours dure 50 minutes. Les conflits de classe et d’enseignant sont contrôlés automatiquement.</p></div>
+        <button type="button" onClick={loadData} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
+      </div>
+      {error && <p style={styles.error}>{error}</p>}
+      {notice && <p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
+      {loading ? <p style={styles.muted}>Chargement des classes et affectations...</p> : <>
+        <div style={styles.note}>
+          <strong>Horaires retenus</strong><br/>
+          Lundi, mercredi et vendredi : 07:30–12:00 et 14:00–16:30, pause 09:10–09:30.<br/>
+          Mardi, jeudi et samedi : 07:30–12:50, pause 10:00–10:20.
+        </div>
+        <div style={styles.formGrid}>
+          <div style={styles.field}><label style={styles.label}>Année scolaire</label>
+            <select style={styles.textInput} value={selectedYear} onChange={e=>{setSelectedYear(e.target.value);setSelectedClass('');setAssignmentId('');}}>
+              <option value="">Choisir une année</option>{years.map(x=><option key={x.id} value={x.id}>{x.name}{x.is_current?' (en cours)':''}</option>)}
+            </select>
+          </div>
+          <div style={styles.field}><label style={styles.label}>Classe</label>
+            <select style={styles.textInput} value={selectedClass} onChange={e=>{setSelectedClass(e.target.value);setAssignmentId('');}}>
+              <option value="">Choisir une classe</option>{yearClasses.map(x=><option key={x.id} value={x.id}>{x.name}{x.option?' · '+x.option:''}</option>)}
+            </select>
+          </div>
+          <div style={styles.field}><label style={styles.label}>Jour</label>
+            <select style={styles.textInput} value={weekday} onChange={e=>{setWeekday(e.target.value);setPeriodNo('1');}}>
+              {Object.entries(dayNames).map(([v,n])=><option key={v} value={v}>{n}</option>)}
+            </select>
+          </div>
+        </div>
+        <div style={{borderTop:'1px solid #e2e8f0',margin:'18px 0'}}/>
+        <h3>Ajouter un cours</h3>
+        {classAssignments.length===0 ? <p style={styles.note}>Aucune affectation active n’est enregistrée pour cette classe. Affectez d’abord les enseignants et les matières.</p> :
+          <form onSubmit={addEntry}>
+            <div style={styles.formGrid}>
+              <div style={styles.field}><label style={styles.label}>Matière et enseignant</label>
+                <select style={styles.textInput} value={assignmentId} onChange={e=>setAssignmentId(e.target.value)} required>
+                  <option value="">Choisir une affectation</option>{classAssignments.map(x=><option key={x.id} value={x.id}>{subjectName(x.subject_id)} — {personName(x.staff_id)}</option>)}
+                </select>
+              </div>
+              <div style={styles.field}><label style={styles.label}>Créneau de 50 minutes</label>
+                <select style={styles.textInput} value={periodNo} onChange={e=>setPeriodNo(e.target.value)}>
+                  {slotsForDay(weekday).map(x=><option key={x.no} value={x.no}>{x.label}</option>)}
+                </select>
+              </div>
+            </div>
+            <button type="submit" disabled={saving||!assignmentId||!selectedClass} style={styles.primaryButton}>{saving?'Enregistrement...':'Ajouter au planning'}</button>
+          </form>
+        }
+        <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}}/>
+        <h3>Grille de {classLabel(selectedClass)} — {dayNames[weekday]}</h3>
+        {!selectedClass ? <div style={styles.empty}>Sélectionnez une classe pour afficher sa grille.</div> :
+          <div style={styles.planList}>
+            {slotsForDay(weekday).map(slot=>{
+              const row=dayEntries.find(x=>Number(x.period_no)===slot.no);
+              const assignment=assignments.find(x=>x.id===row?.assignment_id);
+              return <article key={slot.no} style={styles.planCard}>
+                <div style={styles.planTop}><strong>{slot.label}</strong>
+                  {row ? <span style={styles.activeBadge}>Programmé</span> : <span style={styles.pendingBadge}>Libre</span>}
+                </div>
+                {row && <><p style={styles.planDescription}>{subjectName(assignment?.subject_id)} · {personName(assignment?.staff_id)}</p>
+                  <button type="button" disabled={saving} onClick={()=>removeEntry(row.id)} style={styles.secondaryButton}>Retirer ce cours</button></>}
+              </article>;
+            })}
+          </div>
+        }
+      </>}
+      <div style={styles.note}>Un même enseignant ne pourra pas être programmé dans deux classes au même moment. Une classe ne pourra pas recevoir deux cours simultanément. Les créneaux restent modifiables par la direction des études et le chef d’établissement.</div>
+    </section>
   );
 }
 
