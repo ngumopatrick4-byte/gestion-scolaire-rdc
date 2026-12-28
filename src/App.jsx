@@ -1414,6 +1414,7 @@ function TeacherAssignments({ profile }) {
   const [subjectCode, setSubjectCode] = useState('');
   const [subjectLevel, setSubjectLevel] = useState('');
   const [subjectClassId, setSubjectClassId] = useState('');
+  const [subjectOption, setSubjectOption] = useState('');
   const [gradeRates, setGradeRates] = useState([]);
   const [scheduleRows, setScheduleRows] = useState([]);
   const [scheduleSaving, setScheduleSaving] = useState(false);
@@ -1490,14 +1491,14 @@ function TeacherAssignments({ profile }) {
       code: subjectCode.trim() || null,
       class_id: Number(subjectClassId),
       education_level: subjectClass.level_type,
-      option_name: subjectClass.level_type === 'secondaire' ? (subjectClass.option || null) : null
+      option_name: subjectClass.level_type === 'secondaire' ? (subjectOption.trim() || null) : null
     });
     if (insertError) setError(insertError.code === '23505'
       ? 'Cette matière existe déjà dans votre établissement.'
       : 'Création de la matière impossible : ' + insertError.message);
     else {
       setNotice('Matière enregistrée avec succès.');
-      setSubjectName(''); setSubjectCode(''); setSubjectClassId('');
+      setSubjectName(''); setSubjectCode(''); setSubjectClassId(''); setSubjectOption('');
       await loadData();
     }
     setSaving(false);
@@ -1609,7 +1610,7 @@ function TeacherAssignments({ profile }) {
             <div style={styles.field}><label style={styles.label}>Nom de la matière *</label><input style={styles.textInput} value={subjectName} onChange={e=>setSubjectName(e.target.value)} placeholder="Ex. Mathématiques" required /></div>
             <div style={styles.field}><label style={styles.label}>Code (facultatif)</label><input style={styles.textInput} value={subjectCode} onChange={e=>setSubjectCode(e.target.value)} placeholder="Ex. MATH" /></div>
             <div style={styles.field}><label style={styles.label}>Classe concernée *</label><select style={styles.textInput} value={subjectClassId} onChange={e=>setSubjectClassId(e.target.value)} required><option value="">Choisir une classe</option>{classes.filter(item => String(item.school_year_id) === String(selectedYear)).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
-            <div style={styles.field}><label style={styles.label}>Option</label><input style={styles.textInput} value={classes.find(item => String(item.id) === String(subjectClassId))?.option || 'Sans option'} readOnly /></div>
+            {classes.find(item => String(item.id) === String(subjectClassId))?.level_type === 'secondaire' && <div style={styles.field}><label style={styles.label}>Option concernée *</label><input style={styles.textInput} value={subjectOption} onChange={e=>setSubjectOption(e.target.value)} placeholder="Ex. Pédagogie, Coupe et couture" required /></div>}
           </div>
           <button type="submit" disabled={saving || !subjectName.trim()} style={styles.primaryButton}><Plus size={17} /> Ajouter la matière</button>
         </form>
@@ -1638,7 +1639,7 @@ function TeacherAssignments({ profile }) {
             <div style={styles.field}><label style={styles.label}>Année scolaire *</label><select style={styles.textInput} value={selectedYear} onChange={e=>{setSelectedYear(e.target.value);setSelectedClass('');}} required>{years.map(item=><option key={item.id} value={item.id}>{item.name}{item.is_current?' (en cours)':''}</option>)}</select></div>
             <div style={styles.field}><label style={styles.label}>Classe *</label><select style={styles.textInput} value={selectedClass} onChange={e=>setSelectedClass(e.target.value)} required><option value="">Choisir une classe</option>{visibleClasses.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
             <div style={styles.field}><label style={styles.label}>Enseignant *</label><select style={styles.textInput} value={selectedTeacher} onChange={e=>setSelectedTeacher(e.target.value)} required><option value="">Choisir un enseignant</option>{teachers.map(item=><option key={item.id} value={item.id}>{[item.nom,item.post_nom,item.prenom].filter(Boolean).join(' ')} · {item.matricule}</option>)}</select></div>
-            <div style={styles.field}><label style={styles.label}>Matière *</label><select style={styles.textInput} value={selectedSubject} onChange={e=>setSelectedSubject(e.target.value)} required>{subjects.filter(item => { const cls = visibleClasses.find(row => String(row.id) === String(selectedClass)); return (!item.class_id || String(item.class_id) === String(selectedClass)) && (!item.education_level || !cls || item.education_level === cls.level_type) && (!item.option_name || !cls?.option || item.option_name.toLowerCase() === String(cls.option).toLowerCase()); }).map(item=><option key={item.id} value={item.id}>{item.name}{item.option_name ? ' · ' + item.option_name : ''}</option>)}</select></div>
+            <div style={styles.field}><label style={styles.label}>Matière *</label><select style={styles.textInput} value={selectedSubject} onChange={e=>setSelectedSubject(e.target.value)} required>{subjects.filter(item => { const cls = visibleClasses.find(row => String(row.id) === String(selectedClass)); return (!item.class_id || String(item.class_id) === String(selectedClass)) && (!item.education_level || !cls || item.education_level === cls.level_type); }).map(item=><option key={item.id} value={item.id}>{item.name}{item.option_name ? ' · ' + item.option_name : ''}</option>)}</select></div>
             <div style={styles.field}><label style={styles.label}>Nombre d’heures hebdomadaires pour cette matière *</label><input type="number" min="0.5" max="60" step="0.5" style={styles.textInput} value={weeklyHours} onChange={e=>setWeeklyHours(e.target.value)} required /></div>
           </div>
           {visibleClasses.length === 0 && <p style={styles.note}>Aucune classe n’est enregistrée pour {selectedYearName}. Sélectionnez une autre année ou créez ses classes.</p>}
