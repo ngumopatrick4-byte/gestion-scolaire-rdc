@@ -349,6 +349,7 @@ function AcademicManagement({ profile }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [academicSection, setAcademicSection] = useState('menu');
+  const [classSection, setClassSection] = useState('menu');
   const [schoolType, setSchoolType] = useState('complexe');
   const canManageYears = profile.role === 'chef_etablissement';
 
@@ -514,7 +515,7 @@ function AcademicManagement({ profile }) {
             <span style={styles.planDescription}>Créer et gérer les années scolaires</span>
             <span style={styles.duration}>{years.length} année(s) enregistrée(s)</span>
           </button>
-          <button type="button" onClick={() => setAcademicSection('classes')} style={styles.adminMenuCard}>
+          <button type="button" onClick={() => { setAcademicSection('classes'); setClassSection('menu'); }} style={styles.adminMenuCard}>
             <span style={styles.adminMenuIcon}><School size={23} /></span>
             <strong>Classes</strong>
             <span style={styles.planDescription}>Créer les classes, options et sections</span>
@@ -551,6 +552,25 @@ function AcademicManagement({ profile }) {
         </form>}
         </>}
         {academicSection === 'classes' && <>
+        {classSection === 'menu' ? <div style={styles.adminMenuGrid}>
+          <button type="button" onClick={() => setClassSection('list')} style={styles.adminMenuCard}>
+            <span style={styles.adminMenuIcon}><School size={23} /></span>
+            <strong>Liste des classes</strong>
+            <span style={styles.planDescription}>Consulter les classes et leurs caractéristiques</span>
+            <span style={styles.duration}>{classes.filter(c=>!selectedYear || String(c.school_year_id)===String(selectedYear)).length} classe(s) enregistrée(s)</span>
+          </button>
+          <button type="button" onClick={() => setClassSection('create')} style={styles.adminMenuCard}>
+            <span style={styles.adminMenuIcon}><Plus size={23} /></span>
+            <strong>Créer une nouvelle classe</strong>
+            <span style={styles.planDescription}>Enregistrer une classe, une section ou une option</span>
+          </button>
+        </div> : <>
+          <div style={styles.sectionToolbar}>
+            <button type="button" onClick={() => setClassSection('menu')} style={styles.secondaryButton}><ArrowLeft size={16} /> Retour à Gestion des classes</button>
+            <strong>{classSection === 'list' ? 'Liste des classes' : 'Créer une nouvelle classe'}</strong>
+          </div>
+        </>}
+        {classSection === 'create' && <>
         <h3>Créer une classe</h3>
         {years.length === 0 ? <div style={styles.note}>Le chef d’établissement doit d’abord enregistrer une année scolaire.</div> :
           <form onSubmit={createClass}>
@@ -576,13 +596,15 @@ function AcademicManagement({ profile }) {
             </div>
             <button type="submit" disabled={saving || !selectedYear} style={styles.primaryButton}><Plus size={17} /> Enregistrer la classe</button>
           </form>}
-        <div style={{ borderTop: '1px solid #e2e8f0', margin: '22px 0' }} />
-        <h3>Classes enregistrées</h3>
+        </>}
+        {classSection === 'list' && <>
+        <h3>Liste des classes</h3>
         {classes.length === 0 ? <div style={styles.empty}>Aucune classe enregistrée pour cette école.</div> :
           <div style={styles.planList}>{classes.filter(c=>!selectedYear || String(c.school_year_id)===String(selectedYear)).map(c=><article key={c.id} style={styles.planCard}>
             <div style={styles.planTop}><h3>{c.name}</h3><span style={styles.duration}>{c.level_type==='primaire'?'Primaire':c.level_type==='education_base'?'Éducation de base':'Secondaire'}</span></div>
             <p style={styles.planDescription}>Année : {yearNameFor(c.school_year_id)} · Capacité : {c.capacity} élèves</p>
           </article>)}</div>}
+        </>}
         </>}
       </>}
       <div style={styles.note}>Les classes et les années scolaires sont isolées par établissement. Les listes sont propres à chaque école.</div>
