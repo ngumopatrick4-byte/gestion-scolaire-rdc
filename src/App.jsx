@@ -219,13 +219,12 @@ function SchoolDashboard({ profile, onLogout }) {
         {error && <p style={styles.error}>{error}</p>}
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
         {activeSection === 'menu' ? <section style={styles.panel}>
-          <div style={styles.panelTitle}><div><h2>Menu de l’établissement</h2><p>Choisissez une rubrique pour l’ouvrir.</p></div></div>
-          <div style={styles.adminMenuGrid}>{schoolSections.map(item => {
-            const Icon = item.icon;
-            return <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} style={styles.adminMenuCard}>
-              <span style={styles.adminMenuIcon}><Icon size={23} /></span><strong>{item.title}</strong><span style={styles.planDescription}>{item.description}</span>
-            </button>;
-          })}</div>
+          <div style={styles.panelTitle}><div><h2>Menu de l’établissement</h2></div></div>
+          <div style={styles.adminMenuGrid}>{schoolSections.map(item => (
+            <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} style={styles.adminMenuCard}>
+              <strong>{item.title}</strong>
+            </button>
+          ))}</div>
         </section> : <>
         <div style={styles.sectionToolbar}><button type="button" onClick={() => setActiveSection('menu')} style={styles.secondaryButton}><ArrowLeft size={16} /> Retour au menu</button><strong>{schoolSections.find(item => item.id === activeSection)?.title}</strong></div>
         {activeSection === 'subscription' && <section style={styles.panel}>
@@ -897,8 +896,7 @@ function AdminDashboard({ profile, onLogout }) {
                   <option value={6}>Semestriel (6 mois)</option>
                   <option value={12}>Annuel (12 mois)</option>
                 </select>
-              </div>
-              <div style={styles.field}>
+              </div>              <div style={styles.field}>
                 <label style={styles.label}>Prix en CDF</label>
                 <input style={styles.textInput} type="number" min="0" step="0.01"
                   value={form.price_cdf} placeholder="Ex. 50000"
@@ -1797,8 +1795,7 @@ function TeacherAssignments({ profile }) {
         <h3>2. Tarifs horaires par grade académique</h3>
         <p style={styles.planDescription}>Le chef d’établissement définit le tarif en francs congolais pour chaque grade. Le tarif sera associé automatiquement à l’enseignant selon son grade.</p>
         {profile.role === 'chef_etablissement' && <form onSubmit={saveGradeRate}>
-          <div style={styles.formGrid}>
-            <div style={styles.field}><label style={styles.label}>Grade académique *</label><input style={styles.textInput} value={rateGrade} onChange={e=>setRateGrade(e.target.value)} placeholder="Ex. Gradué, Licencié, Master" required /></div>
+          <div style={styles.formGrid}>            <div style={styles.field}><label style={styles.label}>Grade académique *</label><input style={styles.textInput} value={rateGrade} onChange={e=>setRateGrade(e.target.value)} placeholder="Ex. Gradué, Licencié, Master" required /></div>
             <div style={styles.field}><label style={styles.label}>Tarif par heure (FC) *</label><input type="number" min="1" step="1" style={styles.textInput} value={rateAmount} onChange={e=>setRateAmount(e.target.value)} placeholder="Ex. 5000" required /></div>
           </div>
           <button type="submit" disabled={saving} style={styles.primaryButton}><Plus size={17}/> Enregistrer le tarif du grade</button>
