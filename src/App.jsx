@@ -115,6 +115,14 @@ export default function App() {
         await supabase.auth.signOut();
         throw new Error('Votre compte existe, mais aucun profil scolaire correspondant n’a été trouvé.');
       }
+      if (userProfile.role !== 'super_admin' && !userProfile.school_id) {
+        await supabase.auth.signOut();
+        throw new Error('Votre compte n’est pas encore rattaché à un établissement. Contactez le responsable de votre école.');
+      }
+      if (userProfile.role === 'super_admin' && userProfile.school_id) {
+        await supabase.auth.signOut();
+        throw new Error('Le profil Super administrateur doit être indépendant de toute école. Contactez Mr-pen.');
+      }
       setUser(data.user);
       setProfile(userProfile);
       setMessage('');
