@@ -688,7 +688,7 @@ function ReportCardSummary({ marks=[] }) {
   const reports=calculateReportCards(marks);
   if(!reports.length)return <div style={styles.empty}>Aucun résultat publié pour cette période. Les moyennes apparaîtront dès que les enseignants publieront des notes.</div>;
   return <div style={styles.planList}>{reports.map(report=><article key={report.term} style={styles.planCard}>
-    <div style={styles.planTop}><h3 style={{margin:0,color:'#123b70'}}>Bulletin · {report.term}</h3><span style={styles.activeBadge}>Calculé</span></div><div style={{display:'flex',justifyContent:'flex-end',marginTop:8}}><button type="button" style={styles.secondaryButton} onClick={()=>printWorkspaceReport({title:'Relevé périodique',subtitle:'Période : '+report.term,headers:['Matière','Nombre d’évaluations','Moyenne /20'],rows:[...report.subjects.map(row=>[row.subject,row.count,row.average.toFixed(2)]),['Moyenne générale','',report.general===null?'—':report.general.toFixed(2)]]})}>Imprimer ce bulletin</button></div>
+    <div style={styles.planTop}><h3 style={{margin:0,color:'#123b70'}}>Relevé provisoire · {report.term}</h3><span style={styles.activeBadge}>Calculé</span></div><div style={{display:'flex',justifyContent:'flex-end',marginTop:8}}><button type="button" style={styles.secondaryButton} onClick={()=>printWorkspaceReport({title:'Relevé périodique',subtitle:'Période : '+report.term,headers:['Matière','Nombre d’évaluations','Moyenne /20'],rows:[...report.subjects.map(row=>[row.subject,row.count,row.average.toFixed(2)]),['Moyenne générale','',report.general===null?'—':report.general.toFixed(2)]]})}>Imprimer le relevé provisoire</button></div>
     <div style={{overflowX:'auto',marginTop:10}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
       <thead><tr><th style={{textAlign:'left',padding:8,borderBottom:'1px solid #dbe3ee'}}>Matière</th><th style={{textAlign:'center',padding:8,borderBottom:'1px solid #dbe3ee'}}>Évaluations</th><th style={{textAlign:'right',padding:8,borderBottom:'1px solid #dbe3ee'}}>Moyenne /20</th></tr></thead>
       <tbody>{report.subjects.map(row=><tr key={row.subject}><td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'center',padding:8,borderBottom:'1px solid #edf1f6'}}>{row.count}</td><td style={{textAlign:'right',padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700}}>{row.average.toFixed(2)}</td></tr>)}</tbody>
@@ -696,7 +696,7 @@ function ReportCardSummary({ marks=[] }) {
     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginTop:12,padding:12,background:'#eef4fb',borderRadius:10}}>
       <strong>Moyenne générale des matières notées</strong><strong style={{fontSize:20,color:'#123b70'}}>{report.general===null?'—':report.general.toFixed(2)+' / 20'}</strong>
     </div>
-    <p style={styles.planDescription}>Calcul provisoire sur les évaluations publiées disponibles. Les matières sans note publiée ne sont pas incluses.</p>
+    <p style={styles.planDescription}>Calcul provisoire à partir des évaluations publiées. Ce relevé ne remplace pas le bulletin officiel validé par la direction.</p>
   </article>)}</div>;
 }
 
