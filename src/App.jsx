@@ -507,14 +507,15 @@ function BulletinWorkspace({ profile }) {
     loadClassBulletins();
   },[classId,profile.school_id]);
   const terms=[...new Set(marks.map(x=>x.term||'Période non précisée'))].sort((a,b)=>a.localeCompare(b,'fr'));
-  const selectedMarks=marks.filter(x=>(x.term||'Période non précisée')===term);
+  const activeTerm=terms.includes(term)?term:(terms[0]||'');
+  const selectedMarks=marks.filter(x=>(x.term||'Période non précisée')===activeTerm);
   const className=classes.find(x=>String(x.id)===classId)?.name||'Classe';
   return <section style={styles.panel}>
     <div style={styles.panelTitle}><div><h2>Bulletins et moyennes</h2><p>Consulter les moyennes calculées à partir des notes publiées.</p></div></div>
     {error&&<p style={styles.error}>{error}</p>}
     <div style={styles.field}><label style={styles.label}>Classe</label><select style={styles.textInput} value={classId} onChange={e=>setClassId(e.target.value)}><option value="">Choisir une classe</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
     {loading?<p style={styles.muted}>Chargement des bulletins...</p>:!students.length?<div style={styles.empty}>Aucun élève inscrit dans cette classe.</div>:!marks.length?<div style={styles.empty}>Aucune note publiée dans cette classe.</div>:<>
-      <div style={styles.field}><label style={styles.label}>Période</label><select style={styles.textInput} value={term||terms[0]||''} onChange={e=>setTerm(e.target.value)}>{terms.map(x=><option key={x} value={x}>{x}</option>)}</select></div>
+      <div style={styles.field}><label style={styles.label}>Période</label><select style={styles.textInput} value={activeTerm} onChange={e=>setTerm(e.target.value)}>{terms.map(x=><option key={x} value={x}>{x}</option>)}</select></div>
       <p style={styles.planDescription}>{className} · {students.length} élève(s) inscrit(s)</p>
       <div style={styles.planList}>{students.map(st=>{
         const studentMarks=selectedMarks.filter(x=>x.student_id===st.id);
