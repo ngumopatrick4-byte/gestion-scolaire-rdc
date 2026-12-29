@@ -339,6 +339,9 @@ function SchoolTypeSettings({ profile }) {
   const [school, setSchool] = useState(null);
   const [schoolName, setSchoolName] = useState('');
   const [schoolType, setSchoolType] = useState('complexe');
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState('');
+  const [photoSaving, setPhotoSaving] = useState(false);
   const [activeTab, setActiveTab] = useState('identity');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -348,12 +351,13 @@ function SchoolTypeSettings({ profile }) {
   async function loadSchool() {
     setLoading(true); setError(''); setNotice('');
     const { data, error: loadError } = await supabase.from('schools')
-      .select('name,school_type').eq('school_uuid', profile.school_id).maybeSingle();
+      .select('name,school_type,logo_url').eq('school_uuid', profile.school_id).maybeSingle();
     if (loadError) setError('Chargement du profil impossible : ' + loadError.message);
     else if (data) {
       setSchool(data);
       setSchoolName(data.name || '');
       setSchoolType(data.school_type || 'complexe');
+      setPhotoPreview(data.logo_url || '');
     }
     setLoading(false);
   }
@@ -373,6 +377,36 @@ function SchoolTypeSettings({ profile }) {
       await loadSchool();
     }
     setSaving(false);
+  }
+
+  async function saveSchoolPhoto() {
+    if (!photoFile) { setError('Choisissez d’abord une photo de votre établissement.'); return; }
+    if (!['image/jpeg','image/png','image/webp'].includes(photoFile.type)) {
+      setError('Format accepté : JPG, PNG ou WEBP.'); return;
+    }
+    if (photoFile.size > 5 * 1024 * 1024) {
+      setError('La photo ne doit pas dépasser 5 Mo.'); return;
+    }
+    setPhotoSaving(true); setError(''); setNotice('');
+    const extension = photoFile.type === 'image/png' ? 'png' : photoFile.type === 'image/webp' ? 'webp' : 'jpg';
+    const path = `${profile.school_id}/school-${Date.now()}.${extension}`;
+    const { error: uploadError } = await supabase.storage.from('school-photos').upload(path, photoFile, {
+      contentType: photoFile.type, cacheControl: '3600', upsert: false
+    });
+    if (uploadError) {
+      setError('Envoi de la photo impossible : ' + uploadError.message);
+      setPhotoSaving(false); return;
+    }
+    const { data: urlData } = supabase.storage.from('school-photos').getPublicUrl(path);
+    const { error: updateError } = await supabase.from('schools')
+      .update({ logo_url: urlData.publicUrl }).eq('school_uuid', profile.school_id);
+    if (updateError) setError('Photo envoyée, mais enregistrement du profil impossible : ' + updateError.message);
+    else {
+      setPhotoPreview(urlData.publicUrl); setPhotoFile(null);
+      setNotice('Photo de l’établissement enregistrée avec succès.');
+      await loadSchool();
+    }
+    setPhotoSaving(false);
   }
 
   async function saveSchoolType(e) {
@@ -408,6 +442,22 @@ function SchoolTypeSettings({ profile }) {
       </div>
       {activeTab === 'identity' ? <form onSubmit={saveIdentity}>
         <div style={{...styles.planCard,marginBottom:14}}>
+          <div style={{marginBottom:18}}>
+            <label style={styles.label}>Photo réelle de votre établissement</label>
+            <div style={{display:'flex',flexDirection:'column',gap:12,alignItems:'flex-start'}}>
+              {photoPreview ? <img src={photoPreview} alt="Photo de l’établissement" style={{width:'100%',maxWidth:420,height:190,objectFit:'cover',borderRadius:14,border:'1px solid #dbe5f2'}} />
+                : <div style={{width:'100%',maxWidth:420,minHeight:150,border:'2px dashed #9bb6d4',borderRadius:14,background:'#f4f8fd',display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:8,color:'#31577e',padding:18,textAlign:'center'}}>
+                    <Building2 size={34}/><strong>Emplacement réservé à la photo de votre école</strong>
+                    <span style={{fontSize:12}}>Prenez une photo de la façade ou choisissez une image dans votre téléphone.</span>
+                  </div>}
+              <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment"
+                onChange={e=>{const file=e.target.files?.[0]; if(file){setPhotoFile(file);setPhotoPreview(URL.createObjectURL(file));setError('');}}}
+                style={{...styles.textInput,maxWidth:420,padding:10}} />
+              <button type="button" onClick={saveSchoolPhoto} disabled={!photoFile || photoSaving}
+                style={styles.primaryButton}>{photoSaving ? 'Envoi de la photo...' : 'Enregistrer la photo de l’école'}</button>
+              <span style={{fontSize:12,color:'#64748b'}}>Image JPG, PNG ou WEBP · 5 Mo maximum. La photo sera visible dans l’espace de l’établissement.</span>
+            </div>
+          </div>
           <p style={{...styles.planDescription,marginTop:0}}>Nom actuellement enregistré</p>
           <h3 style={{margin:'4px 0 14px',color:'#123b70'}}>{school?.name || 'Votre établissement'}</h3>
           <div style={styles.field}>
