@@ -1699,6 +1699,7 @@ function PayrollWorkspace({ profile }) {
   const [month,setMonth]=useState(new Date().toISOString().slice(0,7)+'-01');
   const [staff,setStaff]=useState([]);
   const [settings,setSettings]=useState({});
+  const [gradeRates,setGradeRates]=useState([]);
   const [rules,setRules]=useState([]);
   const [primes,setPrimes]=useState([]);
   const [hours,setHours]=useState({});
@@ -1718,18 +1719,19 @@ function PayrollWorkspace({ profile }) {
   };
   async function load(){
     setLoading(true);setError('');setNotice('');
-    const [sr,pr,rr,primeR,ar]=await Promise.all([
+    const [sr,pr,rr,primeR,ar,gr]=await Promise.all([
       supabase.from('staff').select('id,profile_id,matricule,nom,post_nom,prenom,fonction,academic_grade,statut').eq('school_uuid',profile.school_id).eq('statut','actif').order('nom'),
       supabase.from('staff_pay_settings').select('*').eq('school_uuid',profile.school_id),
       supabase.from('payroll_deduction_rules').select('*').eq('school_uuid',profile.school_id).order('created_at'),
       supabase.from('payroll_primes').select('*').eq('school_uuid',profile.school_id).eq('payroll_month',month),
-      supabase.from('teacher_assignments').select('id,staff_id').eq('school_uuid',profile.school_id).eq('is_active',true)
+      supabase.from('teacher_assignments').select('id,staff_id').eq('school_uuid',profile.school_id).eq('is_active',true),
+      supabase.from('teacher_grade_rates').select('academic_grade,hourly_rate_cdf,is_active').eq('school_uuid',profile.school_id).eq('is_active',true)
     ]);
-    const failed=[sr,pr,rr,primeR,ar].find(x=>x.error);
+    const failed=[sr,pr,rr,primeR,ar,gr].find(x=>x.error);
     if(failed){setError('Chargement du module de paie impossible : '+failed.error.message);setLoading(false);return;}
     const people=sr.data||[];setStaff(people);
     const sm={};(pr.data||[]).forEach(x=>sm[String(x.staff_id)]=x);setSettings(sm);
-    setRules(rr.data||[]);setPrimes(primeR.data||[]);
+    setGradeRates(gr.data||[]);setRules(rr.data||[]);setPrimes(primeR.data||[]);
     const assignmentIds=(ar.data||[]).map(x=>x.id);
     const staffByAssignment=new Map((ar.data||[]).map(x=>[x.id,String(x.staff_id)]));
     let h={};
@@ -1767,7 +1769,8 @@ function PayrollWorkspace({ profile }) {
     const cfg=settings[String(person.id)]||{};
     const type=cfg.pay_type||'hourly';
     const hrs=Number(hours[String(person.id)]||0);
-    const rate=Number(type==='fixed'?cfg.monthly_salary:cfg.hourly_rate)||0;
+    const gradeRate=gradeRates.find(r=>String(r.academic_grade||'').trim().toLowerCase()===String(person.academic_grade||'').trim().toLowerCase());
+    const rate=Number(type==='fixed'?cfg.monthly_salary:(gradeRate?.hourly_rate_cdf??cfg.hourly_rate))||0;
     const salary=type==='fixed'?rate:hrs*rate;
     const prime=primes.filter(x=>String(x.staff_id)===String(person.id)).reduce((s,x)=>s+Number(x.amount||0),0);
     return {type,hrs,rate,salary,prime,gross:salary+prime};
@@ -1874,11 +1877,11 @@ function PayrollWorkspace({ profile }) {
       <button type="button" onClick={()=>setActiveTab('primes')} style={activeTab==='primes'?styles.primaryButton:styles.secondaryButton}>Primes</button>
     </div>
     {loading?<p style={styles.muted}>Chargement des données de paie...</p>:<>
-    {activeTab==='settings'&&<div><h3>Rémunération du personnel</h3><p style={styles.planDescription}>Le taux horaire ou le salaire mensuel est fixé pour chaque agent. Les heures prestées sont reprises du cahier validé par la direction des études.</p>
+    {activeTab==='settings'&&<div><h3>Rémunération du personnel</h3><p style={styles.planDescription}>Pour les paiements à l’heure, le taux est automatiquement repris du barème défini par l’établissement selon le grade académique. Le salaire mensuel fixe reste configurable agent par agent.</p>
       <div style={styles.planList}>{staff.map(p=>{const x=settings[String(p.id)]||{};return <article key={p.id} style={styles.planCard}>
         <strong>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</strong><p style={styles.planDescription}>{p.academic_grade||p.fonction||'Personnel'} · {money(hours[String(p.id)]||0)} heure(s) prestée(s) ce mois</p>
         <div style={styles.formGrid}><div style={styles.field}><label style={styles.label}>Mode de rémunération</label><select disabled={!canManage} style={styles.textInput} value={x.pay_type||'hourly'} onChange={e=>setSettings(v=>({...v,[String(p.id)]:{...v[String(p.id)],pay_type:e.target.value}}))}><option value="hourly">À l’heure</option><option value="fixed">Salaire mensuel fixe</option></select></div>
-        {(x.pay_type||'hourly')==='hourly'?<div style={styles.field}><label style={styles.label}>Taux horaire (CDF)</label><input disabled={!canManage} type="number" min="0" style={styles.textInput} value={x.hourly_rate??''} onChange={e=>setSettings(v=>({...v,[String(p.id)]:{...v[String(p.id)],hourly_rate:e.target.value}}))}/></div>:<div style={styles.field}><label style={styles.label}>Salaire mensuel (CDF)</label><input disabled={!canManage} type="number" min="0" style={styles.textInput} value={x.monthly_salary??''} onChange={e=>setSettings(v=>({...v,[String(p.id)]:{...v[String(p.id)],monthly_salary:e.target.value}}))}/></div>}</div>
+        {(x.pay_type||'hourly')==='hourly'?<div style={styles.field}><label style={styles.label}>Taux horaire du grade (CDF)</label><input disabled type="number" style={styles.textInput} value={gradeRates.find(r=>String(r.academic_grade||'').trim().toLowerCase()===String(p.academic_grade||'').trim().toLowerCase())?.hourly_rate_cdf??x.hourly_rate??''}/><small style={styles.planDescription}>{gradeRates.some(r=>String(r.academic_grade||'').trim().toLowerCase()===String(p.academic_grade||'').trim().toLowerCase())?'Barème de l’établissement':'Aucun tarif défini pour ce grade : configurez-le dans les tarifs horaires par grade.'}</small></div>:<div style={styles.field}><label style={styles.label}>Salaire mensuel (CDF)</label><input disabled={!canManage} type="number" min="0" style={styles.textInput} value={x.monthly_salary??''} onChange={e=>setSettings(v=>({...v,[String(p.id)]:{...v[String(p.id)],monthly_salary:e.target.value}}))}/></div>}</div>
       </article>;})}</div>
       {canManage&&<button type="button" disabled={saving} onClick={saveSettings} style={styles.primaryButton}>Enregistrer les rémunérations</button>}
       {!canManage&&<p style={styles.note}>Consultation uniquement. Seul le chef d’établissement modifie les paramètres salariaux.</p>}
