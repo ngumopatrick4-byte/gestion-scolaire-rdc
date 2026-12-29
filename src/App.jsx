@@ -195,8 +195,7 @@ function SchoolDashboard({ profile, onLogout }) {
       payment_method: method,
       status: 'pending',
       transaction_reference: reference.trim(),
-      payer_name: payerName.trim() || null,
-      payer_phone: payerPhone.trim() || null,
+      payer_name: profile.full_name || null,
       paid_at: new Date().toISOString()
     });
     if (insertError) setError('Transmission impossible : ' + insertError.message);
@@ -243,7 +242,7 @@ function SchoolDashboard({ profile, onLogout }) {
           <div style={styles.panelTitle}><div><h2>Forfaits et paiement</h2><p>Gérez votre formule et vos déclarations en trois étapes.</p></div></div>
           <div style={styles.adminMenuGrid}>
             <button type="button" onClick={() => setPlanView('offers')} style={{...styles.adminMenuCard,border:planView==='offers'?'2px solid #2563eb':'1px solid #e2e8f0'}}><span style={styles.adminMenuIcon}><Wallet size={22}/></span><strong>1. Choisir un forfait</strong><span style={styles.planDescription}>Comparer les durées et les tarifs.</span></button>
-            <button type="button" onClick={() => setPlanView('payment')} style={{...styles.adminMenuCard,border:planView==='payment'?'2px solid #2563eb':'1px solid #e2e8f0'}}><span style={styles.adminMenuIcon}><CreditCard size={22}/></span><strong>2. Déclarer un paiement</strong><span style={styles.planDescription}>Envoyer la référence de transaction.</span></button>
+            <button type="button" onClick={() => setPlanView('payment')} style={{...styles.adminMenuCard,border:planView==='payment'?'2px solid #2563eb':'1px solid #e2e8f0'}}><span style={styles.adminMenuIcon}><CreditCard size={22}/></span><strong>2. Déclarer un paiement</strong><span style={styles.planDescription}>Payer par M-Pesa ou Airtel Money et transmettre le code.</span></button>
             <button type="button" onClick={() => setActiveSection('history')} style={styles.adminMenuCard}><span style={styles.adminMenuIcon}><RefreshCw size={22}/></span><strong>3. Suivre les paiements</strong><span style={styles.planDescription}>Consulter les déclarations et leur statut.</span></button>
           </div>
         </section>
@@ -265,13 +264,17 @@ function SchoolDashboard({ profile, onLogout }) {
           <form onSubmit={submitPayment}>
             <div style={styles.formGrid}>
               <div style={styles.field}><label style={styles.label}>Devise</label><select style={styles.textInput} value={currency} onChange={e=>setCurrency(e.target.value)}><option value="CDF">Franc congolais (CDF)</option><option value="USD">Dollar américain (USD)</option></select></div>
-              <div style={styles.field}><label style={styles.label}>Mode de paiement</label><select style={styles.textInput} value={method} onChange={e=>setMethod(e.target.value)}><option value="mpesa">M-Pesa</option><option value="airtel_money">Airtel Money</option><option value="orange_money">Orange Money</option><option value="bank_transfer">Virement bancaire</option><option value="manual">Autre / Manuel</option></select></div>
-              <div style={styles.field}><label style={styles.label}>Nom du payeur</label><input style={styles.textInput} value={payerName} onChange={e=>setPayerName(e.target.value)} placeholder="Nom complet" /></div>
-              <div style={styles.field}><label style={styles.label}>Téléphone du payeur</label><input style={styles.textInput} value={payerPhone} onChange={e=>setPayerPhone(e.target.value)} placeholder="Numéro de téléphone" /></div>
-              <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Référence de transaction / versement</label><input style={styles.textInput} value={reference} onChange={e=>setReference(e.target.value)} placeholder="Référence fournie par l’opérateur ou la banque" required /></div>
+              <div style={styles.field}><label style={styles.label}>Réseau de paiement</label><select style={styles.textInput} value={method} onChange={e=>setMethod(e.target.value)}><option value="mpesa">M-Pesa</option><option value="airtel_money">Airtel Money</option></select></div>
+              <div style={{...styles.field,gridColumn:'1 / -1',padding:'14px',border:'1px solid #bfdbfe',borderRadius:10,background:'#eff6ff'}}>
+                <strong>Destinataire du versement</strong>
+                <p style={{margin:'8px 0 4px'}}>Nom du bénéficiaire : <strong>Patrick NGUMO EPENDO</strong></p>
+                <p style={{margin:'4px 0'}}>Numéro {method==='mpesa'?'M-Pesa':'Airtel Money'} : <strong>{method==='mpesa'?'+243 820 666 191':'+243 975 402 532'}</strong></p>
+                <p style={{margin:'8px 0 0',fontSize:13,color:'#1e40af'}}>Effectuez le transfert dans votre application {method==='mpesa'?'M-Pesa':'Airtel Money'} ou via le menu USSD de votre opérateur, puis revenez ici avec le code de transaction.</p>
+              </div>
+              <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Code de transaction</label><input style={styles.textInput} value={reference} onChange={e=>setReference(e.target.value)} placeholder="Saisissez uniquement le code reçu après le transfert" required /></div>
             </div>
-            {selectedPlan && <div style={styles.note}>Montant à déclarer : <strong>{Number(currency==='CDF'?selectedPlan.price_cdf:selectedPlan.price_usd).toLocaleString(currency==='CDF'?'fr-FR':'en-US')} {currency}</strong> — forfait {selectedPlan.name}. La déclaration restera en attente de confirmation.</div>}
-            <button type="submit" disabled={saving || loading || !selectedPlan} style={styles.primaryButton}>{saving?<LoaderCircle size={18}/>:<CreditCard size={18}/>} {saving?'Transmission...':'Transmettre le paiement'}</button>
+            {selectedPlan && <div style={styles.note}>Montant à verser : <strong>{Number(currency==='CDF'?selectedPlan.price_cdf:selectedPlan.price_usd).toLocaleString(currency==='CDF'?'fr-FR':'en-US')} {currency}</strong> — forfait {selectedPlan.name}. Bénéficiaire : Patrick NGUMO EPENDO. Après transmission du code, l’administration vérifiera la réception effective des fonds avant d’activer l’abonnement.</div>}
+            <button type="submit" disabled={saving || loading || !selectedPlan} style={styles.primaryButton}>{saving?<LoaderCircle size={18}/>:<CreditCard size={18}/>} {saving?'Transmission...':'Envoyer le code de transaction'}</button>
           </form>}
         </section>}
         {activeSection === 'history' && <section style={styles.panel}><div style={styles.panelTitle}><div><h2>Historique des paiements</h2><p>Déclarations envoyées par votre établissement.</p></div></div>
