@@ -261,8 +261,9 @@ function TeacherDashboard({ profile, onLogout }) {
           <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:16}}>
             <button type="button" onClick={()=>setActiveTab('lessons')} style={activeTab==='lessons'?styles.primaryButton:styles.secondaryButton}>Mon emploi du temps</button>
             <button type="button" onClick={()=>setActiveTab('services')} style={activeTab==='services'?styles.primaryButton:styles.secondaryButton}>Mes prestations</button>
+            <button type="button" onClick={()=>setActiveTab('grades')} style={activeTab==='grades'?styles.primaryButton:styles.secondaryButton}>Évaluations et notes</button>
           </div>
-          {loading ? <p style={styles.muted}>Chargement de votre dossier...</p> : activeTab==='lessons' ? (sortedLessons.length ? <div style={styles.planList}>{sortedLessons.map(item=><article key={item.id} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject}</h3><span style={styles.duration}>{item.day}</span></div><p style={styles.planDescription}>Classe : <strong>{item.className}</strong></p><p style={styles.planDescription}>Horaire : {String(item.start_time).slice(0,5)} – {String(item.end_time).slice(0,5)} · {item.weeklyHours} h/semaine</p></article>)}</div> : <div style={styles.empty}>Aucun cours n’est encore placé dans votre emploi du temps. Contactez la direction des études.</div>) : (services.length ? <div style={styles.planList}>{services.map((item,index)=><article key={item.assignment_id+'-'+item.attendance_date+'-'+index} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject} · {item.className}</h3><span style={item.status==='present'?styles.activeBadge:styles.pendingBadge}>{item.status==='present'?'Présent':item.status==='absent'?'Absent':item.status}</span></div><p style={styles.planDescription}>Date : {new Date(item.attendance_date+'T12:00:00').toLocaleDateString('fr-FR')} · Heures prestées : {item.hours_worked || 0}</p>{item.observation && <p style={styles.planDescription}>Observation : {item.observation}</p>}</article>)}</div> : <div style={styles.empty}>Aucune prestation n’a encore été enregistrée pour vos cours.</div>)}
+          {activeTab==='grades'?<AssessmentWorkspace profile={profile}/>:loading?<p style={styles.muted}>Chargement de votre dossier...</p>:activeTab==='lessons'?(sortedLessons.length?<div style={styles.planList}>{sortedLessons.map(item=><article key={item.id} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject}</h3><span style={styles.duration}>{item.day}</span></div><p style={styles.planDescription}>Classe : <strong>{item.className}</strong></p><p style={styles.planDescription}>Horaire : {String(item.start_time).slice(0,5)} – {String(item.end_time).slice(0,5)} · {item.weeklyHours} h/semaine</p></article>)}</div>:<div style={styles.empty}>Aucun cours n’est encore placé dans votre emploi du temps. Contactez la direction des études.</div>):(services.length?<div style={styles.planList}>{services.map((item,index)=><article key={item.assignment_id+'-'+item.attendance_date+'-'+index} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject} · {item.className}</h3><span style={item.status==='present'?styles.activeBadge:styles.pendingBadge}>{item.status==='present'?'Présent':item.status==='absent'?'Absent':item.status}</span></div><p style={styles.planDescription}>Date : {new Date(item.attendance_date+'T12:00:00').toLocaleDateString('fr-FR')} · Heures prestées : {item.hours_worked||0}</p>{item.observation&&<p style={styles.planDescription}>Observation : {item.observation}</p>}</article>)}</div>:<div style={styles.empty}>Aucune prestation n’a encore été enregistrée pour vos cours.</div>)}
         </section>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
@@ -271,11 +272,170 @@ function TeacherDashboard({ profile, onLogout }) {
 }
 
 
+
+function AssessmentWorkspace({ profile }) {
+  const [assignments,setAssignments]=useState([]);
+  const [assessments,setAssessments]=useState([]);
+  const [selectedAssignment,setSelectedAssignment]=useState('');
+  const [selectedAssessment,setSelectedAssessment]=useState('');
+  const [roster,setRoster]=useState([]);
+  const [scores,setScores]=useState({});
+  const [title,setTitle]=useState('');
+  const [term,setTerm]=useState('Trimestre 1');
+  const [assessmentDate,setAssessmentDate]=useState(new Date().toISOString().slice(0,10));
+  const [maxScore,setMaxScore]=useState('20');
+  const [loading,setLoading]=useState(true);
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+
+  async function loadWorkspace(){
+    setLoading(true);setError('');
+    let staffId=null;
+    if(profile.role==='enseignant'){
+      const {data:people,error:staffError}=await supabase.from('staff').select('id')
+        .eq('school_uuid',profile.school_id).ilike('email',profile.email)
+        .ilike('fonction','enseignant').eq('statut','actif');
+      if(staffError||!people?.length||people.length!==1){
+        setError(staffError?'Dossier enseignant inaccessible : '+staffError.message:
+          people?.length>1?'Plusieurs fiches enseignant utilisent cette adresse.':'Aucune fiche enseignant active ne correspond à votre compte.');
+        setLoading(false);return;
+      }
+      staffId=people[0].id;
+    }
+    let aq=supabase.from('teacher_assignments').select('id,class_id,subject_id')
+      .eq('school_uuid',profile.school_id).eq('is_active',true);
+    if(staffId)aq=aq.eq('staff_id',staffId);
+    const [ar,er,cr,sr]=await Promise.all([
+      aq,
+      supabase.from('class_assessments').select('id,class_id,subject_id,teacher_assignment_id,title,term,assessment_date,max_score,status')
+        .eq('school_uuid',profile.school_id).order('assessment_date',{ascending:false}),
+      supabase.from('classes').select('id,name').eq('school_uuid',profile.school_id),
+      supabase.from('subjects').select('id,name').eq('school_uuid',profile.school_id)
+    ]);
+    const failed=[ar,er,cr,sr].find(x=>x.error);
+    if(failed){setError('Chargement impossible : '+failed.error.message);setLoading(false);return;}
+    const cm=new Map((cr.data||[]).map(x=>[String(x.id),x.name]));
+    const sm=new Map((sr.data||[]).map(x=>[String(x.id),x.name]));
+    const aa=(ar.data||[]).map(a=>({...a,className:cm.get(String(a.class_id))||'Classe',subjectName:sm.get(String(a.subject_id))||'Matière'}));
+    const ee=(er.data||[]).map(a=>({...a,className:cm.get(String(a.class_id))||'Classe',subjectName:sm.get(String(a.subject_id))||'Matière'}));
+    setAssignments(aa);setAssessments(ee);
+    setSelectedAssignment(v=>aa.some(a=>String(a.id)===v)?v:(aa[0]?String(aa[0].id):''));
+    setSelectedAssessment(v=>ee.some(a=>a.id===v)?v:(ee[0]?.id||''));
+    setLoading(false);
+  }
+
+  async function loadRoster(){
+    const a=assessments.find(x=>x.id===selectedAssessment);
+    if(!a){setRoster([]);setScores({});return;}
+    const {data:enrollments,error:ee}=await supabase.from('enrollments').select('student_id')
+      .eq('school_uuid',profile.school_id).eq('class_id',a.class_id).eq('status','inscrit');
+    if(ee){setError('Liste des élèves inaccessible : '+ee.message);return;}
+    const ids=(enrollments||[]).map(x=>x.student_id);
+    if(!ids.length){setRoster([]);setScores({});return;}
+    const [st,mk]=await Promise.all([
+      supabase.from('students').select('id,matricule,nom,post_nom,prenom').eq('school_uuid',profile.school_id).in('id',ids).order('nom'),
+      supabase.from('student_marks').select('student_id,score').eq('assessment_id',a.id)
+    ]);
+    if(st.error||mk.error){setError('Chargement de la classe impossible : '+(st.error||mk.error).message);return;}
+    setRoster(st.data||[]);
+    const values={};(mk.data||[]).forEach(x=>values[String(x.student_id)]=String(x.score));
+    setScores(values);
+  }
+
+  useEffect(()=>{loadWorkspace();},[profile.id,profile.school_id]);
+  useEffect(()=>{if(selectedAssessment)loadRoster();else{setRoster([]);setScores({});}},[selectedAssessment,assessments]);
+
+  async function createAssessment(e){
+    e.preventDefault();const a=assignments.find(x=>String(x.id)===selectedAssignment);
+    if(!a||!title.trim()||!term.trim()||Number(maxScore)<=0){setError('Complétez tous les champs et choisissez une affectation.');return;}
+    setSaving(true);setError('');setNotice('');
+    const {data,error:err}=await supabase.from('class_assessments').insert({
+      school_uuid:profile.school_id,class_id:a.class_id,subject_id:a.subject_id,teacher_assignment_id:a.id,
+      title:title.trim(),term:term.trim(),assessment_date:assessmentDate,max_score:Number(maxScore),created_by:profile.id
+    }).select('id').single();
+    if(err)setError('Création impossible : '+err.message);
+    else{setTitle('');setSelectedAssessment(data.id);setNotice('Évaluation créée. Saisissez maintenant les notes.');await loadWorkspace();}
+    setSaving(false);
+  }
+
+  async function saveMarks(quiet=false){
+    const a=assessments.find(x=>x.id===selectedAssessment);
+    if(!a||!roster.length){if(!quiet)setError('Aucun élève inscrit dans cette classe.');return false;}
+    const rows=[];
+    for(const st of roster){
+      const raw=scores[String(st.id)];if(raw===undefined||raw==='')continue;
+      const score=Number(raw);
+      if(!Number.isFinite(score)||score<0||score>Number(a.max_score)){setError('Une note est invalide. Maximum : '+a.max_score+' points.');return false;}
+      rows.push({school_uuid:profile.school_id,assessment_id:a.id,student_id:st.id,score,
+        assessment_title:a.title,term:a.term,subject_name:a.subjectName,assessment_date:a.assessment_date,
+        max_score_snapshot:a.max_score,entered_by:profile.id,published_at:null});
+    }
+    if(!rows.length){if(!quiet)setError('Saisissez au moins une note.');return false;}
+    setSaving(true);setError('');setNotice('');
+    const {error:err}=await supabase.from('student_marks').upsert(rows,{onConflict:'assessment_id,student_id'});
+    setSaving(false);
+    if(err){setError('Enregistrement impossible : '+err.message);return false;}
+    if(!quiet)setNotice(rows.length+' note(s) enregistrée(s).');
+    await loadRoster();return true;
+  }
+
+  async function publishResults(){
+    if(!roster.length||roster.some(st=>scores[String(st.id)]===undefined||scores[String(st.id)]==='')){
+      setError('Chaque élève inscrit doit avoir une note avant la publication.');return;
+    }
+    if(!(await saveMarks(true)))return;
+    const a=assessments.find(x=>x.id===selectedAssessment);if(!a)return;
+    setSaving(true);const now=new Date().toISOString();
+    const [ar,mr]=await Promise.all([
+      supabase.from('class_assessments').update({status:'published'}).eq('id',a.id).eq('school_uuid',profile.school_id),
+      supabase.from('student_marks').update({published_at:now}).eq('assessment_id',a.id).eq('school_uuid',profile.school_id)
+    ]);
+    if(ar.error||mr.error)setError('Publication incomplète : '+(ar.error||mr.error).message);
+    else setNotice('Résultats publiés. Les élèves et leurs responsables peuvent les consulter.');
+    setSaving(false);await loadWorkspace();await loadRoster();
+  }
+
+  const current=assessments.find(x=>x.id===selectedAssessment);
+  return <section style={styles.panel}>
+    <div style={styles.panelTitle}><div><h2>Évaluations et saisie des notes</h2><p>Les résultats sont isolés par établissement et par dossier d’élève.</p></div><button type="button" onClick={loadWorkspace} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+    {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
+    {loading?<p style={styles.muted}>Chargement...</p>:assignments.length===0?<div style={styles.empty}>Aucune affectation active n’est disponible. Demandez à la direction de vérifier les affectations.</div>:<>
+      <form onSubmit={createAssessment} style={{...styles.planCard,marginBottom:16}}>
+        <h3 style={{marginTop:0,color:'#123b70'}}>Créer une évaluation</h3>
+        <div style={styles.field}><label style={styles.label}>Classe et matière</label><select style={styles.textInput} value={selectedAssignment} onChange={e=>setSelectedAssignment(e.target.value)} required>{assignments.map(a=><option key={a.id} value={a.id}>{a.className} — {a.subjectName}</option>)}</select></div>
+        <div style={styles.formGrid}>
+          <div style={styles.field}><label style={styles.label}>Titre</label><input style={styles.textInput} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Interrogation, examen..." required/></div>
+          <div style={styles.field}><label style={styles.label}>Période</label><input style={styles.textInput} value={term} onChange={e=>setTerm(e.target.value)} required/></div>
+          <div style={styles.field}><label style={styles.label}>Date</label><input type="date" style={styles.textInput} value={assessmentDate} onChange={e=>setAssessmentDate(e.target.value)} required/></div>
+          <div style={styles.field}><label style={styles.label}>Maximum des points</label><input type="number" min="1" max="1000" step="0.5" style={styles.textInput} value={maxScore} onChange={e=>setMaxScore(e.target.value)} required/></div>
+        </div>
+        <button type="submit" disabled={saving} style={styles.primaryButton}>{saving?'Création...':'Créer l’évaluation'}</button>
+      </form>
+      <div style={styles.field}><label style={styles.label}>Évaluations enregistrées</label><select style={styles.textInput} value={selectedAssessment} onChange={e=>setSelectedAssessment(e.target.value)}><option value="">Choisir une évaluation</option>{assessments.map(a=><option key={a.id} value={a.id}>{a.title} — {a.className} / {a.subjectName} ({a.term})</option>)}</select></div>
+      {current&&<div style={{...styles.planCard,marginTop:14}}>
+        <div style={styles.planTop}><div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>{current.title}</h3><p style={styles.planDescription}>{current.className} · {current.subjectName} · {current.term}</p></div><span style={current.status==='published'?styles.activeBadge:styles.pendingBadge}>{current.status==='published'?'Publié':'Brouillon'}</span></div>
+        <p style={styles.planDescription}>Barème : {current.max_score} points · Date : {new Date(current.assessment_date+'T12:00:00').toLocaleDateString('fr-FR')}</p>
+        {!roster.length?<div style={styles.empty}>Aucun élève inscrit trouvé dans cette classe.</div>:<>
+          <div style={styles.planList}>{roster.map(st=><div key={st.id} style={{...styles.planCard,display:'grid',gridTemplateColumns:'minmax(0,1fr) 100px',gap:10,alignItems:'center'}}>
+            <div><strong>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</strong><p style={styles.planDescription}>Matricule : {st.matricule||'Non renseigné'}</p></div>
+            <div><label style={styles.label}>Note / {current.max_score}</label><input type="number" min="0" max={current.max_score} step="0.25" disabled={current.status==='published'} style={styles.textInput} value={scores[String(st.id)]??''} onChange={e=>setScores(v=>({...v,[String(st.id)]:e.target.value}))}/></div>
+          </div>)}</div>
+          {current.status!=='published'&&<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les notes'}</button><button type="button" onClick={publishResults} disabled={saving} style={styles.secondaryButton}>Publier les résultats</button></div>}
+        </>}
+      </div>}
+      <div style={styles.note}>Les résultats restent privés pendant la saisie. Après publication, chaque élève et chaque responsable ne voit que les résultats de son propre dossier. Les bulletins périodiques et moyennes générales seront ajoutés ensuite.</div>
+    </>}
+  </section>;
+}
+
+
 function StudentDashboard({ profile, onLogout }) {
   const [schoolName, setSchoolName] = useState('');
   const [student, setStudent] = useState(null);
   const [className, setClassName] = useState('');
   const [timetable, setTimetable] = useState([]);
+  const [marks, setMarks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('overview');
@@ -298,6 +458,12 @@ function StudentDashboard({ profile, onLogout }) {
     if (schoolResult.data?.name) setSchoolName(schoolResult.data.name);
     if (!studentResult.data) { setError('Le dossier élève rattaché à ce compte est introuvable. Contactez la direction.'); setLoading(false); return; }
     setStudent(studentResult.data);
+    const {data:publishedMarks,error:marksError}=await supabase.from('student_marks')
+      .select('id,assessment_title,term,subject_name,assessment_date,score,max_score_snapshot')
+      .eq('school_uuid',link.school_uuid).eq('student_id',link.student_id)
+      .not('published_at','is',null).order('assessment_date',{ascending:false});
+    if(marksError)setError('Chargement des résultats impossible : '+marksError.message);
+    else setMarks(publishedMarks||[]);
     if (enrollmentResult.data?.class_id) {
       const classId = enrollmentResult.data.class_id;
       const [classResult, assignmentResult] = await Promise.all([
@@ -351,7 +517,7 @@ function StudentDashboard({ profile, onLogout }) {
             </div>
             {tab==='overview'&&<div className={styles.note}>Votre compte est lié au dossier {student.matricule||''}. Pour toute correction de votre identité ou de votre inscription, adressez-vous au secrétariat.</div>}
             {tab==='timetable'&&(sorted.length?<div style={styles.planList}>{sorted.map(item=><article key={item.id} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject}</h3><span style={styles.duration}>{item.day}</span></div><p style={styles.planDescription}>Horaire : {String(item.start_time).slice(0,5)} – {String(item.end_time).slice(0,5)}</p></article>)}</div>:<div style={styles.empty}>Aucun cours n’est encore programmé pour votre classe.</div>)}
-            {tab==='results'&&<div style={styles.empty}>Le module des évaluations et des bulletins n’est pas encore activé. Vos résultats ne seront affichés qu’après sa mise en place par l’établissement.</div>}
+            {tab==='results'&&(marks.length?<div style={styles.planList}>{marks.map(mark=><article key={mark.id} style={styles.planCard}><div style={styles.planTop}><h3>{mark.subject_name||'Matière'}</h3><span style={styles.activeBadge}>Publié</span></div><p style={styles.planDescription}>{mark.assessment_title||'Évaluation'} · {mark.term||'Période'}</p><strong>{mark.score} / {mark.max_score_snapshot||'—'} points</strong><p style={styles.planDescription}>Date : {mark.assessment_date?new Date(mark.assessment_date+'T12:00:00').toLocaleDateString('fr-FR'):'—'}</p></article>)}</div>:<div style={styles.empty}>Aucun résultat n’a encore été publié pour votre dossier.</div>)}
           </>}
         </section>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
@@ -363,6 +529,7 @@ function StudentDashboard({ profile, onLogout }) {
 
 function ParentDashboard({ profile, onLogout }) {
   const [children, setChildren] = useState([]);
+  const [marksByStudent, setMarksByStudent] = useState({});
   const [schoolName, setSchoolName] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -398,6 +565,11 @@ function ParentDashboard({ profile, onLogout }) {
             ...student,
             relationship: byId.get(student.id)?.relationship || 'Parent / responsable'
           })));
+          const {data:publishedMarks,error:marksError}=await supabase.from('student_marks')
+            .select('id,student_id,assessment_title,term,subject_name,assessment_date,score,max_score_snapshot')
+            .in('student_id',ids).not('published_at','is',null).order('assessment_date',{ascending:false});
+          if(marksError)setError('Chargement des résultats des enfants impossible : '+marksError.message);
+          else {const grouped={};(publishedMarks||[]).forEach(mark=>{(grouped[mark.student_id] ||= []).push(mark);});setMarksByStudent(grouped);}
           const schoolId = links[0]?.school_uuid;
           if (schoolId) {
             const { data: school } = await supabase.from('schools')
@@ -455,6 +627,10 @@ function ParentDashboard({ profile, onLogout }) {
                 </div>
                 <p style={styles.planDescription}>Année scolaire : <strong>{child.annee_scolaire || 'Non renseignée'}</strong></p>
                 <p style={styles.planDescription}>Lien familial : {child.relationship}</p>
+                <div style={{marginTop:10,borderTop:'1px solid #e2e8f0',paddingTop:10}}>
+                  <strong>Résultats publiés</strong>
+                  {(marksByStudent[child.id]||[]).length?(marksByStudent[child.id]||[]).map(mark=><p key={mark.id} style={styles.planDescription}>{mark.subject_name||'Matière'} — {mark.assessment_title||'Évaluation'} : <strong>{mark.score}/{mark.max_score_snapshot||'—'}</strong> ({mark.term||'Période'})</p>):<p style={styles.planDescription}>Aucun résultat publié pour le moment.</p>}
+                </div>
               </article>
             ))}</div>}
           {notice && <p style={styles.notice}>{notice}</p>}
@@ -514,6 +690,7 @@ function SchoolDashboard({ profile, onLogout }) {
     ...(canViewPersonnel ? [{ id: 'personnel', title: profile.role === 'directeur_etudes' ? 'Demande de recrutement' : 'Gestion des enseignants et du personnel', description: profile.role === 'directeur_etudes' ? 'Signaler un besoin de recrutement au Chef d’établissement' : 'Gérer le personnel et traiter les demandes de recrutement', icon: Users }] : []),
     ...(canManageAcademics ? [{ id: 'assignments', title: 'Affectation des enseignants', description: 'Affecter les enseignants aux classes et aux cours', icon: GraduationCap }] : []),
     ...(canManageAcademics ? [{ id: 'timetable', title: 'Emploi du temps', description: 'Construire les horaires par classe et éviter les conflits', icon: CalendarDays }] : []),
+    ...(canManageAcademics ? [{ id: 'grades', title: 'Évaluations et notes', description: 'Créer les évaluations, saisir et publier les résultats', icon: BookOpen }] : []),
     ...(canViewServiceBook ? [{ id: 'service_book', title: 'Cahier de suivi des prestations', description: 'Enregistrer les présences et les heures réellement prestées', icon: ClipboardList }] : []),
     ...(canManageTeam ? [{ id: 'school_settings', title: 'Profil de l’établissement', description: 'Choisir et modifier le type d’école', icon: Building2 }] : []),
     ...(canViewSubscription ? [{ id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard }] : []),
@@ -671,6 +848,7 @@ function SchoolDashboard({ profile, onLogout }) {
         {activeSection === 'personnel' && canViewPersonnel && (profile.role === 'directeur_etudes' ? <TeacherRecruitmentRequests profile={profile} /> : <><StaffManagement profile={profile} /><RecruitmentRequestReview profile={profile} /></>)}
         {activeSection === 'assignments' && canManageAcademics && <TeacherAssignments profile={profile} />}
         {activeSection === 'timetable' && canManageAcademics && <ClassTimetable profile={profile} />}
+        {activeSection === 'grades' && canManageAcademics && <AssessmentWorkspace profile={profile} />}
         {activeSection === 'service_book' && canViewServiceBook && <TeacherServiceBook profile={profile} />}
         {activeSection === 'school_settings' && canManageTeam && <SchoolTypeSettings profile={profile} />}
         </>}
