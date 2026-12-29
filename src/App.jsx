@@ -1729,7 +1729,8 @@ function PayrollWorkspace({ profile }) {
       supabase.from('payroll_deduction_rules').select('*').eq('school_uuid',profile.school_id).order('created_at'),
       supabase.from('payroll_primes').select('*').eq('school_uuid',profile.school_id).eq('payroll_month',month),
       supabase.from('teacher_assignments').select('id,staff_id').eq('school_uuid',profile.school_id).eq('is_active',true),
-      supabase.from('teacher_grade_rates').select('academic_grade,hourly_rate_cdf,is_active').eq('school_uuid',profile.school_id).eq('is_active',true)
+      supabase.from('teacher_grade_rates').select('academic_grade,hourly_rate_cdf,is_active').eq('school_uuid',profile.school_id).eq('is_active',true),
+      supabase.from('schools').select('name,logo_url').eq('school_uuid',profile.school_id).maybeSingle()
     ]);
     const failed=[sr,pr,rr,primeR,ar,gr,schoolR].find(x=>x.error);
     if(failed){setError('Chargement du module de paie impossible : '+failed.error.message);setLoading(false);return;}
