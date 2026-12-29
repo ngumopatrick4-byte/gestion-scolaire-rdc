@@ -42,6 +42,20 @@ function EducationEmblem({ compact = false }) {
   );
 }
 
+
+function MenuPhoto({ title = '' }) {
+  const t = String(title).toLowerCase();
+  const photo = /classe|scolaire|année|cours/.test(t) ? 'photo-1580582932707-520aed937b7b'
+    : /élève|eleve|inscri|responsable/.test(t) ? 'photo-1509062522246-3755977927d7'
+    : /enseign|personnel|recrut|affectation/.test(t) ? 'photo-152Teachers'
+    : /emploi|horaire|calendrier/.test(t) ? 'photo-150の'
+    : /paiement|forfait|abonnement|finance|historique/.test(t) ? 'photo-1554224155-6726b3ff858f'
+    : /école|etablissement|établissement/.test(t) ? 'photo-1560785496-3c9d27877182'
+    : 'photo-1509062522246-3755977927d7';
+  const safePhoto = photo === 'photo-152Teachers' ? 'photo-1523240795612-9a054b0db644' : photo === 'photo-150の' ? 'photo-1506784983877-45594여a0f8' : photo;
+  return <img src={`https://images.unsplash.com/${safePhoto}?auto=format&fit=crop&w=900&q=80`} alt={`Illustration : ${title}`} style={{width:'100%',height:112,objectFit:'cover',borderRadius:11,marginBottom:2}} loading="lazy" />;
+}
+
 export default function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -258,7 +272,8 @@ function SchoolDashboard({ profile, onLogout }) {
           <div style={styles.panelTitle}><div><h2>Menu de l’établissement</h2></div></div>
           <div style={styles.schoolMenuGrid}>{schoolSections.map(item => {
             const Icon = item.icon || School;
-            return <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} style={styles.schoolMenuCard}>
+            return <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} style={{...styles.schoolMenuCard,alignItems:'stretch',padding:12}}>
+              <MenuPhoto title={item.title} />
               <span style={styles.schoolMenuIcon}><Icon size={23} strokeWidth={2.1}/></span>
               <strong>{item.title}</strong>
             </button>;
@@ -664,7 +679,8 @@ function AcademicManagement({ profile }) {
       {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
       {loading ? <p style={styles.muted}>Chargement des données scolaires...</p> : <>
         {academicSection === 'menu' ? <div style={styles.adminMenuGrid}>
-          <button type="button" onClick={() => setAcademicSection('years')} style={styles.adminMenuCard}>
+          <button type="button" onClick={() => setAcademicSection('years')} style={{...styles.adminMenuCard,alignItems:'stretch',padding:12}}>
+            <MenuPhoto title="Années scolaires" />
             <span style={styles.adminMenuIcon}><CalendarDays size={23} /></span>
             <strong>Années scolaires</strong>
             <span style={styles.planDescription}>Créer et gérer les années scolaires</span>
@@ -708,13 +724,15 @@ function AcademicManagement({ profile }) {
         </>}
         {academicSection === 'classes' && <>
         {classSection === 'menu' ? <div style={styles.adminMenuGrid}>
-          <button type="button" onClick={() => setClassSection('list')} style={styles.adminMenuCard}>
+          <button type="button" onClick={() => setClassSection('list')} style={{...styles.adminMenuCard,alignItems:'stretch',padding:12}}>
+            <MenuPhoto title="Liste des classes" />
             <span style={styles.adminMenuIcon}><School size={23} /></span>
             <strong>Liste des classes</strong>
             <span style={styles.planDescription}>Consulter les classes et leurs caractéristiques</span>
             <span style={styles.duration}>{classes.filter(c=>!selectedYear || String(c.school_year_id)===String(selectedYear)).length} classe(s) enregistrée(s)</span>
           </button>
-          <button type="button" onClick={() => setClassSection('create')} style={styles.adminMenuCard}>
+          <button type="button" onClick={() => setClassSection('create')} style={{...styles.adminMenuCard,alignItems:'stretch',padding:12}}>
+            <MenuPhoto title="Créer une nouvelle classe" />
             <span style={styles.adminMenuIcon}><Plus size={23} /></span>
             <strong>Créer une nouvelle classe</strong>
             <span style={styles.planDescription}>Enregistrer une classe, une section ou une option</span>
@@ -951,7 +969,8 @@ function AdminDashboard({ profile, onLogout }) {
             <div style={styles.adminMenuGrid}>
               {adminSections.map(item => {
                 const Icon = item.icon;
-                return <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} style={styles.adminMenuCard}>
+                return <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} style={{...styles.adminMenuCard,alignItems:'stretch',padding:12}}>
+                  <MenuPhoto title={item.title} />
                   <span style={styles.adminMenuIcon}><Icon size={25} /></span>
                   <strong>{item.title}</strong>
                   <span>{item.description}</span>
@@ -1516,9 +1535,9 @@ function StudentManagement({ profile }) {
         <button type="button" onClick={loadStudents} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button>
       </div>
       {studentSection === 'menu' && <div style={{...styles.adminMenuGrid,marginBottom:18}}>
-        {profile.role === 'chef_etablissement' && <button type="button" onClick={()=>setStudentSection('officials')} style={styles.adminMenuCard}><span style={styles.adminMenuIcon}><Users size={23}/></span><strong>Responsables</strong><span style={styles.planDescription}>Définir les noms qui apparaissent sur les fiches d’inscription.</span></button>}
-        <button type="button" onClick={()=>{clearForm();setStudentSection('enroll');}} style={styles.adminMenuCard}><span style={styles.adminMenuIcon}><Plus size={23}/></span><strong>Inscrire un nouvel élève</strong><span style={styles.planDescription}>Choisir l’année, la classe et remplir la fiche de l’élève.</span></button>
-        <button type="button" onClick={()=>setStudentSection('list')} style={styles.adminMenuCard}><span style={styles.adminMenuIcon}><Users size={23}/></span><strong>Liste des élèves</strong><span style={styles.planDescription}>Rechercher, consulter et gérer les inscriptions.</span></button>
+        {profile.role === 'chef_etablissement' && <button type="button" onClick={()=>setStudentSection('officials')} style={{...styles.adminMenuCard,alignItems:'stretch',padding:12}}><MenuPhoto title="Responsables" /><span style={styles.adminMenuIcon}><Users size={23}/></span><strong>Responsables</strong><span style={styles.planDescription}>Définir les noms qui apparaissent sur les fiches d’inscription.</span></button>}
+        <button type="button" onClick={()=>{clearForm();setStudentSection('enroll');}} style={{...styles.adminMenuCard,alignItems:'stretch',padding:12}}><MenuPhoto title="Inscrire un nouvel élève" /><span style={styles.adminMenuIcon}><Plus size={23}/></span><strong>Inscrire un nouvel élève</strong><span style={styles.planDescription}>Choisir l’année, la classe et remplir la fiche de l’élève.</span></button>
+        <button type="button" onClick={()=>setStudentSection('list')} style={{...styles.adminMenuCard,alignItems:'stretch',padding:12}}><MenuPhoto title="Liste des élèves" /><span style={styles.adminMenuIcon}><Users size={23}/></span><strong>Liste des élèves</strong><span style={styles.planDescription}>Rechercher, consulter et gérer les inscriptions.</span></button>
       </div>}
       {studentSection !== 'menu' && <div style={{marginBottom:14}}><button type="button" onClick={()=>{setStudentSection('menu');setEditingStudent(null);}} style={styles.secondaryButton}><ArrowLeft size={16}/> Retour aux rubriques</button></div>}
       {profile.role === 'chef_etablissement' && <div hidden={studentSection !== 'officials'}><form onSubmit={saveOfficials} style={{...styles.formGrid,marginBottom:20,padding:14,border:'1px solid #dbeafe',borderRadius:12}}>
