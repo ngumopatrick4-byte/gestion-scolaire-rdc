@@ -40,6 +40,18 @@ function accountRoleLabel(role) {
     promoteur:'Promoteur / propriétaire',super_admin:'Super administrateur'})[role] || role || 'Fonction non précisée';
 }
 
+function teacherStaffQuery(profile, columns = 'id') {
+  let query = supabase.from('staff').select(columns)
+    .eq('school_uuid', profile.school_id).ilike('fonction', 'enseignant').eq('statut', 'actif');
+  if (profile.email) query = query.ilike('email', profile.email);
+  else if (profile.phone) {
+    const variants = [profile.phone];
+    if (profile.phone.startsWith('+243')) variants.push('0' + profile.phone.slice(4));
+    query = query.in('telephone', variants);
+  }
+  return query;
+}
+
 // Emblème original inspiré des couleurs nationales et du livre scolaire.
 // Il ne reproduit pas le logo officiel du ministère.
 function EducationEmblem({ compact = false }) {
@@ -122,7 +134,7 @@ export default function App() {
 
       const { data: userProfile, error: profileError } = await supabase
         .from('Profiles')
-        .select('id, full_name, email, role, school_id')
+        .select('id, full_name, email, phone, role, school_id')
         .eq('id', data.user.id)
         .maybeSingle();
 
@@ -228,9 +240,7 @@ function TeacherAppreciationsWorkspace({ profile }) {
 
   async function loadAssignments(){
     setLoading(true);setError('');
-    const {data:people,error:staffError}=await supabase.from('staff').select('id')
-      .eq('school_uuid',profile.school_id).ilike('email',profile.email)
-      .ilike('fonction','enseignant').eq('statut','actif');
+    const {data:people,error:staffError}=await teacherStaffQuery(profile, 'id');
     if(staffError||!people?.length||people.length!==1){
       setError(staffError?'Dossier enseignant inaccessible : '+staffError.message:
         people?.length>1?'Plusieurs fiches enseignant utilisent cette adresse.':'Aucune fiche enseignant active ne correspond à votre compte.');
@@ -341,8 +351,7 @@ function TeacherGradingSheetWorkspace({ profile }) {
   async function loadAssignments(){
     setLoading(true);setError('');
     const [peopleResult,schoolResult]=await Promise.all([
-      supabase.from('staff').select('id').eq('school_uuid',profile.school_id)
-        .ilike('email',profile.email).ilike('fonction','enseignant').eq('statut','actif'),
+      teacherStaffQuery(profile, 'id'),
       supabase.from('schools').select('name,logo_url').eq('school_uuid',profile.school_id).maybeSingle()
     ]);
     if(peopleResult.error||!peopleResult.data?.length||peopleResult.data.length!==1){
@@ -489,9 +498,7 @@ function TeacherDashboard({ profile, onLogout }) {
     setLoading(true); setError('');
     const { data: school } = await supabase.from('schools').select('name').eq('school_uuid', profile.school_id).maybeSingle();
     if (school?.name) setSchoolName(school.name);
-    const { data: people, error: staffError } = await supabase.from('staff')
-      .select('id,matricule,nom,post_nom,prenom,email,telephone,academic_grade')
-      .eq('school_uuid', profile.school_id).ilike('email', profile.email).ilike('fonction', 'enseignant').eq('statut', 'actif');
+    const { data: people, error: staffError } = await teacherStaffQuery(profile, 'id,matricule,nom,post_nom,prenom,email,telephone,academic_grade');
     if (staffError) { setError('Recherche de votre dossier enseignant impossible : ' + staffError.message); setLoading(false); return; }
     if (!people?.length) { setStaff(null); setLessons([]); setServices([]); setError('Aucun dossier enseignant actif ne correspond à votre adresse e-mail. Demandez au chef d’établissement de vérifier que votre compte et votre fiche du personnel utilisent la même adresse.'); setLoading(false); return; }
     if (people.length > 1) { setError('Plusieurs fiches enseignant utilisent cette adresse. La direction doit corriger les doublons.'); setLoading(false); return; }
@@ -576,9 +583,7 @@ function AssessmentWorkspace({ profile }) {
     setLoading(true);setError('');
     let staffId=null;
     if(profile.role==='enseignant'){
-      const {data:people,error:staffError}=await supabase.from('staff').select('id')
-        .eq('school_uuid',profile.school_id).ilike('email',profile.email)
-        .ilike('fonction','enseignant').eq('statut','actif');
+      const {data:people,error:staffError}=await teacherStaffQuery(profile, 'id');
       if(staffError||!people?.length||people.length!==1){
         setError(staffError?'Dossier enseignant inaccessible : '+staffError.message:
           people?.length>1?'Plusieurs fiches enseignant utilisent cette adresse.':'Aucune fiche enseignant active ne correspond à votre compte.');
