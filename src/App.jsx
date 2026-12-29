@@ -1288,6 +1288,233 @@ function ParentDashboard({ profile, onLogout }) {
 }
 
 
+
+function SchoolFinanceWorkspace({ profile }) {
+  const canCreateCharges = ['chef_etablissement','comptable','percepteur'].includes(profile.role);
+  const canRecordPayments = canCreateCharges;
+  const canApprove = ['chef_etablissement','comptable'].includes(profile.role);
+  const [school,setSchool]=useState(null);
+  const [years,setYears]=useState([]);
+  const [classes,setClasses]=useState([]);
+  const [students,setStudents]=useState([]);
+  const [charges,setCharges]=useState([]);
+  const [payments,setPayments]=useState([]);
+  const [selectedYear,setSelectedYear]=useState('');
+  const [selectedClass,setSelectedClass]=useState('');
+  const [selectedStudent,setSelectedStudent]=useState('');
+  const [feeTitle,setFeeTitle]=useState('Minerval');
+  const [feeCategory,setFeeCategory]=useState('Frais scolaires');
+  const [feeAmount,setFeeAmount]=useState('');
+  const [feeDueDate,setFeeDueDate]=useState('');
+  const [feeNote,setFeeNote]=useState('');
+  const [selectedCharge,setSelectedCharge]=useState('');
+  const [paymentAmount,setPaymentAmount]=useState('');
+  const [paymentMethod,setPaymentMethod]=useState('cash');
+  const [paymentReference,setPaymentReference]=useState('');
+  const [paymentNote,setPaymentNote]=useState('');
+  const [dateFrom,setDateFrom]=useState(new Date(new Date().getFullYear(),new Date().getMonth(),1).toISOString().slice(0,10));
+  const [dateTo,setDateTo]=useState(new Date().toISOString().slice(0,10));
+  const [loading,setLoading]=useState(true);
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+
+  const money = value => Number(value||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' CDF';
+  const fullName = s => [s?.nom,s?.post_nom,s?.prenom].filter(Boolean).join(' ');
+  const studentById = id => students.find(s=>String(s.id)===String(id));
+  const chargeById = id => charges.find(x=>x.id===id);
+  const classById = id => classes.find(x=>String(x.id)===String(id));
+
+  async function loadFinance(){
+    if(!profile.school_id)return;
+    setLoading(true);setError('');setNotice('');
+    const [schoolResult,yearResult,classResult,enrollmentResult,chargeResult,paymentResult]=await Promise.all([
+      supabase.from('schools').select('name,logo_url').eq('school_uuid',profile.school_id).maybeSingle(),
+      supabase.from('school_years').select('id,name,is_current').eq('school_uuid',profile.school_id).order('start_date',{ascending:false}),
+      supabase.from('classes').select('id,name,school_year_id').eq('school_uuid',profile.school_id).order('name'),
+      supabase.from('enrollments').select('student_id,class_id,school_year_id,status').eq('school_uuid',profile.school_id).eq('status','inscrit'),
+      supabase.from('student_fee_charges').select('id,student_id,school_year_id,fee_title,category,amount_due,currency,due_date,notes,created_at').eq('school_uuid',profile.school_id).order('created_at',{ascending:false}),
+      supabase.from('student_fee_payments').select('id,charge_id,student_id,amount_paid,currency,payment_method,transaction_reference,payment_date,status,received_by,head_approved_by,head_approved_at,accountant_approved_by,accountant_approved_at,note').eq('school_uuid',profile.school_id).order('payment_date',{ascending:false})
+    ]);
+    const failed=[yearResult,classResult,enrollmentResult,chargeResult,paymentResult].find(x=>x.error);
+    if(failed){setError('Chargement de la comptabilité impossible : '+failed.error.message);setLoading(false);return;}
+    const enrolledIds=[...new Set((enrollmentResult.data||[]).map(x=>x.student_id))];
+    const studentResult=enrolledIds.length
+      ? await supabase.from('students').select('id,matricule,nom,post_nom,prenom').eq('school_uuid',profile.school_id).in('id',enrolledIds).order('nom')
+      : {data:[],error:null};
+    if(studentResult.error){setError('Liste des élèves : '+studentResult.error.message);setLoading(false);return;}
+    const enrollmentMap=new Map((enrollmentResult.data||[]).map(x=>[String(x.student_id),x]));
+    const roster=(studentResult.data||[]).map(s=>({...s,class_id:enrollmentMap.get(String(s.id))?.class_id,school_year_id:enrollmentMap.get(String(s.id))?.school_year_id}));
+    setSchool(schoolResult.data||null);setYears(yearResult.data||[]);setClasses(classResult.data||[]);
+    setStudents(roster);setCharges(chargeResult.data||[]);setPayments(paymentResult.data||[]);
+    const currentYear=(yearResult.data||[]).find(y=>y.is_current)||(yearResult.data||[])[0];
+    setSelectedYear(v=>v||String(currentYear?.id||''));
+    setLoading(false);
+  }
+
+  useEffect(()=>{loadFinance();},[profile.id,profile.school_id]);
+
+  const yearClasses=classes.filter(c=>!selectedYear||String(c.school_year_id)===String(selectedYear));
+  const classStudents=students.filter(s=>(!selectedYear||String(s.school_year_id)===String(selectedYear))&&(!selectedClass||String(s.class_id)===String(selectedClass)));
+  const yearCharges=charges.filter(c=>!selectedYear||String(c.school_year_id)===String(selectedYear));
+  const visibleCharges=yearCharges.filter(c=>!selectedClass||String(studentById(c.student_id)?.class_id)===String(selectedClass));
+  const confirmedPayments=payments.filter(p=>p.status==='confirmed');
+  const paidByCharge=new Map();
+  confirmedPayments.forEach(p=>paidByCharge.set(p.charge_id,(paidByCharge.get(p.charge_id)||0)+Number(p.amount_paid||0)));
+  const totalDue=visibleCharges.reduce((sum,c)=>sum+Number(c.amount_due||0),0);
+  const totalPaid=visibleCharges.reduce((sum,c)=>sum+(paidByCharge.get(c.id)||0),0);
+  const pendingPayments=payments.filter(p=>p.status==='pending'&&visibleCharges.some(c=>c.id===p.charge_id));
+  const reportPayments=confirmedPayments.filter(p=>{
+    const day=String(p.payment_date||'').slice(0,10);
+    const charge=charges.find(c=>c.id===p.charge_id);
+    return day>=dateFrom&&day<=dateTo&&charge&&(!selectedYear||String(charge.school_year_id)===String(selectedYear))&&(!selectedClass||String(studentById(p.student_id)?.class_id)===String(selectedClass));
+  });
+
+  async function createCharge(e){
+    e.preventDefault();
+    if(!canCreateCharges||!selectedStudent||!feeTitle.trim()||Number(feeAmount)<=0){setError('Choisissez un élève, un intitulé et un montant valide.');return;}
+    setSaving(true);setError('');setNotice('');
+    const student=studentById(selectedStudent);
+    const {error:saveError}=await supabase.from('student_fee_charges').insert({
+      school_uuid:profile.school_id,student_id:Number(selectedStudent),school_year_id:Number(selectedYear)||student?.school_year_id||null,
+      fee_title:feeTitle.trim(),category:feeCategory.trim()||'Frais scolaires',amount_due:Number(feeAmount),currency:'CDF',
+      due_date:feeDueDate||null,notes:feeNote.trim()||null,created_by:profile.id
+    });
+    if(saveError)setError('Création des frais impossible : '+saveError.message);
+    else{setNotice('Frais scolaire enregistré pour '+fullName(student)+'.');setFeeAmount('');setFeeNote('');await loadFinance();}
+    setSaving(false);
+  }
+
+  async function recordPayment(e){
+    e.preventDefault();
+    const charge=chargeById(selectedCharge);
+    const amount=Number(paymentAmount);
+    if(!canRecordPayments||!charge||!Number.isFinite(amount)||amount<=0){setError('Choisissez une créance et un montant de versement valide.');return;}
+    const balance=Number(charge.amount_due)-(paidByCharge.get(charge.id)||0);
+    if(amount>balance){setError('Le versement dépasse le solde restant ('+money(balance)+').');return;}
+    setSaving(true);setError('');setNotice('');
+    const {error:saveError}=await supabase.from('student_fee_payments').insert({
+      school_uuid:profile.school_id,charge_id:charge.id,student_id:charge.student_id,amount_paid:amount,currency:'CDF',
+      payment_method:paymentMethod,transaction_reference:paymentReference.trim()||null,status:'pending',
+      received_by:profile.id,note:paymentNote.trim()||null
+    });
+    if(saveError)setError('Enregistrement du versement impossible : '+saveError.message);
+    else{setNotice('Versement enregistré en attente des deux validations obligatoires.');setPaymentAmount('');setPaymentReference('');setPaymentNote('');await loadFinance();}
+    setSaving(false);
+  }
+
+  async function approvePayment(payment){
+    if(!canApprove||payment.status!=='pending')return;
+    if(payment.received_by===profile.id){setError('La personne qui a encaissé ce versement ne peut pas le valider.');return;}
+    const field=profile.role==='chef_etablissement'?'head_approved_by':'accountant_approved_by';
+    setSaving(true);setError('');setNotice('');
+    const {error:approvalError}=await supabase.from('student_fee_payments').update({[field]:profile.id}).eq('id',payment.id).eq('school_uuid',profile.school_id);
+    if(approvalError)setError('Validation impossible : '+approvalError.message);
+    else{setNotice('Votre validation a été enregistrée. Le versement ne sera confirmé qu’après la validation de l’autre responsable.');await loadFinance();}
+    setSaving(false);
+  }
+
+  function printReceipt(payment){
+    const charge=charges.find(c=>c.id===payment.charge_id);
+    const student=studentById(payment.student_id);
+    const alreadyPaid=confirmedPayments.filter(p=>p.charge_id===payment.charge_id&&p.id!==payment.id).reduce((s,p)=>s+Number(p.amount_paid),0);
+    printWorkspaceReport({schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',title:'REÇU DE VERSEMENT — EN ATTENTE DE VALIDATION',
+      subtitle:'Référence : '+payment.id+' · '+new Date(payment.payment_date).toLocaleString('fr-FR'),
+      headers:['Élève','Matricule','Frais concernés','Montant reçu','Mode','Référence transaction','Statut'],
+      rows:[[fullName(student),student?.matricule||'—',charge?.fee_title||'Frais scolaires',money(payment.amount_paid),payment.payment_method,payment.transaction_reference||'—','En attente de double validation']],
+      signatureBlocks:['Le percepteur','Le payeur']});
+  }
+
+  function printFinancialReport(){
+    const rows=reportPayments.map((p,i)=>{const s=studentById(p.student_id);const ch=charges.find(c=>c.id===p.charge_id);return [i+1,new Date(p.payment_date).toLocaleDateString('fr-FR'),fullName(s),s?.matricule||'—',ch?.fee_title||'—',money(p.amount_paid),p.payment_method,p.transaction_reference||'—'];});
+    printWorkspaceReport({schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',title:'RAPPORT DES RECETTES SCOLAIRES',
+      subtitle:'Période du '+new Date(dateFrom+'T00:00:00').toLocaleDateString('fr-FR')+' au '+new Date(dateTo+'T00:00:00').toLocaleDateString('fr-FR')+' · '+(yearClasses.find(c=>String(c.id)===String(selectedClass))?.name||'Toutes les classes'),
+      headers:['N°','Date','Élève','Matricule','Motif','Montant','Mode','Référence'],rows,
+      signatureBlocks:['Le comptable','Le Chef d’établissement']});
+  }
+
+  const statusLabel=p=>p.status==='confirmed'?'Confirmé':p.status==='rejected'?'Rejeté':'En attente';
+  return <section style={styles.panel}>
+    <div style={styles.panelTitle}><div><h2>Comptabilité scolaire</h2><p>Frais par élève, encaissements, double validation et rapports des recettes.</p></div>
+      <button type="button" onClick={loadFinance} disabled={loading} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+    {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
+    {loading?<p style={styles.muted}>Chargement des données financières...</p>:<>
+      <div style={styles.formGrid}>
+        <div style={styles.field}><label style={styles.label}>Année scolaire</label><select style={styles.textInput} value={selectedYear} onChange={e=>{setSelectedYear(e.target.value);setSelectedClass('');setSelectedStudent('');}}><option value="">Toutes les années</option>{years.map(y=><option key={y.id} value={y.id}>{y.name}{y.is_current?' (en cours)':''}</option>)}</select></div>
+        <div style={styles.field}><label style={styles.label}>Classe</label><select style={styles.textInput} value={selectedClass} onChange={e=>{setSelectedClass(e.target.value);setSelectedStudent('');}}><option value="">Toutes les classes</option>{yearClasses.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(135px,1fr))',gap:10,margin:'14px 0'}}>
+        <article style={{...styles.planCard,background:'#101827',color:'#fff'}}><span style={{fontSize:11,opacity:.8}}>Frais enregistrés</span><strong style={{fontSize:19}}>{money(totalDue)}</strong></article>
+        <article style={{...styles.planCard,background:'#101827',color:'#fff'}}><span style={{fontSize:11,opacity:.8}}>Versements confirmés</span><strong style={{fontSize:19}}>{money(totalPaid)}</strong></article>
+        <article style={{...styles.planCard,background:'#101827',color:'#fff'}}><span style={{fontSize:11,opacity:.8}}>Solde restant</span><strong style={{fontSize:19}}>{money(Math.max(0,totalDue-totalPaid))}</strong></article>
+        <article style={{...styles.planCard,background:'#101827',color:'#fff'}}><span style={{fontSize:11,opacity:.8}}>Versements à valider</span><strong style={{fontSize:19}}>{pendingPayments.length}</strong></article>
+      </div>
+
+      {canCreateCharges&&<article style={styles.planCard}>
+        <h3 style={{marginTop:0}}>1. Enregistrer les frais d’un élève</h3>
+        <form onSubmit={createCharge}>
+          <div style={styles.field}><label style={styles.label}>Élève</label><select required style={styles.textInput} value={selectedStudent} onChange={e=>setSelectedStudent(e.target.value)}><option value="">Choisir un élève</option>{classStudents.map(s=><option key={s.id} value={s.id}>{fullName(s)} — {s.matricule||'Sans matricule'}{classById(s.class_id)?.name?' · '+classById(s.class_id).name:''}</option>)}</select></div>
+          <div style={styles.formGrid}>
+            <div style={styles.field}><label style={styles.label}>Intitulé des frais</label><input style={styles.textInput} value={feeTitle} onChange={e=>setFeeTitle(e.target.value)} required placeholder="Minerval, inscription..."/></div>
+            <div style={styles.field}><label style={styles.label}>Catégorie</label><input style={styles.textInput} value={feeCategory} onChange={e=>setFeeCategory(e.target.value)} placeholder="Frais scolaires"/></div>
+            <div style={styles.field}><label style={styles.label}>Montant (CDF)</label><input type="number" min="1" step="0.01" style={styles.textInput} value={feeAmount} onChange={e=>setFeeAmount(e.target.value)} required/></div>
+            <div style={styles.field}><label style={styles.label}>Date limite (facultative)</label><input type="date" style={styles.textInput} value={feeDueDate} onChange={e=>setFeeDueDate(e.target.value)}/></div>
+          </div>
+          <div style={styles.field}><label style={styles.label}>Observation</label><input style={styles.textInput} value={feeNote} onChange={e=>setFeeNote(e.target.value)} placeholder="Précision facultative"/></div>
+          <button type="submit" disabled={saving||!selectedStudent} style={styles.primaryButton}><Plus size={16}/> Enregistrer les frais</button>
+        </form>
+      </article>}
+
+      {canRecordPayments&&<article style={styles.planCard}>
+        <h3 style={{marginTop:0}}>2. Enregistrer un versement</h3>
+        <form onSubmit={recordPayment}>
+          <div style={styles.field}><label style={styles.label}>Frais à payer</label><select style={styles.textInput} required value={selectedCharge} onChange={e=>{setSelectedCharge(e.target.value);setPaymentAmount('');}}><option value="">Choisir une créance</option>{visibleCharges.map(c=>{const s=studentById(c.student_id);const balance=Number(c.amount_due)-(paidByCharge.get(c.id)||0);return balance>0?<option key={c.id} value={c.id}>{fullName(s)} — {c.fee_title} · Solde {money(balance)}</option>:null;})}</select></div>
+          <div style={styles.formGrid}>
+            <div style={styles.field}><label style={styles.label}>Montant reçu (CDF)</label><input type="number" min="1" step="0.01" style={styles.textInput} value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)} required/></div>
+            <div style={styles.field}><label style={styles.label}>Mode de paiement</label><select style={styles.textInput} value={paymentMethod} onChange={e=>setPaymentMethod(e.target.value)}><option value="cash">Espèces</option><option value="mpesa">M-Pesa</option><option value="airtel_money">Airtel Money</option><option value="orange_money">Orange Money</option><option value="bank">Banque</option><option value="other">Autre</option></select></div>
+          </div>
+          <div style={styles.field}><label style={styles.label}>Référence de transaction (facultative)</label><input style={styles.textInput} value={paymentReference} onChange={e=>setPaymentReference(e.target.value)} placeholder="Code de transaction mobile money"/></div>
+          <div style={styles.field}><label style={styles.label}>Note</label><input style={styles.textInput} value={paymentNote} onChange={e=>setPaymentNote(e.target.value)} placeholder="Observation facultative"/></div>
+          <button type="submit" disabled={saving||!selectedCharge} style={styles.primaryButton}>Enregistrer le versement</button>
+        </form>
+        <p style={styles.planDescription}>Tout versement est d’abord « en attente ». Il faut deux validations distinctes : chef d’établissement et comptable. Le reçu imprimé avant validation porte clairement la mention « en attente ».</p>
+      </article>}
+
+      <article style={styles.planCard}>
+        <h3 style={{marginTop:0}}>3. Validation des versements</h3>
+        {!canApprove?<p style={styles.planDescription}>La validation est réservée au chef d’établissement et au comptable.</p>:pendingPayments.length===0?<div style={styles.empty}>Aucun versement en attente pour les filtres choisis.</div>:
+          <div style={styles.planList}>{pendingPayments.map(p=>{const s=studentById(p.student_id);const ch=charges.find(c=>c.id===p.charge_id);const mine=profile.role==='chef_etablissement'?p.head_approved_by:p.accountant_approved_by;const other=profile.role==='chef_etablissement'?p.accountant_approved_by:p.head_approved_by;return <article key={p.id} style={styles.planCard}>
+            <div style={styles.planTop}><strong>{fullName(s)} — {ch?.fee_title||'Frais scolaires'}</strong><span style={styles.pendingBadge}>En attente</span></div>
+            <p style={styles.planDescription}>{money(p.amount_paid)} · {new Date(p.payment_date).toLocaleString('fr-FR')} · {p.payment_method} · Réf. {p.transaction_reference||'—'}</p>
+            <p style={styles.planDescription}>Chef : {p.head_approved_by?'Validé':'En attente'} · Comptable : {p.accountant_approved_by?'Validé':'En attente'}</p>
+            {mine?<span style={styles.activeBadge}>Votre validation est déjà enregistrée</span>:!other&&p.received_by===profile.id?<p style={styles.error}>Vous avez encaissé ce versement : une autre personne doit le valider.</p>:<button type="button" disabled={saving||!!mine} onClick={()=>approvePayment(p)} style={styles.primaryButton}>Valider en tant que {profile.role==='chef_etablissement'?'chef d’établissement':'comptable'}</button>}
+            <button type="button" onClick={()=>printReceipt(p)} style={{...styles.secondaryButton,marginTop:8}}>Imprimer le reçu provisoire</button>
+          </article>;})}</div>}
+      </article>
+
+      <article style={styles.planCard}>
+        <h3 style={{marginTop:0}}>4. Rapport des recettes</h3>
+        <div style={styles.formGrid}>
+          <div style={styles.field}><label style={styles.label}>Du</label><input type="date" style={styles.textInput} value={dateFrom} onChange={e=>setDateFrom(e.target.value)}/></div>
+          <div style={styles.field}><label style={styles.label}>Au</label><input type="date" style={styles.textInput} value={dateTo} onChange={e=>setDateTo(e.target.value)}/></div>
+        </div>
+        <p style={styles.planDescription}>{reportPayments.length} versement(s) confirmé(s) · Total : {money(reportPayments.reduce((sum,p)=>sum+Number(p.amount_paid||0),0))}</p>
+        <button type="button" onClick={printFinancialReport} style={styles.primaryButton}>Imprimer le rapport des recettes</button>
+      </article>
+
+      <article style={styles.planCard}>
+        <h3 style={{marginTop:0}}>5. État des frais par élève</h3>
+        {!visibleCharges.length?<div style={styles.empty}>Aucun frais n’est enregistré pour cette année et cette classe.</div>:
+          <div style={styles.planList}>{visibleCharges.map(c=>{const s=studentById(c.student_id);const paid=paidByCharge.get(c.id)||0;const balance=Math.max(0,Number(c.amount_due)-paid);return <article key={c.id} style={styles.planCard}>
+            <div style={styles.planTop}><strong>{fullName(s)} — {c.fee_title}</strong><span style={balance===0?styles.activeBadge:styles.pendingBadge}>{balance===0?'Soldé':'À payer'}</span></div>
+            <p style={styles.planDescription}>{s?.matricule||'Sans matricule'} · {classById(s?.class_id)?.name||'Classe non précisée'} · Échéance : {c.due_date?new Date(c.due_date+'T00:00:00').toLocaleDateString('fr-FR'):'—'}</p>
+            <p style={styles.planDescription}>Dû : <strong>{money(c.amount_due)}</strong> · Payé : <strong>{money(paid)}</strong> · Solde : <strong>{money(balance)}</strong></p>
+          </article>;})}</div>}
+      </article>
+    </>}
+  </section>;
+}
+
 function SchoolDashboard({ profile, onLogout }) {
   const [plans, setPlans] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
@@ -1306,6 +1533,7 @@ function SchoolDashboard({ profile, onLogout }) {
   const [planView, setPlanView] = useState('offers');
   const [schoolName, setSchoolName] = useState('');
   const canPay = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
+  const canViewSchoolFinance = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
   const canViewSubscription = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
   const roleWorkspace = {
     enseignant: { title: 'Espace enseignant', description: 'Votre espace professionnel est réservé à vos cours, vos classes, votre emploi du temps et au suivi de vos prestations.' },
@@ -1332,6 +1560,7 @@ function SchoolDashboard({ profile, onLogout }) {
     ...(canManageAcademics ? [{ id: 'grades', title: 'Évaluations et notes', description: 'Créer les évaluations, saisir et publier les résultats', icon: BookOpen }] : []),
     ...(canManageAcademics ? [{ id: 'bulletins', title: 'Bulletins et moyennes', description: 'Consulter les moyennes périodiques par classe et par élève', icon: ClipboardList }] : []),
     ...(canViewServiceBook ? [{ id: 'service_book', title: 'Cahier de suivi des prestations', description: 'Enregistrer les présences et les heures réellement prestées', icon: ClipboardList }] : []),
+    ...(canViewSchoolFinance ? [{ id: 'school_finance', title: 'Comptabilité scolaire', description: 'Frais des élèves, versements, validations et rapports', icon: Wallet }] : []),
     ...(canManageTeam ? [{ id: 'school_settings', title: 'Profil de l’établissement', description: 'Choisir et modifier le type d’école', icon: Building2 }] : []),
     ...(canViewSubscription ? [{ id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard }] : []),
     ...(canPay ? [{ id: 'plans', title: 'Forfaits et paiement', description: 'Voir les tarifs et déclarer un paiement', icon: Wallet }] : []),
@@ -1491,6 +1720,7 @@ function SchoolDashboard({ profile, onLogout }) {
         {activeSection === 'grades' && canManageAcademics && <AssessmentWorkspace profile={profile} />}
         {activeSection === 'bulletins' && canManageAcademics && <BulletinWorkspace profile={profile} />}
         {activeSection === 'service_book' && canViewServiceBook && <TeacherServiceBook profile={profile} />}
+        {activeSection === 'school_finance' && canViewSchoolFinance && <SchoolFinanceWorkspace profile={profile} />
         {activeSection === 'school_settings' && canManageTeam && <SchoolTypeSettings profile={profile} />}
         </>}
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
