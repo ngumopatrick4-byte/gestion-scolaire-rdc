@@ -612,6 +612,7 @@ function BulletinWorkspace({ profile }) {
   const [marks,setMarks]=useState([]);
   const [appreciations,setAppreciations]=useState([]);
   const [decisions,setDecisions]=useState([]);
+  const [subjectNames,setSubjectNames]=useState({});
   const [drafts,setDrafts]=useState({});
   const [loading,setLoading]=useState(true);
   const [savingId,setSavingId]=useState('');
@@ -637,18 +638,20 @@ function BulletinWorkspace({ profile }) {
     if(enrollmentError){setError('Chargement des inscriptions impossible : '+enrollmentError.message);setLoading(false);return;}
     const ids=(enrollments||[]).map(x=>x.student_id);
     if(!ids.length){setStudents([]);setMarks([]);setAppreciations([]);setDecisions([]);setLoading(false);return;}
-    const [sr,mr,ar,dr]=await Promise.all([
+    const [sr,mr,ar,dr,subr]=await Promise.all([
       supabase.from('students').select('id,matricule,nom,post_nom,prenom').eq('school_uuid',profile.school_id).in('id',ids).order('nom'),
       supabase.from('student_marks').select('id,student_id,term,subject_name,score,max_score_snapshot')
         .eq('school_uuid',profile.school_id).in('student_id',ids).not('published_at','is',null),
       supabase.from('student_subject_appreciations').select('id,student_id,subject_id,teacher_assignment_id,term,appreciation')
         .eq('school_uuid',profile.school_id).eq('class_id',Number(classId)).eq('school_year_id',selectedClass.school_year_id).in('student_id',ids),
       supabase.from('student_term_decisions').select('id,student_id,term,decision,conduct,general_appreciation,head_comment,is_published,published_at')
-        .eq('school_uuid',profile.school_id).eq('class_id',Number(classId)).eq('school_year_id',selectedClass.school_year_id).in('student_id',ids)
+        .eq('school_uuid',profile.school_id).eq('class_id',Number(classId)).eq('school_year_id',selectedClass.school_year_id).in('student_id',ids),
+      supabase.from('subjects').select('id,name').eq('school_uuid',profile.school_id)
     ]);
-    const failed=[sr,mr,ar,dr].find(x=>x.error);
+    const failed=[sr,mr,ar,dr,subr].find(x=>x.error);
     if(failed){setError('Chargement des bulletins impossible : '+failed.error.message);setLoading(false);return;}
     setStudents(sr.data||[]);setMarks(mr.data||[]);setAppreciations(ar.data||[]);setDecisions(dr.data||[]);
+    setSubjectNames(Object.fromEntries((subr.data||[]).map(x=>[String(x.id),x.name])));
     const next={};
     (dr.data||[]).forEach(x=>{next[String(x.student_id)+'|'+x.term]={
       decision:x.decision||'',conduct:x.conduct||'',general_appreciation:x.general_appreciation||'',
@@ -697,7 +700,7 @@ function BulletinWorkspace({ profile }) {
     const report=calculateReportCards(selectedMarks.filter(x=>x.student_id===st.id))[0];
     const apps=appreciationFor(st);
     const rows=(report?.subjects||[]).map(x=>{
-      const app=apps.find(a=>String(a.subject_id)===String(x.subject_id));
+      const app=apps.find(a=>subjectNames[String(a.subject_id)]===x.subject);
       return [x.subject,x.count,x.average.toFixed(2),app?.appreciation||'—'];
     });
     const decision=decisionFor(st);
@@ -738,7 +741,7 @@ function BulletinWorkspace({ profile }) {
           </table></div>:<p style={styles.planDescription}>Aucune note publiée pour cette période.</p>}
           <div style={{marginTop:12,padding:11,borderRadius:10,background:'#f3f6fa'}}>
             <strong>Appréciations des enseignants</strong>
-            {apps.length?apps.map(app=><p key={app.id} style={{fontSize:13,margin:'7px 0'}}><strong>{'Matière '+app.subject_id} :</strong> {app.appreciation}</p>):<p style={styles.planDescription}>Aucune appréciation saisie pour cette période.</p>}
+            {apps.length?apps.map(app=><p key={app.id} style={{fontSize:13,margin:'7px 0'}}><strong>{subjectNames[String(app.subject_id)]||'Matière'} :</strong> {app.appreciation}</p>):<p style={styles.planDescription}>Aucune appréciation saisie pour cette période.</p>}
           </div>
           <div style={{marginTop:14,display:'grid',gap:10}}>
             <div style={styles.field}><label style={styles.label}>Décision de fin de période</label><input style={styles.textInput} value={draft.decision}
