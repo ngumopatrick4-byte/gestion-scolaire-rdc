@@ -1805,7 +1805,7 @@ function PayrollWorkspace({ profile }) {
       });
       const total=details.reduce((s,x)=>s+x.amount,0);
       return {staff_id:person.id,staff_name:[person.nom,person.post_nom,person.prenom].filter(Boolean).join(' '),
-        qualification:person.academic_grade||person.fonction||'',hours_worked:base.hrs,rate:base.rate,
+        qualification:person.academic_grade||'',staff_function:accountRoleLabel(person.fonction),hours_worked:base.hrs,rate:base.rate,
         children_count:count,absence_count:Number(absenceCounts[String(person.id)]||0),
         salary:base.salary,prime:base.prime,gross:base.gross,deductions:details,
         total_deductions:total,net_pay:base.gross-total};
@@ -1911,10 +1911,10 @@ function PayrollWorkspace({ profile }) {
   }
   function payrollColumns(row,index){
     const d=deductionBreakdown(row);
-    return [index+1,row.staff_name,row.qualification,row.hours_worked,money(row.rate),money(row.salary),money(row.prime),money(row.gross),
+    return [index+1,row.staff_name,row.qualification,row.staff_function,row.hours_worked,money(row.rate),money(row.salary),money(row.prime),money(row.gross),
       money(d.advance),money(d.children),money(d.mutuality),money(d.party),row.absence_count||0,money(d.ipr),money(d.other),money(row.total_deductions),money(row.net_pay),'',''];
   }
-  function payrollHeaders(){return ['N°','Nom et post-nom','QUAL','H/MOIS','TAUX','SALAIRE','PRIME','TOT','AVANCE','EN CH','MUTUALITÉ','FÊTE','AB','IPR','AUTRES','TOT/RET','NET À PAYER','SIGN.','OBS.'];}
+  function payrollHeaders(){return ['N°','Nom et post-nom','QUAL','FONCTION','H/MOIS','TAUX','SALAIRE','PRIME','TOT','AVANCE','EN CH','MUTUALITÉ','FÊTE','AB','IPR','AUTRES','TOT/RET','NET À PAYER','SIGN.','OBS.'];}
   function printPayroll(){
     if(!preview.length){setError('Calculez la paie avant impression.');return;}
     printWorkspaceReport({schoolName:schoolIdentity.name,logoUrl:schoolIdentity.logo_url,title:'FICHE DE PAIE COLLECTIVE',
