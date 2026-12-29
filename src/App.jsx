@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from './supabaseClient.js';
 import {
-  GraduationCap, Eye, EyeOff, Lock, Mail, LogOut, School, CalendarDays,
+  GraduationCap, Eye, EyeOff, Lock, Mail, LogOut, School, CalendarDays, BookOpen,
   ShieldCheck, LoaderCircle, CreditCard, Plus, Pencil, RefreshCw,
   CheckCircle2, XCircle, LayoutGrid, ArrowLeft, Building2, Users, Wallet, Gift, ClipboardList
 } from 'lucide-react';
@@ -21,6 +21,26 @@ const durationLabels = {
   6: 'Semestriel',
   12: 'Annuel'
 };
+
+// Emblème original inspiré des couleurs nationales et du livre scolaire.
+// Il ne reproduit pas le logo officiel du ministère.
+function EducationEmblem({ compact = false }) {
+  return (
+    <div style={{display:'inline-flex',alignItems:'center',gap:compact?7:10}}>
+      <div style={{width:compact?38:48,height:compact?38:48,borderRadius:compact?11:14,
+        background:'linear-gradient(145deg,#123b70,#1e5a96)',display:'grid',placeItems:'center',
+        border:'2px solid rgba(255,255,255,.75)',boxShadow:'0 3px 10px rgba(10,35,70,.18)',position:'relative'}}>
+        <BookOpen size={compact?20:26} color="#fff" strokeWidth={2.1}/>
+        <span style={{position:'absolute',bottom:3,left:7,right:7,height:3,borderRadius:3,
+          background:'linear-gradient(90deg,#00a3e0 0 33%,#f6d21a 33% 66%,#d9272e 66%)'}} />
+      </div>
+      {!compact && <div style={{display:'flex',flexDirection:'column',gap:2}}>
+        <strong style={{fontSize:12,letterSpacing:'.4px',color:'inherit'}}>ÉDUCATION RDC</strong>
+        <span style={{fontSize:10,opacity:.78}}>Identité éducative congolaise</span>
+      </div>}
+    </div>
+  );
+}
 
 export default function App() {
   const [email, setEmail] = useState('');
@@ -90,6 +110,7 @@ export default function App() {
     <main style={styles.page}>
       <section style={styles.card}>
         <div style={styles.logo}><GraduationCap size={42} /></div>
+        <EducationEmblem />
         <h1 style={styles.title}>Gestion Scolaire RDC</h1>
         <p style={styles.subtitle}>La gestion scolaire simplifiée en RDC</p>
         <div style={styles.brand}><School size={17} /> MR-PEN</div>
@@ -219,7 +240,7 @@ function SchoolDashboard({ profile, onLogout }) {
   return (
     <main style={styles.adminPage}>
       <header style={styles.adminHeader}><div style={styles.headerInner}>
-        <div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25} /></div><div><strong>Gestion Scolaire RDC</strong><span>Espace établissement</span></div></div>
+        <div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25} /></div><div><strong>Gestion Scolaire RDC</strong><span>Espace établissement · Mr-pen</span></div><EducationEmblem compact /></div>
         <button onClick={onLogout} style={styles.logoutButton}><LogOut size={17} /> Déconnexion</button>
       </div></header>
       <div style={styles.adminContent}>
@@ -235,11 +256,13 @@ function SchoolDashboard({ profile, onLogout }) {
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
         {activeSection === 'menu' ? <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>Menu de l’établissement</h2></div></div>
-          <div style={styles.schoolMenuGrid}>{schoolSections.map(item => (
-            <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} style={styles.schoolMenuCard}>
+          <div style={styles.schoolMenuGrid}>{schoolSections.map(item => {
+            const Icon = item.icon || School;
+            return <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} style={styles.schoolMenuCard}>
+              <span style={styles.schoolMenuIcon}><Icon size={23} strokeWidth={2.1}/></span>
               <strong>{item.title}</strong>
-            </button>
-          ))}</div>
+            </button>;
+          })}</div>
         </section> : <>
         <div style={styles.sectionToolbar}><button type="button" onClick={() => setActiveSection('menu')} style={styles.secondaryButton}><ArrowLeft size={16} /> Retour au menu</button><strong>{schoolSections.find(item => item.id === activeSection)?.title}</strong></div>
         {activeSection === 'subscription' && <section style={styles.panel}>
@@ -856,6 +879,7 @@ function AdminDashboard({ profile, onLogout }) {
           <div style={styles.headerBrand}>
             <div style={styles.smallLogo}><GraduationCap size={25} /></div>
             <div><strong>Gestion Scolaire RDC</strong><span>Administration Mr-pen</span></div>
+            <EducationEmblem compact />
           </div>
           <button onClick={onLogout} style={styles.logoutButton}><LogOut size={17} /> Déconnexion</button>
         </div>
@@ -2664,7 +2688,8 @@ const styles = {
   planActions: { display: 'flex', flexWrap: 'wrap', gap: '8px' },
   adminMenuGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '15px' },
   schoolMenuGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '14px' },
-  schoolMenuCard: { position: 'relative', overflow: 'hidden', minHeight: '112px', border: '1px solid #dbe5f2', borderTop: '4px solid #2563eb', borderRadius: '13px', background: 'linear-gradient(145deg, #ffffff 0%, #f5f8ff 100%)', padding: '18px 15px', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', color: '#16345b', cursor: 'pointer', boxShadow: '0 5px 16px rgba(18,59,112,.08)', transition: 'transform .18s ease, box-shadow .18s ease', fontSize: '14px', lineHeight: 1.45 },
+  schoolMenuCard: { position: 'relative', overflow: 'hidden', minHeight: '132px', border: '1px solid #dbe5f2', borderTop: '4px solid #2563eb', borderRadius: '15px', background: 'linear-gradient(145deg, #ffffff 0%, #f2f7ff 100%)', padding: '17px 13px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '11px', textAlign: 'center', color: '#16345b', cursor: 'pointer', boxShadow: '0 6px 18px rgba(18,59,112,.09)', transition: 'transform .18s ease, box-shadow .18s ease', fontSize: '14px', lineHeight: 1.45 },
+  schoolMenuIcon: { width: '46px', height: '46px', borderRadius: '14px', display: 'grid', placeItems: 'center', color: '#1d5b9b', background: 'linear-gradient(145deg,#e8f2ff,#d9eaff)', border: '1px solid #c9def8', flexShrink: 0 },
   adminMenuCard: { minHeight: '148px', border: '1px solid #e0e8f2', borderTop: '4px solid #3b82c4', borderRadius: '15px', background: 'linear-gradient(145deg, #fff 0%, #f6f9fe 100%)', padding: '19px 16px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: '11px', textAlign: 'left', color: '#172b4d', cursor: 'pointer', boxShadow: '0 5px 15px rgba(15,40,80,.06)' },
   adminMenuIcon: { width: '46px', height: '46px', borderRadius: '12px', background: '#eaf1fb', color: '#123b70', display: 'grid', placeItems: 'center' },
   sectionToolbar: { display: 'flex', alignItems: 'center', gap: '14px', background: '#fff', borderRadius: '12px', padding: '12px 15px', marginBottom: '14px' }
