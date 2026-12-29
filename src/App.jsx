@@ -220,8 +220,8 @@ function SchoolDashboard({ profile, onLogout }) {
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
         {activeSection === 'menu' ? <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>Menu de l’établissement</h2></div></div>
-          <div style={styles.adminMenuGrid}>{schoolSections.map(item => (
-            <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} style={styles.adminMenuCard}>
+          <div style={styles.schoolMenuGrid}>{schoolSections.map(item => (
+            <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} style={styles.schoolMenuCard}>
               <strong>{item.title}</strong>
             </button>
           ))}</div>
@@ -2642,6 +2642,8 @@ const styles = {
   prices: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', background: '#f8fafc', borderRadius: '8px', padding: '12px', margin: '13px 0' },
   planActions: { display: 'flex', flexWrap: 'wrap', gap: '8px' },
   adminMenuGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '13px' },
+  schoolMenuGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '14px' },
+  schoolMenuCard: { position: 'relative', overflow: 'hidden', minHeight: '112px', border: '1px solid #dbe5f2', borderTop: '4px solid #2563eb', borderRadius: '13px', background: 'linear-gradient(145deg, #ffffff 0%, #f5f8ff 100%)', padding: '18px 15px', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', color: '#16345b', cursor: 'pointer', boxShadow: '0 5px 16px rgba(18,59,112,.08)', transition: 'transform .18s ease, box-shadow .18s ease', fontSize: '14px', lineHeight: 1.45 },
   adminMenuCard: { minHeight: '145px', border: '1px solid #dbe4f0', borderRadius: '14px', background: '#fff', padding: '18px 14px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: '10px', textAlign: 'left', color: '#172b4d', cursor: 'pointer', boxShadow: '0 3px 12px rgba(15,40,80,.04)' },
   adminMenuIcon: { width: '46px', height: '46px', borderRadius: '12px', background: '#eaf1fb', color: '#123b70', display: 'grid', placeItems: 'center' },
   sectionToolbar: { display: 'flex', alignItems: 'center', gap: '14px', background: '#fff', borderRadius: '12px', padding: '12px 15px', marginBottom: '14px' }
