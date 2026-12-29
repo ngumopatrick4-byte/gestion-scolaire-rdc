@@ -1308,10 +1308,7 @@ function TrialManagement() {
   const [loadingSchools, setLoadingSchools] = useState(false);
   const [plans, setPlans] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
-  const [schoolId, setSchoolId] = useState(profile.school_id || '');
-  const [studentsForParent, setStudentsForParent] = useState([]);
-  const [studentId, setStudentId] = useState('');
-  const [relationship, setRelationship] = useState('Parent / responsable');
+  const [schoolId, setSchoolId] = useState('');
   const [planId, setPlanId] = useState('');
   const [days, setDays] = useState(30);
   const [loading, setLoading] = useState(true);
@@ -2799,7 +2796,10 @@ function UserManagement({ profile }) {
   const [schoolSubscriptions, setSchoolSubscriptions] = useState([]);
   const [loadingSchools, setLoadingSchools] = useState(false);
   const [mode, setMode] = useState(isSuper ? 'create_school' : 'create_staff');
-  const [schoolId, setSchoolId] = useState('');
+  const [schoolId, setSchoolId] = useState(profile.school_id || '');
+  const [studentsForParent, setStudentsForParent] = useState([]);
+  const [studentId, setStudentId] = useState('');
+  const [relationship, setRelationship] = useState('Parent / responsable');
   const [schoolName, setSchoolName] = useState('');
   const [schoolType, setSchoolType] = useState('secondaire');
   const [fullName, setFullName] = useState('');
