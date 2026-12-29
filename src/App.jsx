@@ -1533,7 +1533,7 @@ function SchoolDashboard({ profile, onLogout }) {
   const [planView, setPlanView] = useState('offers');
   const [schoolName, setSchoolName] = useState('');
   const canPay = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
-  const canViewSchoolFinance = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
+  const canViewSchoolFinance = ['chef_etablissement', 'comptable', 'percepteur', 'promoteur'].includes(profile.role);
   const canViewSubscription = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
   const roleWorkspace = {
     enseignant: { title: 'Espace enseignant', description: 'Votre espace professionnel est réservé à vos cours, vos classes, votre emploi du temps et au suivi de vos prestations.' },
@@ -1543,7 +1543,8 @@ function SchoolDashboard({ profile, onLogout }) {
     comptable: { title: 'Espace comptabilité', description: 'Votre espace est consacré au suivi comptable et aux opérations financières autorisées.' },
     charge_discipline: { title: 'Espace discipline', description: 'Votre espace est consacré au suivi de la discipline et aux dossiers autorisés par la direction.' },
     directeur_etudes: { title: 'Espace direction des études', description: 'Votre espace est consacré au suivi pédagogique et à l’organisation des enseignements.' },
-    chef_etablissement: { title: 'Espace chef d’établissement', description: 'Vous disposez des fonctions de direction et de supervision de votre établissement.' }
+    chef_etablissement: { title: 'Espace chef d’établissement', description: 'Vous disposez des fonctions de direction et de supervision de votre établissement.' },
+    promoteur: { title: 'Espace du promoteur', description: 'Vous suivez les activités et les résultats de votre établissement en consultation, sans remplacer les responsables opérationnels.' }
   }[profile.role] || { title: 'Espace établissement', description: 'Accès limité aux fonctions autorisées pour votre compte.' };
   const canManageTeam = profile.role === 'chef_etablissement';
   const canViewPersonnel = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
@@ -4313,6 +4314,7 @@ function UserManagement({ profile }) {
             <input style={styles.textInput} value={phone} onChange={e=>setPhone(e.target.value)} /></div>
           {mode === 'create_staff' && <div style={styles.field}><label style={styles.label}>Fonction au sein de l’établissement *</label>
             <select style={styles.textInput} value={role} onChange={e=>setRole(e.target.value)} required>
+              {isSuper && <option value="promoteur">Promoteur / propriétaire de l’établissement</option>}
               <option value="directeur_etudes">Directeur des études</option>
               <option value="comptable">Comptable</option>
               <option value="percepteur">Percepteur</option>
