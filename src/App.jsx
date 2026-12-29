@@ -4296,7 +4296,7 @@ function StaffManagement({ profile }) {
       prenom: prenom.trim() || null, sexe: sexe || null,
       date_naissance: dateNaissance || null, telephone: telephone.trim() || null,
       email: email.trim() || null, adresse: adresse.trim() || null,
-      fonction, academic_grade: fonction === 'enseignant' ? (academicGrade.trim() || null) : null, type_engagement: typeEngagement,
+      fonction, academic_grade: academicGrade.trim() || null, type_engagement: typeEngagement,
       date_prise_service: datePriseService || null, statut
     };
     let result;
@@ -4357,7 +4357,7 @@ function StaffManagement({ profile }) {
           <div style={styles.field}><label style={styles.label}>Adresse e-mail</label><input type="email" style={styles.textInput} value={email} onChange={e=>setEmail(e.target.value)} /></div>
           <div style={styles.field}><label style={styles.label}>Adresse / quartier</label><input style={styles.textInput} value={adresse} onChange={e=>setAdresse(e.target.value)} /></div>
           {canEdit ? <div style={styles.field}><label style={styles.label}>Fonction *</label><select style={styles.textInput} value={fonction} onChange={e=>setFonction(e.target.value)}><option value="enseignant">Enseignant</option><option value="directeur_etudes">Directeur des études</option><option value="chef_etablissement">Chef d’établissement</option><option value="charge_discipline">Chargé de discipline</option><option value="comptable">Comptable</option><option value="percepteur">Percepteur</option><option value="secretaire">Secrétaire</option><option value="autre">Autre</option></select></div> : <div style={styles.field}><label style={styles.label}>Fonction</label><input style={styles.textInput} value="Enseignant" disabled /></div>}
-          {fonction === 'enseignant' && <div style={styles.field}><label style={styles.label}>Grade académique</label><input style={styles.textInput} value={academicGrade} onChange={e=>setAcademicGrade(e.target.value)} placeholder="Ex. Gradué, Licencié, Master, Docteur" /></div>}
+          {<div style={styles.field}><label style={styles.label}>Grade académique / diplôme</label><select style={styles.textInput} value={academicGrade} onChange={e=>setAcademicGrade(e.target.value)}><option value="">Choisir le diplôme</option>{academicGrade && !['Diplôme d’État','Gradué','Licencié'].includes(academicGrade) && <option value={academicGrade}>{academicGrade}</option>}<option value="Diplôme d’État">Diplôme d’État</option><option value="Gradué">Gradué</option><option value="Licencié">Licencié</option></select></div>}
           <div style={styles.field}><label style={styles.label}>Type d’engagement</label><select style={styles.textInput} value={typeEngagement} onChange={e=>setTypeEngagement(e.target.value)}><option value="permanent">Permanent</option><option value="temporaire">Temporaire</option><option value="journalier">Journalier</option></select></div>
           <div style={styles.field}><label style={styles.label}>Date de prise de service</label><input type="date" style={styles.textInput} value={datePriseService} onChange={e=>setDatePriseService(e.target.value)} /></div>
           <div style={styles.field}><label style={styles.label}>Statut</label><select style={styles.textInput} value={statut} onChange={e=>setStatut(e.target.value)}><option value="actif">Actif</option><option value="suspendu">Suspendu</option><option value="sorti">Sorti de l’établissement</option></select></div>
