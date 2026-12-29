@@ -1864,6 +1864,8 @@ function PayrollWorkspace({ profile }) {
   }
   async function savePayroll(){
     if(!preview.length){setError('Calculez d’abord la paie.');return;}
+    const invalidRows=preview.filter(x=>Number(x.net_pay)<0 || Number(x.total_deductions)>Number(x.gross));
+    if(invalidRows.length){setError('Enregistrement bloqué : les retenues dépassent le salaire brut pour '+invalidRows.map(x=>x.staff_name).join(', ')+'. Corrigez les retenues ou le salaire avant de continuer.');return;}
     setSaving(true);setError('');setNotice('');
     const {data:existingRun,error:checkError}=await supabase.from('payroll_runs').select('id,status')
       .eq('school_uuid',profile.school_id).eq('payroll_month',month).maybeSingle();
