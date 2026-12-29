@@ -1635,6 +1635,209 @@ function PromoterOverviewWorkspace({ profile }) {
   </section>;
 }
 
+
+function PayrollWorkspace({ profile }) {
+  const canManage = profile.role === 'chef_etablissement';
+  const [month,setMonth]=useState(new Date().toISOString().slice(0,7)+'-01');
+  const [staff,setStaff]=useState([]);
+  const [settings,setSettings]=useState({});
+  const [rules,setRules]=useState([]);
+  const [primes,setPrimes]=useState([]);
+  const [hours,setHours]=useState({});
+  const [children,setChildren]=useState({});
+  const [newRule,setNewRule]=useState({label:'',rule_type:'fixed',amount:'',percentage:'',calculation_base:'gross'});
+  const [newPrime,setNewPrime]=useState({staff_id:'',label:'Prime',amount:'',reason:''});
+  const [loading,setLoading]=useState(true);
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+  const [preview,setPreview]=useState([]);
+  const [activeTab,setActiveTab]=useState('pay');
+
+  const money=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
+  const monthEnd=()=>{
+    const d=new Date(month+'T00:00:00');d.setMonth(d.getMonth()+1);return d.toISOString().slice(0,10);
+  };
+  async function load(){
+    setLoading(true);setError('');setNotice('');
+    const [sr,pr,rr,primeR,ar]=await Promise.all([
+      supabase.from('staff').select('id,profile_id,matricule,nom,post_nom,prenom,fonction,academic_grade,statut').eq('school_uuid',profile.school_id).eq('statut','actif').order('nom'),
+      supabase.from('staff_pay_settings').select('*').eq('school_uuid',profile.school_id),
+      supabase.from('payroll_deduction_rules').select('*').eq('school_uuid',profile.school_id).order('created_at'),
+      supabase.from('payroll_primes').select('*').eq('school_uuid',profile.school_id).eq('payroll_month',month),
+      supabase.from('teacher_assignments').select('id,staff_id').eq('school_uuid',profile.school_id).eq('is_active',true)
+    ]);
+    const failed=[sr,pr,rr,primeR,ar].find(x=>x.error);
+    if(failed){setError('Chargement du module de paie impossible : '+failed.error.message);setLoading(false);return;}
+    const people=sr.data||[];setStaff(people);
+    const sm={};(pr.data||[]).forEach(x=>sm[String(x.staff_id)]=x);setSettings(sm);
+    setRules(rr.data||[]);setPrimes(primeR.data||[]);
+    const assignmentIds=(ar.data||[]).map(x=>x.id);
+    const staffByAssignment=new Map((ar.data||[]).map(x=>[x.id,String(x.staff_id)]));
+    let h={};
+    if(assignmentIds.length){
+      const {data:daily,error:de}=await supabase.from('teacher_daily_services').select('assignment_id,hours_worked,attendance_date,status')
+        .eq('school_uuid',profile.school_id).gte('attendance_date',month).lt('attendance_date',monthEnd()).eq('status','present').in('assignment_id',assignmentIds);
+      if(de){setError('Lecture des heures prestées impossible : '+de.message);setLoading(false);return;}
+      (daily||[]).forEach(x=>{const id=staffByAssignment.get(x.assignment_id);if(id)h[id]=(h[id]||0)+Number(x.hours_worked||0);});
+    }
+    setHours(h);
+    const profileIds=people.map(x=>x.profile_id).filter(Boolean);
+    let ch={};
+    if(profileIds.length){
+      const {data:links,error:le}=await supabase.from('student_guardians').select('profile_id,student_id')
+        .eq('school_uuid',profile.school_id).in('profile_id',profileIds);
+      if(le){setError('Lecture des enfants du personnel impossible : '+le.message);setLoading(false);return;}
+      (links||[]).forEach(x=>ch[String(x.profile_id)]=(ch[String(x.profile_id)]||0)+1);
+    }
+    const countByStaff={};people.forEach(x=>countByStaff[String(x.id)]=x.profile_id?(ch[String(x.profile_id)]||0):0);
+    setChildren(countByStaff);
+    setLoading(false);
+  }
+  useEffect(()=>{load();},[month,profile.school_id]);
+
+  function payBase(person){
+    const cfg=settings[String(person.id)]||{};
+    const type=cfg.pay_type||'hourly';
+    const hrs=Number(hours[String(person.id)]||0);
+    const rate=Number(type==='fixed'?cfg.monthly_salary:cfg.hourly_rate)||0;
+    const salary=type==='fixed'?rate:hrs*rate;
+    const prime=primes.filter(x=>String(x.staff_id)===String(person.id)).reduce((s,x)=>s+Number(x.amount||0),0);
+    return {type,hrs,rate,salary,prime,gross:salary+prime};
+  }
+  function compute(){
+    const rows=staff.map(person=>{
+      const base=payBase(person);const count=children[String(person.id)]||0;const details=[];
+      rules.filter(x=>x.is_active).forEach(rule=>{
+        let amount=0;
+        if(rule.rule_type==='fixed')amount=Number(rule.amount||0);
+        if(rule.rule_type==='per_child')amount=Number(rule.amount||0)*count;
+        if(rule.rule_type==='percent')amount=(Number(rule.percentage||0)/100)*(rule.calculation_base==='salary'?base.salary:base.gross);
+        if(amount>0)details.push({label:rule.label,amount:Number(amount.toFixed(2))});
+      });
+      const total=details.reduce((s,x)=>s+x.amount,0);
+      return {staff_id:person.id,staff_name:[person.nom,person.post_nom,person.prenom].filter(Boolean).join(' '),
+        qualification:person.academic_grade||person.fonction||'',hours_worked:base.hrs,rate:base.rate,
+        salary:base.salary,prime:base.prime,gross:base.gross,deductions:details,
+        total_deductions:total,net_pay:base.gross-total};
+    });
+    setPreview(rows);
+  }
+  async function saveSettings(){
+    if(!canManage)return;
+    setSaving(true);setError('');setNotice('');
+    const rows=staff.map(p=>{const x=settings[String(p.id)]||{};return {
+      school_uuid:profile.school_id,staff_id:p.id,pay_type:x.pay_type||'hourly',
+      hourly_rate:Number(x.hourly_rate||0),monthly_salary:Number(x.monthly_salary||0),
+      updated_by:profile.id,updated_at:new Date().toISOString()
+    };});
+    const {error:e}=await supabase.from('staff_pay_settings').upsert(rows,{onConflict:'school_uuid,staff_id'});
+    if(e)setError('Enregistrement des paramètres salariaux impossible : '+e.message);
+    else setNotice('Paramètres salariaux enregistrés pour cet établissement.');
+    setSaving(false);await load();
+  }
+  async function addRule(e){
+    e.preventDefault();if(!canManage)return;
+    if(!newRule.label.trim()){setError('Donnez un nom à la rubrique.');return;}
+    setSaving(true);setError('');setNotice('');
+    const payload={school_uuid:profile.school_id,label:newRule.label.trim(),rule_type:newRule.rule_type,
+      amount:Number(newRule.amount||0),percentage:Number(newRule.percentage||0),
+      calculation_base:newRule.calculation_base,is_active:true,created_by:profile.id};
+    const {error:e2}=await supabase.from('payroll_deduction_rules').insert(payload);
+    if(e2)setError('Ajout de la rubrique impossible : '+e2.message);
+    else{setNewRule({label:'',rule_type:'fixed',amount:'',percentage:'',calculation_base:'gross'});setNotice('Rubrique ajoutée à la politique de retenues de votre école.');}
+    setSaving(false);await load();
+  }
+  async function toggleRule(rule){
+    if(!canManage)return;
+    const {error:e}=await supabase.from('payroll_deduction_rules').update({is_active:!rule.is_active,updated_at:new Date().toISOString()})
+      .eq('id',rule.id).eq('school_uuid',profile.school_id);
+    if(e)setError('Modification impossible : '+e.message);else await load();
+  }
+  async function addPrime(e){
+    e.preventDefault();if(!canManage)return;
+    if(!newPrime.staff_id||Number(newPrime.amount)<=0){setError('Choisissez un bénéficiaire et un montant de prime valide.');return;}
+    setSaving(true);setError('');setNotice('');
+    const {error:e2}=await supabase.from('payroll_primes').insert({school_uuid:profile.school_id,
+      staff_id:Number(newPrime.staff_id),payroll_month:month,label:newPrime.label.trim()||'Prime',
+      amount:Number(newPrime.amount),reason:newPrime.reason.trim()||null,decided_by:profile.id});
+    if(e2)setError('Enregistrement de la prime impossible : '+e2.message);
+    else{setNewPrime({staff_id:'',label:'Prime',amount:'',reason:''});setNotice('Prime décidée et enregistrée par le chef d’établissement.');}
+    setSaving(false);await load();
+  }
+  async function savePayroll(){
+    if(!preview.length){setError('Calculez d’abord la paie.');return;}
+    setSaving(true);setError('');setNotice('');
+    const {data:run,error:runError}=await supabase.from('payroll_runs').upsert({
+      school_uuid:profile.school_id,payroll_month:month,status:'draft',created_by:profile.id
+    },{onConflict:'school_uuid,payroll_month'}).select('id,status').single();
+    if(runError){setError('Création de la paie impossible : '+runError.message);setSaving(false);return;}
+    if(run.status==='validated'){setError('Cette paie est déjà validée et ne peut plus être remplacée.');setSaving(false);return;}
+    const rows=preview.map(x=>({...x,school_uuid:profile.school_id,payroll_run_id:run.id}));
+    const {error:itemError}=await supabase.from('payroll_items').upsert(rows,{onConflict:'payroll_run_id,staff_id'});
+    if(itemError)setError('Enregistrement des fiches de paie impossible : '+itemError.message);
+    else setNotice('Brouillon de paie enregistré. Les montants sont conservés pour ce mois.');
+    setSaving(false);
+  }
+  function printPayroll(){
+    if(!preview.length){setError('Calculez la paie avant impression.');return;}
+    printWorkspaceReport({schoolName:'Établissement scolaire',title:'FICHE DE PAIE COLLECTIVE',
+      subtitle:'Mois : '+new Date(month+'T00:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'}),
+      headers:['N°','Nom et post-nom','Qualification','H/mois','Taux','Salaire','Prime','Total brut','Retenues','Net à payer'],
+      rows:preview.map((x,i)=>[i+1,x.staff_name,x.qualification,x.hours_worked,money(x.rate),money(x.salary),money(x.prime),money(x.gross),
+        x.deductions.map(d=>d.label+': '+money(d.amount)).join(' | ')+' = '+money(x.total_deductions),money(x.net_pay)]),
+      orientation:'landscape',signatureBlocks:['Le Comptable','Le Chef d’établissement']});
+  }
+  return <section style={styles.panel}>
+    <div style={styles.panelTitle}><div><h2>Gestion de la paie</h2><p>Les données de personnel et les heures sont récupérées automatiquement. Les retenues et les primes suivent les décisions de votre établissement.</p></div>
+      <button type="button" onClick={load} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+    <div style={styles.field}><label style={styles.label}>Mois de paie</label><input type="month" style={styles.textInput} value={month.slice(0,7)} onChange={e=>{setMonth(e.target.value+'-01');setPreview([]);}}/></div>
+    {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
+    <div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'14px 0'}}>
+      <button type="button" onClick={()=>setActiveTab('pay')} style={activeTab==='pay'?styles.primaryButton:styles.secondaryButton}>Fiche collective</button>
+      <button type="button" onClick={()=>setActiveTab('settings')} style={activeTab==='settings'?styles.primaryButton:styles.secondaryButton}>Paramètres salariaux</button>
+      <button type="button" onClick={()=>setActiveTab('deductions')} style={activeTab==='deductions'?styles.primaryButton:styles.secondaryButton}>Retenues de l’école</button>
+      <button type="button" onClick={()=>setActiveTab('primes')} style={activeTab==='primes'?styles.primaryButton:styles.secondaryButton}>Primes</button>
+    </div>
+    {loading?<p style={styles.muted}>Chargement des données de paie...</p>:<>
+    {activeTab==='settings'&&<div><h3>Rémunération du personnel</h3><p style={styles.planDescription}>Le taux horaire ou le salaire mensuel est fixé pour chaque agent. Les heures prestées sont reprises du cahier validé par la direction des études.</p>
+      <div style={styles.planList}>{staff.map(p=>{const x=settings[String(p.id)]||{};return <article key={p.id} style={styles.planCard}>
+        <strong>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</strong><p style={styles.planDescription}>{p.academic_grade||p.fonction||'Personnel'} · {money(hours[String(p.id)]||0)} heure(s) prestée(s) ce mois</p>
+        <div style={styles.formGrid}><div style={styles.field}><label style={styles.label}>Mode de rémunération</label><select disabled={!canManage} style={styles.textInput} value={x.pay_type||'hourly'} onChange={e=>setSettings(v=>({...v,[String(p.id)]:{...v[String(p.id)],pay_type:e.target.value}}))}><option value="hourly">À l’heure</option><option value="fixed">Salaire mensuel fixe</option></select></div>
+        {(x.pay_type||'hourly')==='hourly'?<div style={styles.field}><label style={styles.label}>Taux horaire (CDF)</label><input disabled={!canManage} type="number" min="0" style={styles.textInput} value={x.hourly_rate??''} onChange={e=>setSettings(v=>({...v,[String(p.id)]:{...v[String(p.id)],hourly_rate:e.target.value}}))}/></div>:<div style={styles.field}><label style={styles.label}>Salaire mensuel (CDF)</label><input disabled={!canManage} type="number" min="0" style={styles.textInput} value={x.monthly_salary??''} onChange={e=>setSettings(v=>({...v,[String(p.id)]:{...v[String(p.id)],monthly_salary:e.target.value}}))}/></div>}</div>
+      </article>;})}</div>
+      {canManage&&<button type="button" disabled={saving} onClick={saveSettings} style={styles.primaryButton}>Enregistrer les rémunérations</button>}
+      {!canManage&&<p style={styles.note}>Consultation uniquement. Seul le chef d’établissement modifie les paramètres salariaux.</p>}
+    </div>}
+    {activeTab==='deductions'&&<div><h3>Rubriques de retenues propres à l’établissement</h3><p style={styles.planDescription}>Aucun montant ni taux n’est imposé par Mr-pen. Chaque école crée ses propres rubriques et leurs règles de calcul.</p>
+      {canManage&&<form onSubmit={addRule} style={styles.planCard}><div style={styles.formGrid}>
+        <div style={styles.field}><label style={styles.label}>Nom de la rubrique</label><input style={styles.textInput} value={newRule.label} onChange={e=>setNewRule(v=>({...v,label:e.target.value}))} placeholder="Ex. Mutualité, IPR, Fête..." required/></div>
+        <div style={styles.field}><label style={styles.label}>Mode de calcul</label><select style={styles.textInput} value={newRule.rule_type} onChange={e=>setNewRule(v=>({...v,rule_type:e.target.value}))}><option value="fixed">Montant fixe mensuel</option><option value="per_child">Montant par enfant</option><option value="percent">Pourcentage</option></select></div>
+        {newRule.rule_type!=='percent'?<div style={styles.field}><label style={styles.label}>Montant (CDF)</label><input type="number" min="0" step="0.01" style={styles.textInput} value={newRule.amount} onChange={e=>setNewRule(v=>({...v,amount:e.target.value}))} required/></div>:<><div style={styles.field}><label style={styles.label}>Pourcentage (%)</label><input type="number" min="0" step="0.0001" style={styles.textInput} value={newRule.percentage} onChange={e=>setNewRule(v=>({...v,percentage:e.target.value}))} required/></div><div style={styles.field}><label style={styles.label}>Base de calcul</label><select style={styles.textInput} value={newRule.calculation_base} onChange={e=>setNewRule(v=>({...v,calculation_base:e.target.value}))}><option value="gross">Total brut</option><option value="salary">Salaire hors prime</option></select></div></>}
+      </div><button disabled={saving} style={styles.primaryButton}>Ajouter cette retenue</button></form>}
+      <div style={styles.planList}>{rules.map(rule=><article key={rule.id} style={styles.planCard}><div style={styles.planTop}><strong>{rule.label}</strong><span style={rule.is_active?styles.activeBadge:styles.inactiveBadge}>{rule.is_active?'Active':'Désactivée'}</span></div>
+        <p style={styles.planDescription}>{rule.rule_type==='fixed'?'Montant fixe : '+money(rule.amount)+' CDF':rule.rule_type==='per_child'?'Par enfant : '+money(rule.amount)+' CDF':'Pourcentage : '+rule.percentage+' % sur '+(rule.calculation_base==='salary'?'le salaire':'le total brut')}</p>
+        {canManage&&<button type="button" onClick={()=>toggleRule(rule)} style={styles.secondaryButton}>{rule.is_active?'Désactiver':'Réactiver'}</button>}</article>)}</div>
+    </div>}
+    {activeTab==='primes'&&<div><h3>Primes décidées par le chef d’établissement</h3><p style={styles.planDescription}>Les primes ne sont jamais attribuées automatiquement. Le chef d’établissement choisit le bénéficiaire, le montant et le motif pour le mois choisi.</p>
+      {canManage&&<form onSubmit={addPrime} style={styles.planCard}><div style={styles.formGrid}>
+        <div style={styles.field}><label style={styles.label}>Bénéficiaire</label><select required style={styles.textInput} value={newPrime.staff_id} onChange={e=>setNewPrime(v=>({...v,staff_id:e.target.value}))}><option value="">Choisir un agent</option>{staff.map(p=><option key={p.id} value={p.id}>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</option>)}</select></div>
+        <div style={styles.field}><label style={styles.label}>Nom de la prime</label><input style={styles.textInput} value={newPrime.label} onChange={e=>setNewPrime(v=>({...v,label:e.target.value}))}/></div>
+        <div style={styles.field}><label style={styles.label}>Montant (CDF)</label><input type="number" min="1" style={styles.textInput} value={newPrime.amount} onChange={e=>setNewPrime(v=>({...v,amount:e.target.value}))} required/></div>
+        <div style={styles.field}><label style={styles.label}>Motif</label><input style={styles.textInput} value={newPrime.reason} onChange={e=>setNewPrime(v=>({...v,reason:e.target.value}))} placeholder="Motif facultatif"/></div>
+      </div><button disabled={saving} style={styles.primaryButton}>Enregistrer la prime décidée</button></form>}
+      {primes.length===0?<div style={styles.empty}>Aucune prime enregistrée pour ce mois.</div>:<div style={styles.planList}>{primes.map(p=><article key={p.id} style={styles.planCard}><strong>{staff.find(x=>String(x.id)===String(p.staff_id))?.nom||'Agent'} — {p.label}</strong><p style={styles.planDescription}>{money(p.amount)} CDF · {p.reason||'Sans motif précisé'}</p></article>)}</div>}
+      {!canManage&&<p style={styles.note}>Consultation uniquement : seul le chef d’établissement décide des primes.</p>}
+    </div>}
+    {activeTab==='pay'&&<div><div style={styles.formGrid}><article style={styles.planCard}><strong>{staff.length}</strong><p style={styles.planDescription}>Personnel actif</p></article><article style={styles.planCard}><strong>{money(Object.values(hours).reduce((a,b)=>a+b,0))} h</strong><p style={styles.planDescription}>Heures prestées</p></article><article style={styles.planCard}><strong>{money(preview.reduce((s,x)=>s+x.gross,0))} CDF</strong><p style={styles.planDescription}>Total brut calculé</p></article><article style={styles.planCard}><strong>{money(preview.reduce((s,x)=>s+x.net_pay,0))} CDF</strong><p style={styles.planDescription}>Net total à payer</p></article></div>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'12px 0'}}><button type="button" onClick={compute} style={styles.primaryButton}>Calculer la paie</button><button type="button" disabled={!preview.length||saving} onClick={savePayroll} style={styles.secondaryButton}>Enregistrer le brouillon</button><button type="button" disabled={!preview.length} onClick={printPayroll} style={styles.secondaryButton}>Imprimer la fiche collective</button></div>
+      {preview.length>0&&<div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12,minWidth:900}}><thead><tr>{['N°','Nom et post-nom','Qualification','H/mois','Taux','Salaire','Prime','Total brut','Total retenues','Net à payer'].map(x=><th key={x} style={{padding:8,borderBottom:'2px solid #cbd5e1',textAlign:'left'}}>{x}</th>)}</tr></thead><tbody>{preview.map((x,i)=><tr key={x.staff_id}>{[i+1,x.staff_name,x.qualification,x.hours_worked,money(x.rate),money(x.salary),money(x.prime),money(x.gross),money(x.total_deductions),money(x.net_pay)].map((v,j)=><td key={j} style={{padding:8,borderBottom:'1px solid #e2e8f0'}}>{v}</td>)}</tr>)}</tbody></table></div>}
+      <p style={styles.note}>Les enfants sont comptés à partir des rattachements officiels dans student_guardians. Les heures proviennent des prestations marquées « Présent » dans le cahier mensuel. Les paramètres de retenue sont propres à cet établissement.</p>
+    </div>}
+    </>}
+  </section>;
+}
+
 function SchoolDashboard({ profile, onLogout }) {
   const [plans, setPlans] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
@@ -1667,6 +1870,7 @@ function SchoolDashboard({ profile, onLogout }) {
     promoteur: { title: 'Espace du promoteur', description: 'Vous suivez les activités et les résultats de votre établissement en consultation, sans remplacer les responsables opérationnels.' }
   }[profile.role] || { title: 'Espace établissement', description: 'Accès limité aux fonctions autorisées pour votre compte.' };
   const canManageTeam = profile.role === 'chef_etablissement';
+  const canViewPayroll = ['chef_etablissement','comptable'].includes(profile.role);
   const canViewPersonnel = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
   const canManageAcademics = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
   const canViewServiceBook = ['chef_etablissement', 'directeur_etudes', 'comptable'].includes(profile.role);
@@ -1683,6 +1887,7 @@ function SchoolDashboard({ profile, onLogout }) {
     ...(canManageAcademics ? [{ id: 'bulletins', title: 'Bulletins et moyennes', description: 'Consulter les moyennes périodiques par classe et par élève', icon: ClipboardList }] : []),
     ...(canViewServiceBook ? [{ id: 'service_book', title: 'Cahier de suivi des prestations', description: 'Enregistrer les présences et les heures réellement prestées', icon: ClipboardList }] : []),
     ...(canViewSchoolFinance ? [{ id: 'school_finance', title: 'Comptabilité scolaire', description: 'Frais des élèves, versements, validations et rapports', icon: Wallet }] : []),
+    ...(canViewPayroll ? [{ id: 'payroll', title: 'Gestion de la paie', description: 'Calculer les salaires, configurer les retenues et gérer les primes', icon: Wallet }] : []),
     ...(canManageTeam ? [{ id: 'school_settings', title: 'Profil de l’établissement', description: 'Choisir et modifier le type d’école', icon: Building2 }] : []),
     ...(canViewSubscription ? [{ id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard }] : []),
     ...(canPay ? [{ id: 'plans', title: 'Forfaits et paiement', description: 'Voir les tarifs et déclarer un paiement', icon: Wallet }] : []),
@@ -1844,6 +2049,7 @@ function SchoolDashboard({ profile, onLogout }) {
         {activeSection === 'service_book' && canViewServiceBook && <TeacherServiceBook profile={profile} />}
         {activeSection === 'promoter_overview' && profile.role === 'promoteur' && <PromoterOverviewWorkspace profile={profile} />}
         {activeSection === 'school_finance' && canViewSchoolFinance && <SchoolFinanceWorkspace profile={profile} />}
+        {activeSection === 'payroll' && canViewPayroll && <PayrollWorkspace profile={profile} />}
         {activeSection === 'school_settings' && canManageTeam && <SchoolTypeSettings profile={profile} />}
         </>}
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
