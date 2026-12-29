@@ -1351,6 +1351,12 @@ function SchoolFinanceWorkspace({ profile }) {
   const [students,setStudents]=useState([]);
   const [charges,setCharges]=useState([]);
   const [payments,setPayments]=useState([]);
+  const [installmentSchedules,setInstallmentSchedules]=useState([]);
+  const [scheduleClassId,setScheduleClassId]=useState('');
+  const [scheduleNumber,setScheduleNumber]=useState('1');
+  const [scheduleTitle,setScheduleTitle]=useState('Frais scolaires');
+  const [scheduleAmount,setScheduleAmount]=useState('');
+  const [scheduleDueDate,setScheduleDueDate]=useState('');
   const [remittances,setRemittances]=useState([]);
   const [remittanceActions,setRemittanceActions]=useState([]);
   const [remittanceAmount,setRemittanceAmount]=useState('');
@@ -1385,17 +1391,18 @@ function SchoolFinanceWorkspace({ profile }) {
   async function loadFinance(){
     if(!profile.school_id)return;
     setLoading(true);setError('');setNotice('');
-    const [schoolResult,yearResult,classResult,enrollmentResult,chargeResult,paymentResult,remittanceResult,remittanceActionResult]=await Promise.all([
+    const [schoolResult,yearResult,classResult,enrollmentResult,chargeResult,paymentResult,remittanceResult,remittanceActionResult,scheduleResult]=await Promise.all([
       supabase.from('schools').select('name,logo_url').eq('school_uuid',profile.school_id).maybeSingle(),
       supabase.from('school_years').select('id,name,is_current').eq('school_uuid',profile.school_id).order('start_date',{ascending:false}),
-      supabase.from('classes').select('id,name,school_year_id').eq('school_uuid',profile.school_id).order('name'),
+      supabase.from('classes').select('id,name,school_year_id,option').eq('school_uuid',profile.school_id).order('name'),
       supabase.from('enrollments').select('student_id,class_id,school_year_id,status').eq('school_uuid',profile.school_id).eq('status','inscrit'),
-      supabase.from('student_fee_charges').select('id,student_id,school_year_id,fee_title,category,amount_due,currency,due_date,notes,created_at').eq('school_uuid',profile.school_id).order('created_at',{ascending:false}),
+      supabase.from('student_fee_charges').select('id,student_id,school_year_id,fee_title,category,amount_due,currency,due_date,notes,created_at,installment_schedule_id').eq('school_uuid',profile.school_id).order('created_at',{ascending:false}),
       supabase.from('student_fee_payments').select('id,charge_id,student_id,amount_paid,currency,payment_method,transaction_reference,payment_date,status,received_by,head_approved_by,head_approved_at,accountant_approved_by,accountant_approved_at,note').eq('school_uuid',profile.school_id).order('payment_date',{ascending:false}),
       supabase.from('cash_remittances').select('id,school_uuid,submitted_by,amount_declared,currency,period_from,period_to,note,created_at').eq('school_uuid',profile.school_id).order('created_at',{ascending:false}),
-      supabase.from('cash_remittance_actions').select('id,school_uuid,remittance_id,action_type,action_by,amount_received,note,created_at').eq('school_uuid',profile.school_id).order('created_at',{ascending:false})
+      supabase.from('cash_remittance_actions').select('id,school_uuid,remittance_id,action_type,action_by,amount_received,note,created_at').eq('school_uuid',profile.school_id).order('created_at',{ascending:false}),
+      supabase.from('school_fee_installments').select('id,school_year_id,class_id,installment_no,title,amount,due_date,status,proposed_by,approved_by,approved_at').eq('school_uuid',profile.school_id).order('installment_no')
     ]);
-    const failed=[yearResult,classResult,enrollmentResult,chargeResult,paymentResult,remittanceResult,remittanceActionResult].find(x=>x.error);
+    const failed=[yearResult,classResult,enrollmentResult,chargeResult,paymentResult,remittanceResult,remittanceActionResult,scheduleResult].find(x=>x.error);
     if(failed){setError('Chargement de la comptabilité impossible : '+failed.error.message);setLoading(false);return;}
     const enrolledIds=[...new Set((enrollmentResult.data||[]).map(x=>x.student_id))];
     const studentResult=enrolledIds.length
@@ -1405,7 +1412,7 @@ function SchoolFinanceWorkspace({ profile }) {
     const enrollmentMap=new Map((enrollmentResult.data||[]).map(x=>[String(x.student_id),x]));
     const roster=(studentResult.data||[]).map(s=>({...s,class_id:enrollmentMap.get(String(s.id))?.class_id,school_year_id:enrollmentMap.get(String(s.id))?.school_year_id}));
     setSchool(schoolResult.data||null);setYears(yearResult.data||[]);setClasses(classResult.data||[]);
-    setStudents(roster);setCharges(chargeResult.data||[]);setPayments(paymentResult.data||[]);setRemittances(remittanceResult.data||[]);setRemittanceActions(remittanceActionResult.data||[]);
+    setStudents(roster);setCharges(chargeResult.data||[]);setPayments(paymentResult.data||[]);setInstallmentSchedules(scheduleResult.data||[]);setRemittances(remittanceResult.data||[]);setRemittanceActions(remittanceActionResult.data||[]);
     const currentYear=(yearResult.data||[]).find(y=>y.is_current)||(yearResult.data||[])[0];
     setSelectedYear(v=>v||String(currentYear?.id||''));
     setLoading(false);
@@ -1444,6 +1451,42 @@ function SchoolFinanceWorkspace({ profile }) {
     if(saveError)setError('Création des frais impossible : '+saveError.message);
     else{setNotice('Frais scolaire enregistré pour '+fullName(student)+'.');setFeeAmount('');setFeeNote('');await loadFinance();}
     setSaving(false);
+  }
+
+  async function proposeInstallment(e){
+    e.preventDefault();
+    if(!['comptable','chef_etablissement'].includes(profile.role)||!scheduleClassId||!selectedYear||!scheduleTitle.trim()||Number(scheduleAmount)<=0||!scheduleDueDate){
+      setError('Choisissez une classe, un numéro de tranche, un intitulé, un montant et une échéance valide.');return;
+    }
+    setSaving(true);setError('');setNotice('');
+    const {error:saveError}=await supabase.from('school_fee_installments').insert({
+      school_uuid:profile.school_id,school_year_id:Number(selectedYear),class_id:Number(scheduleClassId),
+      installment_no:Number(scheduleNumber),title:scheduleTitle.trim(),amount:Number(scheduleAmount),
+      due_date:scheduleDueDate,status:'pending',proposed_by:profile.id
+    });
+    if(saveError)setError('Proposition de tranche impossible : '+saveError.message);
+    else{setNotice('Tranche proposée. Elle sera appliquée aux élèves après approbation du préfet.');setScheduleAmount('');await loadFinance();}
+    setSaving(false);
+  }
+
+  async function approveInstallment(schedule){
+    if(profile.role!=='chef_etablissement'||schedule.status!=='pending')return;
+    const roster=students.filter(s=>String(s.class_id)===String(schedule.class_id)&&String(s.school_year_id)===String(schedule.school_year_id));
+    if(!roster.length){setError('Aucun élève inscrit dans cette classe pour cette année scolaire.');return;}
+    setSaving(true);setError('');setNotice('');
+    const rows=roster.map(student=>({
+      school_uuid:profile.school_id,student_id:student.id,school_year_id:schedule.school_year_id,
+      fee_title:schedule.title+' — tranche '+schedule.installment_no,category:'Frais scolaires',
+      amount_due:schedule.amount,currency:'CDF',due_date:schedule.due_date,
+      notes:'Échéancier de classe approuvé par le préfet.',created_by:profile.id,
+      installment_schedule_id:schedule.id
+    }));
+    const {error:chargeError}=await supabase.from('student_fee_charges').upsert(rows,{onConflict:'installment_schedule_id,student_id',ignoreDuplicates:true});
+    if(chargeError){setError('Application aux élèves impossible : '+chargeError.message);setSaving(false);return;}
+    const {error:updateError}=await supabase.from('school_fee_installments').update({status:'approved',approved_by:profile.id,approved_at:new Date().toISOString()}).eq('id',schedule.id).eq('status','pending');
+    if(updateError)setError('Les frais ont été créés, mais le statut de la proposition n’a pas pu être actualisé : '+updateError.message);
+    else setNotice('Tranche approuvée et appliquée à '+roster.length+' élève(s). Les échéances seront suivies dans les espaces percepteur et parents.');
+    await loadFinance();setSaving(false);
   }
 
   async function recordPayment(e){
@@ -1573,7 +1616,27 @@ function SchoolFinanceWorkspace({ profile }) {
       </article>}
 
       {canCreateCharges&&<article style={styles.planCard}>
-        <h3 style={{marginTop:0}}>1. Enregistrer les frais d’un élève</h3>
+        <h3 style={{marginTop:0}}>1. Calendrier des tranches par classe et option</h3>
+        <p style={styles.planDescription}>Le comptable propose les tranches pour la classe et l’année sélectionnées. Le préfet les approuve avant leur application aux élèves inscrits.</p>
+        <form onSubmit={proposeInstallment}>
+          <div style={styles.formGrid}>
+            <div style={styles.field}><label style={styles.label}>Classe / option</label><select required style={styles.textInput} value={scheduleClassId} onChange={e=>setScheduleClassId(e.target.value)}><option value="">Choisir une classe</option>{yearClasses.map(cl=><option key={cl.id} value={cl.id}>{cl.name}{cl.option?' · '+cl.option:''}</option>)}</select></div>
+            <div style={styles.field}><label style={styles.label}>Numéro de tranche</label><select style={styles.textInput} value={scheduleNumber} onChange={e=>setScheduleNumber(e.target.value)}>{[1,2,3,4,5,6].map(n=><option key={n} value={n}>{n}{n===1?'re':'e'} tranche</option>)}</select></div>
+            <div style={styles.field}><label style={styles.label}>Intitulé</label><input required style={styles.textInput} value={scheduleTitle} onChange={e=>setScheduleTitle(e.target.value)}/></div>
+            <div style={styles.field}><label style={styles.label}>Montant par élève (CDF)</label><input required type="number" min="1" step="0.01" style={styles.textInput} value={scheduleAmount} onChange={e=>setScheduleAmount(e.target.value)}/></div>
+            <div style={styles.field}><label style={styles.label}>Date limite</label><input required type="date" style={styles.textInput} value={scheduleDueDate} onChange={e=>setScheduleDueDate(e.target.value)}/></div>
+          </div>
+          <button type="submit" disabled={saving} style={styles.primaryButton}>Proposer cette tranche</button>
+        </form>
+        {installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)).length>0&&<div style={styles.planList}>{installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)).map(schedule=>{const cl=classById(schedule.class_id);return <article key={schedule.id} style={styles.planCard}>
+          <div style={styles.planTop}><strong>{cl?.name||'Classe'}{cl?.option?' · '+cl.option:''} — {schedule.title}</strong><span style={schedule.status==='approved'?styles.activeBadge:styles.pendingBadge}>{schedule.status==='approved'?'Approuvée':schedule.status==='rejected'?'Rejetée':'En attente du préfet'}</span></div>
+          <p style={styles.planDescription}>{schedule.installment_no}{schedule.installment_no===1?'re':'e'} tranche · {money(schedule.amount)} par élève · Échéance : {new Date(schedule.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</p>
+          {profile.role==='chef_etablissement'&&schedule.status==='pending'&&<button type="button" disabled={saving} onClick={()=>approveInstallment(schedule)} style={styles.primaryButton}>Approuver et appliquer aux élèves</button>}
+        </article>;})}</div>}
+      </article>}
+
+      {canCreateCharges&&<article style={styles.planCard}>
+        <h3 style={{marginTop:0}}>2. Enregistrer les frais d’un élève</h3>
         <form onSubmit={createCharge}>
           <div style={styles.field}><label style={styles.label}>Élève</label><select required style={styles.textInput} value={selectedStudent} onChange={e=>setSelectedStudent(e.target.value)}><option value="">Choisir un élève</option>{classStudents.map(s=><option key={s.id} value={s.id}>{fullName(s)} — {s.matricule||'Sans matricule'}{classById(s.class_id)?.name?' · '+classById(s.class_id).name:''}</option>)}</select></div>
           <div style={styles.formGrid}>
