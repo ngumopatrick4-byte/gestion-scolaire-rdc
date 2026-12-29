@@ -84,13 +84,10 @@ Deno.serve(async (req) => {
         .from("schools").select("school_uuid").eq("school_uuid", schoolId).maybeSingle();
       if (schoolError || !school) return json({ error: "Établissement introuvable." }, 404);
 
-      if (role === "parent") {
-        if (!["super_admin", "chef_etablissement"].includes(requester.role)) {
-          return json({ error: "Seul le Chef d’établissement ou le super administrateur peut créer un compte parent." }, 403);
-        }
+      if (role === "parent" || role === "eleve") {
         const studentId = Number(body.student_id);
         if (!Number.isSafeInteger(studentId) || studentId <= 0) {
-          return json({ error: "Veuillez sélectionner l’élève à rattacher à ce compte parent." }, 400);
+          return json({ error: role === "eleve" ? "Veuillez sélectionner l’élève auquel ce compte sera rattaché." : "Veuillez sélectionner l’élève à rattacher à ce compte parent." }, 400);
         }
         const { data: student, error: studentError } = await admin
           .from("students")
@@ -100,6 +97,12 @@ Deno.serve(async (req) => {
           .maybeSingle();
         if (studentError || !student) {
           return json({ error: "Élève introuvable dans cet établissement." }, 404);
+        }
+        if (role === "eleve") {
+          const { data: existingLink, error: linkCheckError } = await admin
+            .from("student_accounts").select("id").eq("student_id", studentId).maybeSingle();
+          if (linkCheckError) return json({ error: "Vérification du compte élève impossible : " + linkCheckError.message }, 400);
+          if (existingLink) return json({ error: "Cet élève possède déjà un compte personnel." }, 409);
         }
       }
     } else {
@@ -129,15 +132,24 @@ Deno.serve(async (req) => {
       const studentId = Number(body.student_id);
       const relationship = String(body.relationship || "Parent / responsable").trim().slice(0, 80);
       const { error: guardianError } = await admin.from("student_guardians").insert({
-        school_uuid: schoolId,
-        student_id: studentId,
-        profile_id: created.user.id,
+        school_uuid: schoolId, student_id: studentId, profile_id: created.user.id,
         relationship: relationship || "Parent / responsable",
       });
       if (guardianError) {
         await admin.from("Profiles").delete().eq("id", created.user.id);
         await admin.auth.admin.deleteUser(created.user.id);
         return json({ error: "Le compte parent n’a pas pu être rattaché à l’élève : " + guardianError.message }, 400);
+      }
+    }
+    if (mode === "create_staff" && role === "eleve") {
+      const studentId = Number(body.student_id);
+      const { error: linkError } = await admin.from("student_accounts").insert({
+        school_uuid: schoolId, student_id: studentId, profile_id: created.user.id,
+      });
+      if (linkError) {
+        await admin.from("Profiles").delete().eq("id", created.user.id);
+        await admin.auth.admin.deleteUser(created.user.id);
+        return json({ error: "Le compte élève n’a pas pu être rattaché à son dossier : " + linkError.message }, 400);
       }
     }
 
