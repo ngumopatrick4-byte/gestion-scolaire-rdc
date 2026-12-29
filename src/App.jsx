@@ -2718,6 +2718,12 @@ function UserManagement({ profile }) {
 
   useEffect(() => { loadSchools(); }, []);
 
+  // L'école de démonstration portant le nom de la plateforme n'est pas une école cliente.
+  const customerSchools = schools.filter(school =>
+    school.name?.trim().toLowerCase() !== 'gestion scolaire rdc - mr-pen' &&
+    school.email?.trim().toLowerCase() !== 'contact@mr-pen.com'
+  );
+
   async function submit(e) {
     e.preventDefault();
     setSaving(true); setError(''); setNotice('');
@@ -2743,12 +2749,12 @@ function UserManagement({ profile }) {
       </div>
       {isSuper && <section style={{...styles.planCard,marginBottom:20}}>
         <div style={styles.panelTitle}>
-          <div><h3>Établissements enregistrés ({schools.length})</h3><p>Consultez les écoles, leurs responsables et leur situation d’abonnement.</p></div>
+          <div><h3>Établissements enregistrés ({customerSchools.length})</h3><p>Consultez les écoles, leurs responsables et leur situation d’abonnement.</p></div>
           <button type="button" onClick={loadSchools} disabled={loadingSchools} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
         </div>
         {loadingSchools ? <p style={styles.muted}>Chargement des établissements...</p> :
-          schools.length === 0 ? <div style={styles.empty}>Aucun établissement enregistré.</div> :
-          <div style={styles.planList}>{schools.map(school => {
+          customerSchools.length === 0 ? <div style={styles.empty}>Aucun établissement client enregistré.</div> :
+          <div style={styles.planList}>{customerSchools.map(school => {
             const managers = schoolProfiles.filter(person => person.school_id === school.school_uuid);
             const head = managers.find(person => person.role === 'chef_etablissement') || managers[0];
             const subscription = schoolSubscriptions.find(item => item.school_uuid === school.school_uuid);
@@ -2803,8 +2809,8 @@ function UserManagement({ profile }) {
             <input type="password" minLength={8} style={styles.textInput} value={password} onChange={e=>setPassword(e.target.value)} required /></div>
           <div style={styles.field}><label style={styles.label}>Téléphone</label>
             <input style={styles.textInput} value={phone} onChange={e=>setPhone(e.target.value)} /></div>
-          {mode === 'create_staff' && <div style={styles.field}><label style={styles.label}>Fonction</label>
-            <select style={styles.textInput} value={role} onChange={e=>setRole(e.target.value)}>
+          {mode === 'create_staff' && <div style={styles.field}><label style={styles.label}>Fonction au sein de l’établissement *</label>
+            <select style={styles.textInput} value={role} onChange={e=>setRole(e.target.value)} required>
               <option value="directeur_etudes">Directeur des études</option>
               <option value="comptable">Comptable</option>
               <option value="percepteur">Percepteur</option>
