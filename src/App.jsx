@@ -724,8 +724,11 @@ function BulletinWorkspace({ profile }) {
     ]);
     const err=classesResult.error;
     if(err)setError('Chargement des classes impossible : '+err.message);
-    else setSchoolIdentity(schoolResult.data||null);
-    else{setClasses(classesResult.data||[]);setClassId(current=>(classesResult.data||[]).some(x=>String(x.id)===current)?current:(classesResult.data?.[0]?String(classesResult.data[0].id):''));}
+    else{
+      setSchoolIdentity(schoolResult.data||null);
+      setClasses(classesResult.data||[]);
+      setClassId(current=>(classesResult.data||[]).some(x=>String(x.id)===current)?current:(classesResult.data?.[0]?String(classesResult.data[0].id):''));
+    }
     setLoading(false);
   }
   async function loadClassBulletins(){
