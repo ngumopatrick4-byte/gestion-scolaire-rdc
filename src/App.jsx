@@ -1733,7 +1733,8 @@ function PayrollWorkspace({ profile }) {
     ]);
     const failed=[sr,pr,rr,primeR,ar,gr,schoolR].find(x=>x.error);
     if(failed){setError('Chargement du module de paie impossible : '+failed.error.message);setLoading(false);return;}
-    setSchoolIdentity({name:schoolR.data?.name||'Établissement scolaire',logo_url:schoolR.data?.logo_url||''});\n    const people=sr.data||[];setStaff(people);
+    setSchoolIdentity({name:schoolR.data?.name||'Établissement scolaire',logo_url:schoolR.data?.logo_url||''});
+    const people=sr.data||[];setStaff(people);
     const sm={};(pr.data||[]).forEach(x=>sm[String(x.staff_id)]=x);setSettings(sm);
     setGradeRates(gr.data||[]);setRules(rr.data||[]);setPrimes(primeR.data||[]);
     const {data:personalDeductions,error:personalDeductionError}=await supabase.from('payroll_staff_deductions').select('*')
