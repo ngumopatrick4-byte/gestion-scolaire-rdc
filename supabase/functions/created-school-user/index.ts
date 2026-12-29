@@ -8,7 +8,7 @@ const corsHeaders = {
 
 const allowedStaffRoles = [
   "directeur_etudes", "comptable", "percepteur", "enseignant",
-  "secretaire", "eleve", "charge_discipline", "parent",
+  "secretaire", "eleve", "charge_discipline", "parent", "promoteur",
 ];
 
 Deno.serve(async (req) => {
@@ -80,6 +80,9 @@ Deno.serve(async (req) => {
       if (!schoolId) return json({ error: "Établissement non défini." }, 400);
       role = String(body.role || "");
       if (!allowedStaffRoles.includes(role)) return json({ error: "Rôle non autorisé." }, 403);
+      if (role === "promoteur" && requester.role !== "super_admin") {
+        return json({ error: "La création d’un compte promoteur est réservée au super administrateur Mr-pen." }, 403);
+      }
       const { data: school, error: schoolError } = await admin
         .from("schools").select("school_uuid").eq("school_uuid", schoolId).maybeSingle();
       if (schoolError || !school) return json({ error: "Établissement introuvable." }, 404);
