@@ -1705,6 +1705,7 @@ function PayrollWorkspace({ profile }) {
   const [staffDeductions,setStaffDeductions]=useState([]);
   const [newStaffDeduction,setNewStaffDeduction]=useState({staff_id:'',category:'pret',label:'',amount:'',note:''});
   const [hours,setHours]=useState({});
+  const [absenceCounts,setAbsenceCounts]=useState({});
   const [children,setChildren]=useState({});
   const [newRule,setNewRule]=useState({label:'',rule_type:'fixed',amount:'',percentage:'',calculation_base:'gross'});
   const [newPrime,setNewPrime]=useState({staff_id:'',label:'Prime',amount:'',reason:''});
@@ -1743,10 +1744,15 @@ function PayrollWorkspace({ profile }) {
     let h={};
     if(assignmentIds.length){
       const {data:daily,error:de}=await supabase.from('teacher_daily_services').select('assignment_id,hours_worked,attendance_date,status')
-        .eq('school_uuid',profile.school_id).gte('attendance_date',month).lt('attendance_date',monthEnd()).eq('status','present').in('assignment_id',assignmentIds);
-      if(de){setError('Lecture des heures prestées impossible : '+de.message);setLoading(false);return;}
-      (daily||[]).forEach(x=>{const id=staffByAssignment.get(x.assignment_id);if(id)h[id]=(h[id]||0)+Number(x.hours_worked||0);});
-    }
+        .eq('school_uuid',profile.school_id).gte('attendance_date',month).lt('attendance_date',monthEnd()).in('assignment_id',assignmentIds);
+      if(de){setError('Lecture des heures et absences impossible : '+de.message);setLoading(false);return;}
+      const abs={};
+      (daily||[]).forEach(x=>{const id=staffByAssignment.get(x.assignment_id);if(!id)return;
+        if(x.status==='present')h[id]=(h[id]||0)+Number(x.hours_worked||0);
+        if(x.status==='absent')abs[id]=(abs[id]||0)+1;
+      });
+      setAbsenceCounts(abs);
+    } else setAbsenceCounts({});
     setHours(h);
     const profileIds=people.map(x=>x.profile_id).filter(Boolean);
     let ch={};
@@ -1797,6 +1803,7 @@ function PayrollWorkspace({ profile }) {
       const total=details.reduce((s,x)=>s+x.amount,0);
       return {staff_id:person.id,staff_name:[person.nom,person.post_nom,person.prenom].filter(Boolean).join(' '),
         qualification:person.academic_grade||person.fonction||'',hours_worked:base.hrs,rate:base.rate,
+        children_count:count,absence_count:Number(absenceCounts[String(person.id)]||0),
         salary:base.salary,prime:base.prime,gross:base.gross,deductions:details,
         total_deductions:total,net_pay:base.gross-total};
     });
@@ -1885,14 +1892,39 @@ function PayrollWorkspace({ profile }) {
     else setNotice('Brouillon de paie enregistré. Les montants sont conservés pour ce mois.');
     setSaving(false);
   }
+  function deductionBreakdown(row){
+    const result={advance:0,children:0,mutuality:0,party:0,absence:0,ipr:0,other:0};
+    row.deductions.forEach(d=>{
+      const label=String(d.label||'').toLowerCase();
+      if(/avance/.test(label))result.advance+=Number(d.amount||0);
+      else if(/enfant|child/.test(label))result.children+=Number(d.amount||0);
+      else if(/mutual|mutuelle/.test(label))result.mutuality+=Number(d.amount||0);
+      else if(/fête|fete/.test(label))result.party+=Number(d.amount||0);
+      else if(/absence/.test(label))result.absence+=Number(d.amount||0);
+      else if(/\\bipr\\b|impôt professionnel/.test(label))result.ipr+=Number(d.amount||0);
+      else result.other+=Number(d.amount||0);
+    });
+    return result;
+  }
+  function payrollColumns(row,index){
+    const d=deductionBreakdown(row);
+    return [index+1,row.staff_name,row.qualification,row.hours_worked,money(row.rate),money(row.salary),money(row.prime),money(row.gross),
+      money(d.advance),money(d.children),money(d.mutuality),money(d.party),row.absence_count||0,money(d.ipr),money(d.other),money(row.total_deductions),money(row.net_pay)];
+  }
+  function payrollHeaders(){return ['N°','Nom et post-nom','QUAL','H/MOIS','TAUX','SALAIRE','PRIME','TOT','AVANCE','EN CH','MUTUALITÉ','FÊTE','AB','IPR','AUTRES','TOT/RET','NET À PAYER'];}
   function printPayroll(){
     if(!preview.length){setError('Calculez la paie avant impression.');return;}
     printWorkspaceReport({schoolName:'Établissement scolaire',title:'FICHE DE PAIE COLLECTIVE',
-      subtitle:'Mois : '+new Date(month+'T00:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'}),
-      headers:['N°','Nom et post-nom','Qualification','H/mois','Taux','Salaire','Prime','Total brut','Retenues','Net à payer'],
-      rows:preview.map((x,i)=>[i+1,x.staff_name,x.qualification,x.hours_worked,money(x.rate),money(x.salary),money(x.prime),money(x.gross),
-        x.deductions.map(d=>d.label+': '+money(d.amount)).join(' | ')+' = '+money(x.total_deductions),money(x.net_pay)]),
+      subtitle:'Mois : '+new Date(month+'T00:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'})+' · Montants en CDF',
+      headers:payrollHeaders(),rows:preview.map((x,i)=>payrollColumns(x,i)),
       orientation:'landscape',signatureBlocks:['Le Comptable','Le Chef d’établissement']});
+  }
+  function printIndividualPayroll(row){
+    const index=preview.findIndex(x=>String(x.staff_id)===String(row.staff_id));
+    printWorkspaceReport({schoolName:'Établissement scolaire',title:'FICHE INDIVIDUELLE DE PAIE',
+      subtitle:row.staff_name+' · '+new Date(month+'T00:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'})+' · Montants en CDF',
+      headers:payrollHeaders(),rows:[payrollColumns(row,index)],orientation:'landscape',
+      signatureBlocks:['L’Agent','Le Comptable','Le Chef d’établissement']});
   }
   return <section style={styles.panel}>
     <div style={styles.panelTitle}><div><h2>Gestion de la paie</h2><p>Les données de personnel et les heures sont récupérées automatiquement. Les retenues et les primes suivent les décisions de votre établissement.</p></div>
@@ -1948,8 +1980,8 @@ function PayrollWorkspace({ profile }) {
     </div>}
     {activeTab==='pay'&&<div><div style={styles.formGrid}><article style={styles.planCard}><strong>{staff.length}</strong><p style={styles.planDescription}>Personnel actif</p></article><article style={styles.planCard}><strong>{money(Object.values(hours).reduce((a,b)=>a+b,0))} h</strong><p style={styles.planDescription}>Heures prestées</p></article><article style={styles.planCard}><strong>{money(preview.reduce((s,x)=>s+x.gross,0))} CDF</strong><p style={styles.planDescription}>Total brut calculé</p></article><article style={styles.planCard}><strong>{money(preview.reduce((s,x)=>s+x.net_pay,0))} CDF</strong><p style={styles.planDescription}>Net total à payer</p></article></div>
       <div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'12px 0'}}><button type="button" onClick={compute} style={styles.primaryButton}>Calculer la paie</button><button type="button" disabled={!preview.length||saving} onClick={savePayroll} style={styles.secondaryButton}>Enregistrer le brouillon</button><button type="button" disabled={!preview.length} onClick={printPayroll} style={styles.secondaryButton}>Imprimer la fiche collective</button></div>
-      {preview.length>0&&<div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12,minWidth:900}}><thead><tr>{['N°','Nom et post-nom','Qualification','H/mois','Taux','Salaire','Prime','Total brut','Total retenues','Net à payer'].map(x=><th key={x} style={{padding:8,borderBottom:'2px solid #cbd5e1',textAlign:'left'}}>{x}</th>)}</tr></thead><tbody>{preview.map((x,i)=><tr key={x.staff_id}>{[i+1,x.staff_name,x.qualification,x.hours_worked,money(x.rate),money(x.salary),money(x.prime),money(x.gross),money(x.total_deductions),money(x.net_pay)].map((v,j)=><td key={j} style={{padding:8,borderBottom:'1px solid #e2e8f0'}}>{v}</td>)}</tr>)}</tbody></table></div>}
-      <p style={styles.note}>Les enfants sont comptés à partir des rattachements officiels dans student_guardians. Les heures proviennent des prestations marquées « Présent » dans le cahier mensuel. Les paramètres de retenue sont propres à cet établissement.</p>
+      {preview.length>0&&<div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:11,minWidth:1450}}><thead><tr>{payrollHeaders().map(x=><th key={x} style={{padding:7,borderBottom:'2px solid #cbd5e1',textAlign:'left',whiteSpace:'nowrap'}}>{x}</th>)}<th style={{padding:7,borderBottom:'2px solid #cbd5e1'}}>FICHE</th></tr></thead><tbody>{preview.map((x,i)=><tr key={x.staff_id}>{payrollColumns(x,i).map((v,j)=><td key={j} style={{padding:7,borderBottom:'1px solid #e2e8f0',whiteSpace:j===1?'nowrap':'normal'}}>{v}</td>)}<td style={{padding:7,borderBottom:'1px solid #e2e8f0'}}><button type='button' onClick={()=>printIndividualPayroll(x)} style={styles.secondaryButton}>Imprimer</button></td></tr>)}</tbody></table></div>}
+      <p style={styles.note}>EN CH = nombre d’enfants officiellement rattachés et inscrits. AB = nombre de prestations marquées « Absent » dans le cahier mensuel. Les prêts et autres retenues sont regroupés dans AUTRES, sauf les avances. Les montants sont en CDF. Vérifiez les libellés de vos rubriques pour leur classement automatique.</p>
     </div>}
     </>}
   </section>;
