@@ -1515,6 +1515,60 @@ function SchoolFinanceWorkspace({ profile }) {
   </section>;
 }
 
+function PromoterOverviewWorkspace({ profile }) {
+  const [school,setSchool]=useState(null);
+  const [stats,setStats]=useState({students:0,staff:0,classes:0,enrolled:0,due:0,paid:0,pending:0});
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+
+  async function loadOverview(){
+    setLoading(true);setError('');
+    const schoolId=profile.school_id;
+    const [schoolResult,studentResult,staffResult,classResult,enrollmentResult,chargeResult,paymentResult]=await Promise.all([
+      supabase.from('schools').select('name,logo_url').eq('school_uuid',schoolId).maybeSingle(),
+      supabase.from('students').select('id',{count:'exact',head:true}).eq('school_uuid',schoolId),
+      supabase.from('staff').select('id',{count:'exact',head:true}).eq('school_uuid',schoolId),
+      supabase.from('classes').select('id',{count:'exact',head:true}).eq('school_uuid',schoolId),
+      supabase.from('enrollments').select('student_id',{count:'exact',head:true}).eq('school_uuid',schoolId).eq('status','inscrit'),
+      supabase.from('student_fee_charges').select('amount_due').eq('school_uuid',schoolId),
+      supabase.from('student_fee_payments').select('amount_paid,status').eq('school_uuid',schoolId)
+    ]);
+    const failed=[schoolResult,studentResult,staffResult,classResult,enrollmentResult,chargeResult,paymentResult].find(x=>x.error);
+    if(failed){setError('Chargement du tableau de bord impossible : '+failed.error.message);setLoading(false);return;}
+    const payments=paymentResult.data||[];
+    setSchool(schoolResult.data||null);
+    setStats({
+      students:studentResult.count||0,staff:staffResult.count||0,classes:classResult.count||0,
+      enrolled:enrollmentResult.count||0,
+      due:(chargeResult.data||[]).reduce((sum,x)=>sum+Number(x.amount_due||0),0),
+      paid:payments.filter(x=>x.status==='confirmed').reduce((sum,x)=>sum+Number(x.amount_paid||0),0),
+      pending:payments.filter(x=>x.status==='pending').length
+    });
+    setLoading(false);
+  }
+  useEffect(()=>{loadOverview();},[profile.id,profile.school_id]);
+  const money=value=>Number(value||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' CDF';
+  return <section style={styles.panel}>
+    <div style={styles.panelTitle}><div><h2>Vue générale de votre établissement</h2><p>Indicateurs scolaires et financiers en consultation uniquement.</p></div>
+      <button type="button" onClick={loadOverview} disabled={loading} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+    {error&&<p style={styles.error}>{error}</p>}
+    {loading?<p style={styles.muted}>Chargement des indicateurs...</p>:<>
+      <h3 style={{marginTop:0,color:'#123b70'}}>{school?.name||'Votre établissement'}</h3>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10}}>
+        {[
+          ['Élèves inscrits',stats.enrolled],['Dossiers élèves',stats.students],['Personnel',stats.staff],
+          ['Classes',stats.classes],['Frais enregistrés',money(stats.due)],['Recettes confirmées',money(stats.paid)],
+          ['Versements en attente',stats.pending]
+        ].map(([label,value])=><article key={label} style={{...styles.planCard,background:'#101827',color:'#fff'}}>
+          <span style={{fontSize:12,opacity:.8}}>{label}</span><strong style={{display:'block',fontSize:20,marginTop:7}}>{value}</strong>
+        </article>)}
+      </div>
+      <p style={styles.planDescription}>Les recettes affichées correspondent uniquement aux versements confirmés. Les versements en attente ne sont pas comptabilisés comme argent reçu par la comptabilité.</p>
+      <button type="button" onClick={loadOverview} style={styles.secondaryButton}>Actualiser les indicateurs</button>
+    </>}
+  </section>;
+}
+
 function SchoolDashboard({ profile, onLogout }) {
   const [plans, setPlans] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
@@ -1552,6 +1606,7 @@ function SchoolDashboard({ profile, onLogout }) {
   const canViewServiceBook = ['chef_etablissement', 'directeur_etudes', 'comptable'].includes(profile.role);
   const canViewParents = ['chef_etablissement', 'directeur_etudes', 'charge_discipline'].includes(profile.role);
   const schoolSections = [
+    ...(profile.role === 'promoteur' ? [{ id: 'promoter_overview', title: 'Vue générale de l’établissement', description: 'Suivre les effectifs, le personnel, les classes et les indicateurs financiers', icon: LayoutGrid }] : []),
     ...(canViewParents ? [{ id: 'parents', title: 'Parents et responsables d’élèves', description: 'Consulter les parents et les enfants rattachés', icon: Users }] : []),
     ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
     ...(canManageAcademics ? [{ id: 'students', title: 'Gestion des élèves', description: 'Inscrire, rechercher et suivre les élèves', icon: Users }] : []),
@@ -1721,6 +1776,7 @@ function SchoolDashboard({ profile, onLogout }) {
         {activeSection === 'grades' && canManageAcademics && <AssessmentWorkspace profile={profile} />}
         {activeSection === 'bulletins' && canManageAcademics && <BulletinWorkspace profile={profile} />}
         {activeSection === 'service_book' && canViewServiceBook && <TeacherServiceBook profile={profile} />}
+        {activeSection === 'promoter_overview' && profile.role === 'promoteur' && <PromoterOverviewWorkspace profile={profile} />}
         {activeSection === 'school_finance' && canViewSchoolFinance && <SchoolFinanceWorkspace profile={profile} />}
         {activeSection === 'school_settings' && canManageTeam && <SchoolTypeSettings profile={profile} />}
         </>}
