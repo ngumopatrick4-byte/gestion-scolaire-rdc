@@ -670,9 +670,9 @@ function AcademicManagement({ profile }) {
             <span style={styles.planDescription}>Créer et gérer les années scolaires</span>
             <span style={styles.duration}>{years.length} année(s) enregistrée(s)</span>
           </button>
-          <button type="button" onClick={() => { setAcademicSection('classes'); setClassSection('menu'); }} style={styles.adminMenuCard}>
-            <span style={styles.adminMenuIcon}><School size={23} /></span>
-            <strong>Classes</strong>
+          <button type="button" onClick={() => { setAcademicSection('classes'); setClassSection('menu'); }} style={{...styles.adminMenuCard,alignItems:'stretch',padding:12}}>
+            <img src="https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=900&q=85" alt="Salle de classe avec tables et tableau" style={{width:'100%',height:125,objectFit:'cover',borderRadius:11,marginBottom:3}} />
+            <strong style={{textAlign:'left'}}>Classes</strong>
             <span style={styles.planDescription}>Créer les classes, options et sections</span>
             <span style={styles.duration}>{classes.length} classe(s) enregistrée(s)</span>
           </button>
