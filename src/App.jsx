@@ -1593,7 +1593,12 @@ function SchoolFinanceWorkspace({ profile }) {
           </div>;})}</div>}
       </article>}
 
-      {canCreateCharges&&<article style={styles.planCard}><details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}><summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>Frais et calendrier des tranches<span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Tarifs, échéances et frais individuels · Ouvrir pour accéder</span></summary>
+      <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'12px 0',background:'#fff',overflow:'hidden'}}>
+        <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>
+          Opérations de comptabilité
+          <span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Frais, encaissements, validations, remises et rapports · Ouvrir pour accéder</span>
+        </summary>
+      {canCreateCharges&&<article style={styles.planCard}>
         <h3 style={{marginTop:0}}>1. Calendrier des tranches par classe et option</h3>
         <p style={styles.planDescription}>Le comptable propose les tranches pour la classe et l’année sélectionnées. Le préfet les approuve avant leur application aux élèves inscrits.</p>
         <form onSubmit={proposeInstallment}>
@@ -1613,7 +1618,7 @@ function SchoolFinanceWorkspace({ profile }) {
         </article>;})}</div>}
       </article>}
 
-</details>      {canCreateCharges&&<article style={styles.planCard}><details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}><summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>Enregistrer les frais d’un élève<span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Ajouter une créance individuelle · Ouvrir pour accéder</span></summary>
+      {canCreateCharges&&<article style={styles.planCard}>
         <h3 style={{marginTop:0}}>2. Enregistrer les frais d’un élève</h3>
         <form onSubmit={createCharge}>
           <div style={styles.field}><label style={styles.label}>Élève</label><select required style={styles.textInput} value={selectedStudent} onChange={e=>setSelectedStudent(e.target.value)}><option value="">Choisir un élève</option>{classStudents.map(s=><option key={s.id} value={s.id}>{fullName(s)} — {s.matricule||'Sans matricule'}{classById(s.class_id)?.name?' · '+classById(s.class_id).name:''}</option>)}</select></div>
@@ -1628,7 +1633,7 @@ function SchoolFinanceWorkspace({ profile }) {
         </form>
       </article>}
 
-</details>      {canRecordPayments&&<article style={styles.planCard}><details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}><summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>Encaissements et reçus<span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Enregistrer un paiement et éditer son reçu · Ouvrir pour accéder</span></summary>
+      {canRecordPayments&&<article style={styles.planCard}>
         <h3 style={{marginTop:0}}>3. Enregistrer un versement</h3>
         <form onSubmit={recordPayment}>
           <div style={styles.field}><label style={styles.label}>Frais à payer</label><select style={styles.textInput} required value={selectedCharge} onChange={e=>{setSelectedCharge(e.target.value);setPaymentAmount('');}}><option value="">Choisir une créance</option>{visibleCharges.map(c=>{const s=studentById(c.student_id);const balance=Number(c.amount_due)-(paidByCharge.get(c.id)||0);return balance>0?<option key={c.id} value={c.id}>{fullName(s)} — {c.fee_title} · Solde {money(balance)}</option>:null;})}</select></div>
@@ -1643,8 +1648,8 @@ function SchoolFinanceWorkspace({ profile }) {
         <p style={styles.planDescription}>{profile.role==='percepteur'?'Le percepteur valide immédiatement chaque somme effectivement reçue. Le reçu est disponible après enregistrement.':'Les versements enregistrés par le comptable ou le préfet restent en attente des validations requises.'}</p>
       </article>}
 
-</details>      <article style={styles.planCard}>
-        <h3 style={{marginTop:0}}>4. Validation des versements</h3><details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}><summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>Validation des versements<span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Double contrôle par le comptable et le chef · Ouvrir pour accéder</span></summary>
+      <article style={styles.planCard}>
+        <h3 style={{marginTop:0}}>4. Validation des versements</h3>
         {!canApprove?<p style={styles.planDescription}>La validation est réservée au chef d’établissement et au comptable.</p>:pendingPayments.length===0?<div style={styles.empty}>Aucun versement en attente pour les filtres choisis.</div>:
           <div style={styles.planList}>{pendingPayments.map(p=>{const s=studentById(p.student_id);const ch=charges.find(c=>c.id===p.charge_id);const mine=profile.role==='chef_etablissement'?p.head_approved_by:p.accountant_approved_by;const other=profile.role==='chef_etablissement'?p.accountant_approved_by:p.head_approved_by;return <article key={p.id} style={styles.planCard}>
             <div style={styles.planTop}><strong>{fullName(s)} — {ch?.fee_title||'Frais scolaires'}</strong><span style={styles.pendingBadge}>En attente</span></div>
@@ -1655,8 +1660,8 @@ function SchoolFinanceWorkspace({ profile }) {
           </article>;})}</div>}
       </article>
 
-</details>      {profile.role==='percepteur'&&<article style={styles.planCard}>
-        <h3 style={{marginTop:0}}>5. Bordereau de remise des fonds</h3><details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}><summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>Soumettre une remise de fonds<span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Bordereau transmis par le percepteur · Ouvrir pour accéder</span></summary>
+      {profile.role==='percepteur'&&<article style={styles.planCard}>
+        <h3 style={{marginTop:0}}>5. Bordereau de remise des fonds</h3>
         <p style={styles.planDescription}>Déclarez le montant encaissé que vous remettez au comptable. La réception sera confirmée par le comptable puis contrôlée par le chef d’établissement.</p>
         <form onSubmit={submitCashRemittance}>
           <div style={styles.field}><label style={styles.label}>Montant à remettre (CDF)</label><input type="number" min="1" step="0.01" required style={styles.textInput} value={remittanceAmount} onChange={e=>setRemittanceAmount(e.target.value)}/></div>
@@ -1665,7 +1670,7 @@ function SchoolFinanceWorkspace({ profile }) {
         </form>
       </article>}
 
-</details>      {(profile.role==='comptable'||profile.role==='chef_etablissement'||profile.role==='percepteur')&&<article style={styles.planCard}><details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}><summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>Suivi et validation des remises<span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Réception par le comptable, validation par le chef · Ouvrir pour accéder</span></summary>
+      {(profile.role==='comptable'||profile.role==='chef_etablissement'||profile.role==='percepteur')&&<article style={styles.planCard}>
         <h3 style={{marginTop:0}}>6. Suivi des remises de fonds</h3>
         {!remittances.length?<div style={styles.empty}>Aucun bordereau de remise enregistré.</div>:<div style={styles.planList}>{remittances.map(r=>{const received=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='received');const validated=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='validated');return <article key={r.id} style={styles.planCard}>
           <div style={styles.planTop}><strong>{money(r.amount_declared)} · {new Date(r.created_at).toLocaleString('fr-FR')}</strong><span style={validated?styles.activeBadge:styles.pendingBadge}>{validated?'Validée':received?'Réception confirmée':'À réceptionner'}</span></div>
@@ -1677,8 +1682,8 @@ function SchoolFinanceWorkspace({ profile }) {
         </article>;})}</div>}
       </article>}
 
-</details>      <article style={styles.planCard}>
-        <h3 style={{marginTop:0}}>7. Rapport des recettes</h3><details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}><summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>Rapports des recettes<span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Filtrer par période et imprimer · Ouvrir pour accéder</span></summary>
+      <article style={styles.planCard}>
+        <h3 style={{marginTop:0}}>7. Rapport des recettes</h3>
         <div style={styles.formGrid}>
           <div style={styles.field}><label style={styles.label}>Du</label><input type="date" style={styles.textInput} value={dateFrom} onChange={e=>setDateFrom(e.target.value)}/></div>
           <div style={styles.field}><label style={styles.label}>Au</label><input type="date" style={styles.textInput} value={dateTo} onChange={e=>setDateTo(e.target.value)}/></div>
@@ -1687,8 +1692,8 @@ function SchoolFinanceWorkspace({ profile }) {
         <button type="button" onClick={printFinancialReport} style={styles.primaryButton}>Imprimer le rapport des recettes</button>
       </article>
 
-</details>      <article style={styles.planCard}>
-        <h3 style={{marginTop:0}}>8. État des frais par élève</h3><details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}><summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>État des frais par élève<span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Consulter les montants dus, payés et les soldes · Ouvrir pour accéder</span></summary>
+      <article style={styles.planCard}>
+        <h3 style={{marginTop:0}}>8. État des frais par élève</h3>
         {!visibleCharges.length?<div style={styles.empty}>Aucun frais n’est enregistré pour cette année et cette classe.</div>:
           <div style={styles.planList}>{visibleCharges.map(c=>{const s=studentById(c.student_id);const paid=paidByCharge.get(c.id)||0;const balance=Math.max(0,Number(c.amount_due)-paid);return <article key={c.id} style={styles.planCard}>
             <div style={styles.planTop}><strong>{fullName(s)} — {c.fee_title}</strong><span style={balance===0?styles.activeBadge:styles.pendingBadge}>{balance===0?'Soldé':'À payer'}</span></div>
@@ -1696,7 +1701,8 @@ function SchoolFinanceWorkspace({ profile }) {
             <p style={styles.planDescription}>Dû : <strong>{money(c.amount_due)}</strong> · Payé : <strong>{money(paid)}</strong> · Solde : <strong>{money(balance)}</strong></p>
           </article>;})}</div>}
       </article>
-</details>    </>}
+      </details>
+    </>}
   </section>;
 }
 
