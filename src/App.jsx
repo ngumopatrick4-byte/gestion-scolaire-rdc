@@ -1157,6 +1157,7 @@ function StudentDashboard({ profile, onLogout }) {
 
 function ParentDashboard({ profile, onLogout }) {
   const [children, setChildren] = useState([]);
+  const [selectedChildId, setSelectedChildId] = useState(null);
   const [marksByStudent, setMarksByStudent] = useState({});
   const [feesByStudent, setFeesByStudent] = useState({});
   const [paymentsByStudent, setPaymentsByStudent] = useState({});
@@ -1257,63 +1258,17 @@ function ParentDashboard({ profile, onLogout }) {
           {loading ? <p style={styles.muted}>Chargement des dossiers...</p>
             : error ? <p style={styles.error}>{error}</p>
             : children.length === 0 ? <div style={styles.empty}>Aucun enfant n’est encore rattaché à ce compte. Veuillez contacter la direction de l’établissement pour faire vérifier le rattachement.</div>
+            : selectedChildId ? <div>
+              <button type="button" onClick={() => setSelectedChildId(null)} style={{...styles.secondaryButton,marginBottom:14}}>← Retour à mes enfants</button>
+              {children.filter(child => String(child.id) === String(selectedChildId)).map(child => (
+
+              ))}
+            </div>
             : <div style={styles.planList}>{children.map(child => (
-              <article key={child.id} style={styles.planCard}>
-                <div style={styles.planTop}>
-                  <div>
-                    <h3 style={{margin:'0 0 6px',color:'#123b70'}}>{childName(child) || 'Élève'}</h3>
-                    <span style={styles.duration}>Matricule : {child.matricule || 'Non renseigné'}</span>
-                  </div>
-                  <div style={styles.welcomeIcon}><GraduationCap size={22}/></div>
-                </div>
-                <p style={styles.planDescription}>Année scolaire : <strong>{child.annee_scolaire || 'Non renseignée'}</strong></p>
-                <p style={styles.planDescription}>Lien familial : {child.relationship}</p>
-                <div style={{marginTop:12,borderTop:'1px solid #e2e8f0',paddingTop:12}}>
-                  <strong>Suivi des frais scolaires</strong>
-                  {(() => {
-                    const fees=feesByStudent[child.id]||[];
-                    const payments=paymentsByStudent[child.id]||[];
-                    const totalDue=fees.reduce((sum,fee)=>sum+Number(fee.amount_due||0),0);
-                    const totalPaid=payments.reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);
-                    const money=value=>Number(value||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' CDF';
-                    return <div style={{marginTop:9}}>
-                      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(115px,1fr))',gap:8}}>
-                        <div style={{background:'#eff6ff',borderRadius:9,padding:10}}><small>Frais prévus</small><strong style={{display:'block',marginTop:4}}>{money(totalDue)}</strong></div>
-                        <div style={{background:'#ecfdf5',borderRadius:9,padding:10}}><small>Payé et confirmé</small><strong style={{display:'block',marginTop:4}}>{money(totalPaid)}</strong></div>
-                        <div style={{background:'#fff7ed',borderRadius:9,padding:10}}><small>Solde restant</small><strong style={{display:'block',marginTop:4}}>{money(Math.max(0,totalDue-totalPaid))}</strong></div>
-                      </div>
-                      {fees.length===0?<p style={styles.muted}>Aucun frais n’a encore été communiqué par l’établissement.</p>:
-                        <div style={{marginTop:10}}>
-                          <strong style={{fontSize:13}}>Détail des frais</strong>
-                          {fees.map(fee=>{
-                            const feePayments=payments.filter(payment=>payment.charge_id===fee.id);
-                            const paid=feePayments.reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);
-                            return <div key={fee.id} style={{padding:'9px 0',borderBottom:'1px solid #e2e8f0'}}>
-                              <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
-                                <strong>{fee.fee_title}</strong><strong>{money(fee.amount_due)}</strong>
-                              </div>
-                              <small style={{color:'#64748b'}}>{fee.category||'Frais scolaires'} · Payé : {money(paid)} · Reste : {money(Math.max(0,Number(fee.amount_due||0)-paid))}</small>
-                              {fee.due_date&&<small style={{display:'block',color:'#64748b'}}>Échéance : {new Date(fee.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</small>}
-                            </div>;
-                          })}
-                        </div>}
-                      {payments.length>0&&<div style={{marginTop:10}}>
-                        <strong style={{fontSize:13}}>Historique des versements confirmés</strong>
-                        {payments.map(payment=><div key={payment.id} style={{display:'flex',justifyContent:'space-between',gap:8,padding:'6px 0',fontSize:12,borderBottom:'1px solid #f1f5f9'}}>
-                          <span>{new Date(payment.payment_date).toLocaleDateString('fr-FR')} · {({cash:'Espèces',mpesa:'M-Pesa',airtel_money:'Airtel Money',orange_money:'Orange Money',bank:'Banque',other:'Autre'})[payment.payment_method]||payment.payment_method}</span>
-                          <strong>{money(payment.amount_paid)}</strong>
-                        </div>)}
-                      </div>}
-                      <p style={{fontSize:11,color:'#64748b',marginTop:8}}>Seuls les versements confirmés par l’établissement sont comptabilisés comme payés.</p>
-                    </div>;
-                  })()}
-                </div>
-                <div style={{marginTop:12,borderTop:'1px solid #e2e8f0',paddingTop:12}}>
-                  <strong>Notes et bulletins publiés</strong>
-                  <PublishedReportCards studentId={child.id} schoolUuid={child.school_uuid} studentName={childName(child)} marks={marksByStudent[child.id]||[]}/>
-                  <ReportCardSummary marks={marksByStudent[child.id]||[]}/>
-                </div>
-              </article>
+              <button key={child.id} type="button" onClick={() => setSelectedChildId(child.id)} style={{...styles.planCard,width:'100%',textAlign:'left',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'space-between',gap:12}}>
+                <h3 style={{margin:0,color:'#123b70'}}>{childName(child) || 'Élève'}</h3>
+                <span style={{color:'#64748b',fontSize:13}}>Ouvrir le dossier →</span>
+              </button>
             ))}</div>}
           {notice && <p style={styles.notice}>{notice}</p>}
         </section>
