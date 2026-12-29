@@ -45,14 +45,18 @@ function EducationEmblem({ compact = false }) {
 
 function MenuPhoto({ title = '' }) {
   const t = String(title).toLowerCase();
-  const photo = /classe|scolaire|année|cours/.test(t) ? 'photo-1580582932707-520aed937b7b'
-    : /élève|eleve|inscri|responsable/.test(t) ? 'photo-1509062522246-3755977927d7'
-    : /enseign|personnel|recrut|affectation/.test(t) ? 'photo-1521737711867-e3b97375f902'
-    : /emploi|horaire|calendrier/.test(t) ? 'photo-1506784983877-45594efa0f2'
-    : /paiement|forfait|abonnement|finance|historique/.test(t) ? 'photo-1554224155-6726b3ff858f'
-    : /école|etablissement|établissement/.test(t) ? 'photo-1560785496-3c9d27877182'
-    : 'photo-1523240795612-9a054b0db644';
-  return <img src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&w=900&q=80`} alt={`Illustration : ${title}`} style={{width:76,height:64,objectFit:'cover',borderRadius:9,flexShrink:0,margin:0}} loading="lazy" />;
+  // Photos documentées d'écoles africaines : enseignants et élèves noirs.
+  const photos = {
+    classroom: 'https://wvusstatic.com/news-and-stories/life-under-tree-celebrating-families-story/assets/ysLrAXtM52/d324-0626-301-2560x1706.jpg',
+    students: 'https://mma.prnewswire.com/media/2341416/Africa.jpg?p=twitter',
+    teacher: 'https://i0.wp.com/www.miremaschool.ac.ke/wp-content/uploads/2022/12/4.jpg?resize=768%2C510&ssl=1',
+    school: 'https://hikaneprimaryschool.org/img/hero_learners.jpg'
+  };
+  const src = /enseign|personnel|recrut|affectation/.test(t) ? photos.teacher
+    : /élève|eleve|inscri|responsable/.test(t) ? photos.students
+    : /école|etablissement|établissement/.test(t) ? photos.school
+    : photos.classroom;
+  return <img src={src} alt={`Illustration : ${title} — école africaine`} style={{width:76,height:64,objectFit:'cover',objectPosition:'center',borderRadius:9,flexShrink:0,margin:0}} loading="lazy" />;
 }
 export default function App() {
   const [email, setEmail] = useState('');
@@ -685,7 +689,7 @@ function AcademicManagement({ profile }) {
             <span style={styles.duration}>{years.length} année(s) enregistrée(s)</span>
           </button>
           <button type="button" onClick={() => { setAcademicSection('classes'); setClassSection('menu'); }} style={{...styles.adminMenuCard,alignItems:'stretch',padding:12}}>
-            <img src="https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=900&q=85" alt="Salle de classe avec tables et tableau" style={{width:'100%',height:125,objectFit:'cover',borderRadius:11,marginBottom:3}} />
+            <img src="https://wvusstatic.com/news-and-stories/life-under-tree-celebrating-families-story/assets/ysLrAXtM52/d324-0626-301-2560x1706.jpg" alt="Salle de classe avec tables et tableau" style={{width:'100%',height:125,objectFit:'cover',borderRadius:11,marginBottom:3}} />
             <strong style={{textAlign:'left'}}>Classes</strong>
             <span style={styles.planDescription}>Créer les classes, options et sections</span>
             <span style={styles.duration}>{classes.length} classe(s) enregistrée(s)</span>
