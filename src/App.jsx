@@ -544,13 +544,14 @@ function AssessmentWorkspace({ profile }) {
 
 
 
-function printWorkspaceReport({schoolName='Établissement scolaire',title='Rapport d’activité',subtitle='',headers=[],rows=[]}) {
+function printWorkspaceReport({schoolName='Établissement scolaire',logoUrl='',title='Rapport d’activité',subtitle='',headers=[],rows=[]}) {
   const esc=value=>String(value??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const popup=window.open('','_blank');
   if(!popup){alert('Autorisez les fenêtres contextuelles pour imprimer le rapport.');return;}
   const head=headers.map(x=>'<th>'+esc(x)+'</th>').join('');
   const body=rows.map(row=>'<tr>'+row.map(cell=>'<td>'+esc(cell)+'</td>').join('')+'</tr>').join('');
-  popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>@page{margin:14mm}body{font-family:Arial,sans-serif;color:#172b4d;font-size:11px}h1,h2,p{text-align:center}h1{font-size:20px;margin-bottom:5px}h2{font-size:16px;margin-top:18px}p{color:#475569}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #94a3b8;padding:7px;text-align:left}th{background:#eaf1fb}tr{page-break-inside:avoid}.signatures{display:flex;justify-content:space-between;margin-top:55px;text-align:center}.signatures div{width:40%}</style></head><body><h1>'+esc(schoolName)+'</h1><h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p><table><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table><div class="signatures"><div>Le responsable<br><br><br>Signature</div><div>Le Chef d’établissement<br><br><br>Signature et cachet</div></div><script>window.onload=function(){window.print();};</script></body></html>');
+  const logo=logoUrl?'<img src="'+esc(logoUrl)+'" alt="Logo de l’établissement" style="width:64px;height:64px;object-fit:contain;margin-right:12px">':'';
+  popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>@page{margin:14mm}body{font-family:Arial,sans-serif;color:#172b4d;font-size:11px}h1,h2,p{text-align:center}h1{font-size:20px;margin-bottom:5px}h2{font-size:16px;margin-top:18px}p{color:#475569}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #94a3b8;padding:7px;text-align:left}th{background:#eaf1fb}tr{page-break-inside:avoid}.signatures{display:flex;justify-content:space-between;margin-top:55px;text-align:center}.signatures div{width:40%}.schoolhead{display:flex;align-items:center;justify-content:center}.schoolhead h1{text-align:left}</style></head><body><div class="schoolhead">'+logo+'<h1>'+esc(schoolName)+'</h1></div><h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p><table><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table><div class="signatures"><div>Le responsable<br><br><br>Signature</div><div>Le Chef d’établissement<br><br><br>Signature et cachet</div></div><script>window.onload=function(){window.print();};</script></body></html>');
   popup.document.close();
 }
 
@@ -653,7 +654,7 @@ function PublishedReportCards({ studentId, schoolUuid, studentName, marks=[] }) 
     rows.push(['Conduite','','',report.conduct||'—']);
     rows.push(['Appréciation générale','','',report.general_appreciation||'—']);
     rows.push(['Observation de la direction','','',report.head_comment||'—']);
-    printWorkspaceReport({schoolName:school?.name||'Établissement scolaire',
+    printWorkspaceReport({schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',
       title:'Bulletin scolaire officiel',
       subtitle:[studentName,classes[String(report.class_id)],years[String(report.school_year_id)],report.term].filter(Boolean).join(' · '),
       headers:['Matière / rubrique','Évaluations','Moyenne /20','Appréciation'],rows});
@@ -707,6 +708,7 @@ function BulletinWorkspace({ profile }) {
   const [appreciations,setAppreciations]=useState([]);
   const [decisions,setDecisions]=useState([]);
   const [subjectNames,setSubjectNames]=useState({});
+  const [schoolIdentity,setSchoolIdentity]=useState(null);
   const [drafts,setDrafts]=useState({});
   const [loading,setLoading]=useState(true);
   const [savingId,setSavingId]=useState('');
@@ -716,10 +718,14 @@ function BulletinWorkspace({ profile }) {
 
   async function loadClasses(){
     setLoading(true);setError('');
-    const {data,error:err}=await supabase.from('classes').select('id,name,grade,section,option,school_year_id')
-      .eq('school_uuid',profile.school_id).order('name');
+    const [classesResult,schoolResult]=await Promise.all([
+      supabase.from('classes').select('id,name,grade,section,option,school_year_id').eq('school_uuid',profile.school_id).order('name'),
+      supabase.from('schools').select('name,logo_url,address').eq('school_uuid',profile.school_id).maybeSingle()
+    ]);
+    const err=classesResult.error;
     if(err)setError('Chargement des classes impossible : '+err.message);
-    else{setClasses(data||[]);setClassId(current=>(data||[]).some(x=>String(x.id)===current)?current:(data?.[0]?String(data[0].id):''));}
+    else setSchoolIdentity(schoolResult.data||null);
+    else{setClasses(classesResult.data||[]);setClassId(current=>(classesResult.data||[]).some(x=>String(x.id)===current)?current:(classesResult.data?.[0]?String(classesResult.data[0].id):''));}
     setLoading(false);
   }
   async function loadClassBulletins(){
@@ -803,7 +809,7 @@ function BulletinWorkspace({ profile }) {
     rows.push(['Conduite', '', decision?.conduct||'—','']);
     rows.push(['Appréciation générale', '', '', decision?.general_appreciation||'—']);
     rows.push(['Observation de la direction', '', '', decision?.head_comment||'—']);
-    printWorkspaceReport({title:'Bulletin scolaire officiel',subtitle:[className,[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' '),st.matricule||'',term].filter(Boolean).join(' · '),
+    printWorkspaceReport({schoolName:schoolIdentity?.name||'Établissement scolaire',logoUrl:schoolIdentity?.logo_url||'',title:'Bulletin scolaire officiel',subtitle:[className,[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' '),st.matricule||'',term].filter(Boolean).join(' · '),
       headers:['Matière / rubrique','Évaluations','Moyenne /20','Appréciation'],rows});
   }
   return <section style={styles.panel}>
