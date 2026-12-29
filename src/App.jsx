@@ -1688,7 +1688,16 @@ function PayrollWorkspace({ profile }) {
       const {data:links,error:le}=await supabase.from('student_guardians').select('profile_id,student_id')
         .eq('school_uuid',profile.school_id).in('profile_id',profileIds);
       if(le){setError('Lecture des enfants du personnel impossible : '+le.message);setLoading(false);return;}
-      (links||[]).forEach(x=>ch[String(x.profile_id)]=(ch[String(x.profile_id)]||0)+1);
+      const studentIds=[...new Set((links||[]).map(x=>x.student_id))];
+      let enrolledIds=new Set();
+      if(studentIds.length){
+        const {data:enrolled,error:ee}=await supabase.from('enrollments').select('student_id')
+          .eq('school_uuid',profile.school_id).eq('status','inscrit').in('student_id',studentIds);
+        if(ee){setError('Vérification des inscriptions des enfants impossible : '+ee.message);setLoading(false);return;}
+        enrolledIds=new Set((enrolled||[]).map(x=>String(x.student_id)));
+      }
+      (links||[]).filter(x=>enrolledIds.has(String(x.student_id)))
+        .forEach(x=>ch[String(x.profile_id)]=(ch[String(x.profile_id)]||0)+1);
     }
     const countByStaff={};people.forEach(x=>countByStaff[String(x.id)]=x.profile_id?(ch[String(x.profile_id)]||0):0);
     setChildren(countByStaff);
