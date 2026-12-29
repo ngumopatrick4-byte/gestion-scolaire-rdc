@@ -52,7 +52,7 @@ function MenuPhoto({ title = '' }) {
     : /paiement|forfait|abonnement|finance|historique/.test(t) ? 'photo-1554224155-6726b3ff858f'
     : /école|etablissement|établissement/.test(t) ? 'photo-1560785496-3c9d27877182'
     : 'photo-1523240795612-9a054b0db644';
-  return <img src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&w=900&q=80`} alt={`Illustration : ${title}`} style={{width:'100%',height:112,objectFit:'cover',borderRadius:11,marginBottom:2}} loading="lazy" />;
+  return <img src={`https://images.unsplash.com/${photo}?auto=format&fit=crop&w=900&q=80`} alt={`Illustration : ${title}`} style={{width:76,height:64,objectFit:'cover',borderRadius:9,flexShrink:0,margin:0}} loading="lazy" />;
 }
 export default function App() {
   const [email, setEmail] = useState('');
@@ -2754,12 +2754,12 @@ const styles = {
   planDescription: { color: '#64748b', fontSize: '13px', lineHeight: 1.4 },
   prices: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', background: '#f8fafc', borderRadius: '8px', padding: '12px', margin: '13px 0' },
   planActions: { display: 'flex', flexWrap: 'wrap', gap: '8px' },
-  adminMenuGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '15px' },
-  schoolMenuGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '14px' },
-  schoolMenuCard: { position: 'relative', overflow: 'hidden', minHeight: '132px', border: '1px solid #dbe5f2', borderTop: '4px solid #2563eb', borderRadius: '15px', background: 'linear-gradient(145deg, #ffffff 0%, #f2f7ff 100%)', padding: '17px 13px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '11px', textAlign: 'center', color: '#16345b', cursor: 'pointer', boxShadow: '0 6px 18px rgba(18,59,112,.09)', transition: 'transform .18s ease, box-shadow .18s ease', fontSize: '14px', lineHeight: 1.45 },
-  schoolMenuIcon: { width: '46px', height: '46px', borderRadius: '14px', display: 'grid', placeItems: 'center', color: '#1d5b9b', background: 'linear-gradient(145deg,#e8f2ff,#d9eaff)', border: '1px solid #c9def8', flexShrink: 0 },
-  adminMenuCard: { minHeight: '148px', border: '1px solid #e0e8f2', borderTop: '4px solid #3b82c4', borderRadius: '15px', background: 'linear-gradient(145deg, #fff 0%, #f6f9fe 100%)', padding: '19px 16px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: '11px', textAlign: 'left', color: '#172b4d', cursor: 'pointer', boxShadow: '0 5px 15px rgba(15,40,80,.06)' },
-  adminMenuIcon: { width: '46px', height: '46px', borderRadius: '12px', background: '#eaf1fb', color: '#123b70', display: 'grid', placeItems: 'center' },
+  adminMenuGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '9px' },
+  schoolMenuGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '9px' },
+  schoolMenuCard: { position: 'relative', overflow: 'hidden', minHeight: '78px', border: '1px solid #30343b', borderRadius: '11px', background: '#15171b', padding: '8px', display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: '8px', textAlign: 'left', color: '#fff', cursor: 'pointer', boxShadow: '0 3px 9px rgba(0,0,0,.18)', transition: 'transform .18s ease', fontSize: '16px', lineHeight: 1.2 },
+  schoolMenuIcon: { width: '30px', height: '30px', borderRadius: '8px', display: 'grid', placeItems: 'center', color: '#fff', background: '#292d34', flexShrink: 0 },
+  adminMenuCard: { minHeight: '82px', border: '1px solid #30343b', borderRadius: '11px', background: '#15171b', padding: '8px', display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: '8px', textAlign: 'left', color: '#fff', fontSize: '15px', cursor: 'pointer', boxShadow: '0 3px 9px rgba(0,0,0,.18)' },
+  adminMenuIcon: { width: '30px', height: '30px', borderRadius: '8px', background: '#292d34', color: '#fff', display: 'grid', placeItems: 'center', flexShrink: 0 },
   sectionToolbar: { display: 'flex', alignItems: 'center', gap: '14px', background: '#fff', borderRadius: '12px', padding: '12px 15px', marginBottom: '14px', flexWrap: 'wrap' },
   sectionVisualIcon: { width: '52px', height: '52px', borderRadius: '15px', background: 'linear-gradient(145deg,#e6f1ff,#cfe3fb)', color: '#174f88', border: '1px solid #bfd7f2', display: 'grid', placeItems: 'center', flexShrink: 0, boxShadow: '0 3px 10px rgba(18,59,112,.10)' }
 };
