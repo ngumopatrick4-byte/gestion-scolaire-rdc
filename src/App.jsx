@@ -1568,7 +1568,7 @@ function PromoterOverviewWorkspace({ profile }) {
   return <section style={styles.panel}>
     <div style={styles.panelTitle}><div><h2>Vue générale de votre établissement</h2><p>Indicateurs scolaires et financiers en consultation uniquement.</p></div>
       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-        <button type="button" onClick={printPromoterReport} disabled={loading||!school} style={styles.secondaryButton}><Printer size={16}/> Imprimer le rapport</button>
+        <button type="button" onClick={printPromoterReport} disabled={loading||!school} style={styles.secondaryButton}><ClipboardList size={16}/> Imprimer le rapport</button>
         <button type="button" onClick={loadOverview} disabled={loading} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
       </div></div>
     {error&&<p style={styles.error}>{error}</p>}
