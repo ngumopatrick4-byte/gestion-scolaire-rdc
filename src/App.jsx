@@ -84,7 +84,7 @@ export default function App() {
 
       const { data: userProfile, error: profileError } = await supabase
         .from('Profiles')
-        .select('full_name, email, role, school_id')
+        .select('id, full_name, email, role, school_id')
         .eq('id', data.user.id)
         .maybeSingle();
 
