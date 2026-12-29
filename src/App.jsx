@@ -1279,7 +1279,13 @@ function ParentDashboard({ profile, onLogout }) {
                     const totalDue=fees.reduce((sum,fee)=>sum+Number(fee.amount_due||0),0);
                     const totalPaid=payments.reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);
                     const money=value=>Number(value||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' CDF';
+                    const todayKey=new Date().toISOString().slice(0,10);
+                    const overdueFees=fees.filter(fee=>fee.due_date&&fee.due_date<todayKey&&Math.max(0,Number(fee.amount_due||0)-payments.filter(payment=>payment.charge_id===fee.id).reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0))>0);
                     return <div style={{marginTop:9}}>
+                      {overdueFees.length>0&&<div style={{background:'#fff1f2',border:'1px solid #fecdd3',borderRadius:9,padding:11,marginBottom:10}}>
+                        <strong style={{color:'#9f1239'}}>⚠ Alertes de paiement : {overdueFees.length} échéance(s) en retard</strong>
+                        {overdueFees.map(fee=>{const paid=payments.filter(payment=>payment.charge_id===fee.id).reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);return <p key={fee.id} style={{fontSize:12,color:'#881337',margin:'6px 0 0'}}>{fee.fee_title} · Échéance : {new Date(fee.due_date+'T00:00:00').toLocaleDateString('fr-FR')} · Reste à payer : <strong>{money(Math.max(0,Number(fee.amount_due||0)-paid))}</strong></p>;})}
+                      </div>}
                       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(115px,1fr))',gap:8}}>
                         <div style={{background:'#eff6ff',borderRadius:9,padding:10}}><small>Frais prévus</small><strong style={{display:'block',marginTop:4}}>{money(totalDue)}</strong></div>
                         <div style={{background:'#ecfdf5',borderRadius:9,padding:10}}><small>Payé et confirmé</small><strong style={{display:'block',marginTop:4}}>{money(totalPaid)}</strong></div>
@@ -1416,6 +1422,8 @@ function SchoolFinanceWorkspace({ profile }) {
   confirmedPayments.forEach(p=>paidByCharge.set(p.charge_id,(paidByCharge.get(p.charge_id)||0)+Number(p.amount_paid||0)));
   const totalDue=visibleCharges.reduce((sum,c)=>sum+Number(c.amount_due||0),0);
   const totalPaid=visibleCharges.reduce((sum,c)=>sum+(paidByCharge.get(c.id)||0),0);
+  const todayKey=new Date().toISOString().slice(0,10);
+  const overdueCharges=visibleCharges.filter(c=>c.due_date&&c.due_date<todayKey&&Math.max(0,Number(c.amount_due||0)-(paidByCharge.get(c.id)||0))>0);
   const pendingPayments=payments.filter(p=>p.status==='pending'&&visibleCharges.some(c=>c.id===p.charge_id)&&(profile.role!=='percepteur'||p.received_by===profile.id));
   const reportPayments=confirmedPayments.filter(p=>{
     const day=String(p.payment_date||'').slice(0,10);
@@ -1448,11 +1456,11 @@ function SchoolFinanceWorkspace({ profile }) {
     setSaving(true);setError('');setNotice('');
     const {error:saveError}=await supabase.from('student_fee_payments').insert({
       school_uuid:profile.school_id,charge_id:charge.id,student_id:charge.student_id,amount_paid:amount,currency:'CDF',
-      payment_method:paymentMethod,transaction_reference:paymentReference.trim()||null,status:'pending',
+      payment_method:paymentMethod,transaction_reference:paymentReference.trim()||null,status:profile.role==='percepteur'?'confirmed':'pending',
       received_by:profile.id,note:paymentNote.trim()||null
     });
     if(saveError)setError('Enregistrement du versement impossible : '+saveError.message);
-    else{setNotice('Versement enregistré en attente des deux validations obligatoires.');setPaymentAmount('');setPaymentReference('');setPaymentNote('');await loadFinance();}
+    else{setNotice(profile.role==='percepteur'?'Paiement reçu et validé. Le compte de l’élève a été actualisé.':'Versement enregistré en attente des validations du comptable et du préfet.');setPaymentAmount('');setPaymentReference('');setPaymentNote('');await loadFinance();}
     setSaving(false);
   }
 
@@ -1500,10 +1508,10 @@ function SchoolFinanceWorkspace({ profile }) {
     const charge=charges.find(c=>c.id===payment.charge_id);
     const student=studentById(payment.student_id);
     const alreadyPaid=confirmedPayments.filter(p=>p.charge_id===payment.charge_id&&p.id!==payment.id).reduce((s,p)=>s+Number(p.amount_paid),0);
-    printWorkspaceReport({schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',title:'REÇU DE VERSEMENT — EN ATTENTE DE VALIDATION',
+    printWorkspaceReport({schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',title:payment.status==='confirmed'?'REÇU DE VERSEMENT — VALIDÉ':'REÇU DE VERSEMENT — EN ATTENTE DE VALIDATION',
       subtitle:'Référence : '+payment.id+' · '+new Date(payment.payment_date).toLocaleString('fr-FR'),
       headers:['Élève','Matricule','Frais concernés','Montant reçu','Mode','Référence transaction','Statut'],
-      rows:[[fullName(student),student?.matricule||'—',charge?.fee_title||'Frais scolaires',money(payment.amount_paid),payment.payment_method,payment.transaction_reference||'—','En attente de double validation']],
+      rows:[[fullName(student),student?.matricule||'—',charge?.fee_title||'Frais scolaires',money(payment.amount_paid),payment.payment_method,payment.transaction_reference||'—',payment.status==='confirmed'?'Validé par le percepteur':'En attente de double validation']],
       signatureBlocks:['Le percepteur','Le payeur']});
   }
 
@@ -1531,6 +1539,16 @@ function SchoolFinanceWorkspace({ profile }) {
         <article style={{...styles.planCard,background:'#101827',color:'#fff'}}><span style={{fontSize:11,opacity:.8}}>Solde restant</span><strong style={{fontSize:19}}>{money(Math.max(0,totalDue-totalPaid))}</strong></article>
         <article style={{...styles.planCard,background:'#101827',color:'#fff'}}><span style={{fontSize:11,opacity:.8}}>Versements à valider</span><strong style={{fontSize:19}}>{pendingPayments.length}</strong></article>
       </div>
+
+      {profile.role==='percepteur'&&<article style={{...styles.planCard,border:'1px solid #fecaca'}}>
+        <h3 style={{marginTop:0}}>Alertes des tranches en retard ({overdueCharges.length})</h3>
+        {!overdueCharges.length?<p style={styles.planDescription}>Aucune échéance impayée n’est en retard pour les filtres choisis.</p>:
+          <div style={styles.planList}>{overdueCharges.map(c=>{const s=studentById(c.student_id);const paid=paidByCharge.get(c.id)||0;const balance=Math.max(0,Number(c.amount_due||0)-paid);return <div key={c.id} style={{padding:'9px 0',borderBottom:'1px solid #fee2e2'}}>
+            <strong>{fullName(s)} · {classById(s?.class_id)?.name||'Classe non précisée'}</strong>
+            <p style={styles.planDescription}>{c.fee_title} · Échéance : {new Date(c.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</p>
+            <p style={{...styles.planDescription,color:'#991b1b'}}>Attendu : {money(c.amount_due)} · Payé : {money(paid)} · <strong>Reste : {money(balance)}</strong></p>
+          </div>;})}</div>}
+      </article>}
 
       {profile.role==='percepteur'&&<article style={styles.planCard}>
         <h3 style={{marginTop:0}}>Bordereau de remise des fonds</h3>
@@ -1581,7 +1599,7 @@ function SchoolFinanceWorkspace({ profile }) {
           <div style={styles.field}><label style={styles.label}>Note</label><input style={styles.textInput} value={paymentNote} onChange={e=>setPaymentNote(e.target.value)} placeholder="Observation facultative"/></div>
           <button type="submit" disabled={saving||!selectedCharge} style={styles.primaryButton}>Enregistrer le versement</button>
         </form>
-        <p style={styles.planDescription}>Tout versement est d’abord « en attente ». Il faut deux validations distinctes : chef d’établissement et comptable. Le reçu imprimé avant validation porte clairement la mention « en attente ».</p>
+        <p style={styles.planDescription}>{profile.role==='percepteur'?'Le percepteur valide immédiatement chaque somme effectivement reçue. Le reçu est disponible après enregistrement.':'Les versements enregistrés par le comptable ou le préfet restent en attente des validations requises.'}</p>
       </article>}
 
       <article style={styles.planCard}>
