@@ -1349,6 +1349,7 @@ function SchoolFinanceWorkspace({ profile }) {
   const [remittanceActions,setRemittanceActions]=useState([]);
   const [remittanceAmount,setRemittanceAmount]=useState('');
   const [remittanceNote,setRemittanceNote]=useState('');
+  const [receivedAmounts,setReceivedAmounts]=useState({});
   const [selectedYear,setSelectedYear]=useState('');
   const [selectedClass,setSelectedClass]=useState('');
   const [selectedStudent,setSelectedStudent]=useState('');
@@ -1473,7 +1474,11 @@ function SchoolFinanceWorkspace({ profile }) {
     if(actionType==='validated'&&!received){setError('Le comptable doit d’abord confirmer la réception des fonds.');return;}
     setSaving(true);setError('');setNotice('');
     const payload={school_uuid:profile.school_id,remittance_id:remittance.id,action_type:actionType,action_by:profile.id};
-    if(actionType==='received')payload.amount_received=Number(remittance.amount_declared);
+    if(actionType==='received'){
+      const actual=Number(receivedAmounts[remittance.id]??remittance.amount_declared);
+      if(!Number.isFinite(actual)||actual<0){setError('Saisissez le montant réellement reçu par le comptable.');setSaving(false);return;}
+      payload.amount_received=actual;
+    }
     const {error:saveError}=await supabase.from('cash_remittance_actions').insert(payload);
     if(saveError)setError('Validation de la remise impossible : '+saveError.message);
     else{setNotice(actionType==='received'?'Réception des fonds confirmée.':'Remise validée par le chef d’établissement.');await loadFinance();}
@@ -1543,7 +1548,7 @@ function SchoolFinanceWorkspace({ profile }) {
           <div style={styles.planTop}><strong>{money(r.amount_declared)} · {new Date(r.created_at).toLocaleString('fr-FR')}</strong><span style={validated?styles.activeBadge:styles.pendingBadge}>{validated?'Validée':received?'Réception confirmée':'À réceptionner'}</span></div>
           <p style={styles.planDescription}>Bordereau : {r.id.slice(0,8)} · {r.note||'Sans observation'}</p>
           {received&&<p style={styles.planDescription}>Montant reçu par le comptable : {money(received.amount_received)}</p>}
-          {profile.role==='comptable'&&!received&&<button type="button" disabled={saving} onClick={()=>recordRemittanceAction(r,'received')} style={styles.primaryButton}>Confirmer la réception</button>}
+          {profile.role==='comptable'&&!received&&<><div style={styles.field}><label style={styles.label}>Montant réellement reçu (CDF)</label><input type="number" min="0" step="0.01" style={styles.textInput} value={receivedAmounts[r.id]??String(r.amount_declared)} onChange={e=>setReceivedAmounts(v=>({...v,[r.id]:e.target.value}))}/></div><button type="button" disabled={saving} onClick={()=>recordRemittanceAction(r,'received')} style={styles.primaryButton}>Confirmer la réception</button></>}
           {profile.role==='chef_etablissement'&&received&&!validated&&<button type="button" disabled={saving} onClick={()=>recordRemittanceAction(r,'validated')} style={styles.primaryButton}>Valider la remise</button>}
           {profile.role==='percepteur'&&<p style={styles.planDescription}>{received?'Le comptable a confirmé la réception.':'En attente de confirmation du comptable.'} {validated?'Le chef d’établissement a validé la remise.':''}</p>}
         </article>;})}</div>}
