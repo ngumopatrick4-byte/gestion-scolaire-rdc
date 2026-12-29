@@ -1777,11 +1777,18 @@ function PayrollWorkspace({ profile }) {
   async function savePayroll(){
     if(!preview.length){setError('Calculez d’abord la paie.');return;}
     setSaving(true);setError('');setNotice('');
-    const {data:run,error:runError}=await supabase.from('payroll_runs').upsert({
-      school_uuid:profile.school_id,payroll_month:month,status:'draft',created_by:profile.id
-    },{onConflict:'school_uuid,payroll_month'}).select('id,status').single();
-    if(runError){setError('Création de la paie impossible : '+runError.message);setSaving(false);return;}
-    if(run.status==='validated'){setError('Cette paie est déjà validée et ne peut plus être remplacée.');setSaving(false);return;}
+    const {data:existingRun,error:checkError}=await supabase.from('payroll_runs').select('id,status')
+      .eq('school_uuid',profile.school_id).eq('payroll_month',month).maybeSingle();
+    if(checkError){setError('Vérification de la paie existante impossible : '+checkError.message);setSaving(false);return;}
+    if(existingRun?.status==='validated'){setError('Cette paie est déjà validée et ne peut plus être remplacée.');setSaving(false);return;}
+    let run=existingRun;
+    if(!run){
+      const {data:created,error:createError}=await supabase.from('payroll_runs').insert({
+        school_uuid:profile.school_id,payroll_month:month,status:'draft',created_by:profile.id
+      }).select('id,status').single();
+      if(createError){setError('Création de la paie impossible : '+createError.message);setSaving(false);return;}
+      run=created;
+    }
     const rows=preview.map(x=>({...x,school_uuid:profile.school_id,payroll_run_id:run.id}));
     const {error:itemError}=await supabase.from('payroll_items').upsert(rows,{onConflict:'payroll_run_id,staff_id'});
     if(itemError)setError('Enregistrement des fiches de paie impossible : '+itemError.message);
