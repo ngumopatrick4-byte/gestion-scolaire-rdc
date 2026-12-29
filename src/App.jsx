@@ -4276,6 +4276,12 @@ function UserManagement({ profile }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [editingAccountId, setEditingAccountId] = useState('');
+  const [accountName, setAccountName] = useState('');
+  const [accountIdentifierType, setAccountIdentifierType] = useState('email');
+  const [accountIdentifier, setAccountIdentifier] = useState('');
+  const [accountNewPassword, setAccountNewPassword] = useState('');
+  const [accountActionSaving, setAccountActionSaving] = useState(false);
 
   async function loadSchools() {
     if (!isSuper) return;
@@ -4298,6 +4304,41 @@ function UserManagement({ profile }) {
     if (subscriptionResult.error) setError('Chargement des abonnements impossible : ' + subscriptionResult.error.message);
     else setSchoolSubscriptions(subscriptionResult.data || []);
     setLoadingSchools(false);
+  }
+
+  async function saveAccountChanges(person) {
+    setAccountActionSaving(true); setError(''); setNotice('');
+    let email = null, phone = null;
+    try {
+      if (accountIdentifierType === 'email') {
+        email = accountIdentifier.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Adresse e-mail invalide.');
+      } else phone = normalizeLoginPhone(accountIdentifier);
+    } catch (validationError) {
+      setError(validationError.message); setAccountActionSaving(false); return;
+    }
+    const { data, error: invokeError } = await supabase.functions.invoke('created-school-user', {
+      body: { mode: 'update_user', user_id: person.id, school_id: person.school_id,
+        full_name: accountName.trim(), identifier_type: accountIdentifierType, email, phone }
+    });
+    if (invokeError || data?.error) setError('Modification impossible : ' + (data?.error || invokeError.message));
+    else {
+      setNotice('Fiche utilisateur modifiée avec succès.');
+      setEditingAccountId('');
+      await loadSchools();
+    }
+    setAccountActionSaving(false);
+  }
+
+  async function resetAccountPassword(person) {
+    if (accountNewPassword.length < 8) { setError('Le nouveau mot de passe doit contenir au moins 8 caractères.'); return; }
+    setAccountActionSaving(true); setError(''); setNotice('');
+    const { data, error: invokeError } = await supabase.functions.invoke('created-school-user', {
+      body: { mode: 'reset_password', user_id: person.id, school_id: person.school_id, password: accountNewPassword }
+    });
+    if (invokeError || data?.error) setError('Réinitialisation impossible : ' + (data?.error || invokeError.message));
+    else { setNotice('Mot de passe réinitialisé. Communiquez-le à l’utilisateur de manière confidentielle.'); setAccountNewPassword(''); }
+    setAccountActionSaving(false);
   }
 
   useEffect(() => { loadSchools(); }, []);
@@ -4400,6 +4441,27 @@ function UserManagement({ profile }) {
                     <span style={styles.duration}>{accountRoleLabel(person.role)}</span>
                     <p style={{...styles.planDescription,margin:'6px 0 0'}}>Identifiant : {person.email || person.phone || 'Non renseigné'}</p>
                     <p style={{...styles.planDescription,margin:'3px 0 0'}}>Compte créé : {person.created_at ? new Date(person.created_at).toLocaleDateString('fr-FR') : 'Date inconnue'}</p>
+                    <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}>
+                      <button type="button" style={styles.secondaryButton} onClick={() => {setEditingAccountId(editingAccountId===person.id?'':person.id);setAccountName(person.full_name||'');setAccountIdentifierType(person.email?'email':'phone');setAccountIdentifier(person.email||person.phone||'');setAccountNewPassword('');setError('');setNotice('');}}>{editingAccountId===person.id?'Fermer la fiche':'Modifier la fiche'}</button>
+                      <button type="button" style={styles.secondaryButton} onClick={() => {setEditingAccountId(editingAccountId==='password-'+person.id?'':'password-'+person.id);setAccountNewPassword('');setError('');setNotice('');}}>Réinitialiser le mot de passe</button>
+                    </div>
+                    {editingAccountId===person.id && <form onSubmit={e=>{e.preventDefault();saveAccountChanges(person);}} style={{marginTop:12,padding:12,borderRadius:10,background:'#fff',display:'grid',gap:8}}>
+                      <strong>Fiche du compte</strong>
+                      <label style={styles.label}>Nom complet</label>
+                      <input style={styles.textInput} value={accountName} onChange={e=>setAccountName(e.target.value)} required />
+                      <label style={styles.label}>Identifiant de connexion</label>
+                      <select style={styles.textInput} value={accountIdentifierType} onChange={e=>{setAccountIdentifierType(e.target.value);setAccountIdentifier('');}}>
+                        <option value="email">Adresse e-mail</option><option value="phone">Numéro de téléphone</option>
+                      </select>
+                      <input style={styles.textInput} type={accountIdentifierType==='email'?'email':'tel'} value={accountIdentifier} onChange={e=>setAccountIdentifier(e.target.value)} required placeholder={accountIdentifierType==='email'?'exemple@domaine.com':'+243833336000'} />
+                      <button type="submit" disabled={accountActionSaving} style={styles.primaryButton}>{accountActionSaving?'Enregistrement...':'Enregistrer les modifications'}</button>
+                    </form>}
+                    {editingAccountId==='password-'+person.id && <form onSubmit={e=>{e.preventDefault();resetAccountPassword(person);}} style={{marginTop:12,padding:12,borderRadius:10,background:'#fff',display:'grid',gap:8}}>
+                      <strong>Nouveau mot de passe</strong>
+                      <input type="password" minLength={8} style={styles.textInput} value={accountNewPassword} onChange={e=>setAccountNewPassword(e.target.value)} placeholder="8 caractères minimum" required />
+                      <button type="submit" disabled={accountActionSaving} style={styles.primaryButton}>{accountActionSaving?'Mise à jour...':'Confirmer le nouveau mot de passe'}</button>
+                      <p style={styles.planDescription}>Le nouveau mot de passe doit être transmis à l’utilisateur de façon confidentielle.</p>
+                    </form>}
                   </div>)}
               </div>}
               {subscription && <p style={styles.planDescription}>Fin de l’accès : {subscription.ends_at || subscription.trial_ends_at ? new Date(subscription.ends_at || subscription.trial_ends_at).toLocaleDateString('fr-FR') : 'Non définie'}</p>}
