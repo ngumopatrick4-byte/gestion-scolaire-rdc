@@ -1182,6 +1182,9 @@ function AdminOverview() {
 
 function TrialManagement() {
   const [schools, setSchools] = useState([]);
+  const [schoolProfiles, setSchoolProfiles] = useState([]);
+  const [schoolSubscriptions, setSchoolSubscriptions] = useState([]);
+  const [loadingSchools, setLoadingSchools] = useState(false);
   const [plans, setPlans] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
   const [schoolId, setSchoolId] = useState('');
@@ -2681,18 +2684,30 @@ function UserManagement({ profile }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  useEffect(() => {
-    if (isSuper) {
-      supabase.from('schools').select('school_uuid,name').order('name')
-        .then(({ data, error: e }) => {
-          if (e) setError('Chargement des écoles impossible : ' + e.message);
-          else {
-            setSchools(data || []);
-            if (data?.length) setSchoolId(data[0].school_uuid);
-          }
-        });
+  async function loadSchools() {
+    if (!isSuper) return;
+    setLoadingSchools(true);
+    setError('');
+    const [schoolResult, profileResult, subscriptionResult] = await Promise.all([
+      supabase.from('schools').select('school_uuid,name,school_type,address,phone,email,created_at').order('name'),
+      supabase.from('Profiles').select('id,school_id,full_name,email,role,phone').not('school_id','is',null),
+      supabase.from('school_subscriptions').select('school_uuid,status,starts_at,ends_at,trial_ends_at,created_at').order('created_at',{ascending:false})
+    ]);
+    if (schoolResult.error) setError('Chargement des établissements impossible : ' + schoolResult.error.message);
+    else {
+      setSchools(schoolResult.data || []);
+      if (schoolResult.data?.length) {
+        setSchoolId(current => current || schoolResult.data[0].school_uuid);
+      }
     }
-  }, []);
+    if (profileResult.error) setError('Chargement des responsables impossible : ' + profileResult.error.message);
+    else setSchoolProfiles(profileResult.data || []);
+    if (subscriptionResult.error) setError('Chargement des abonnements impossible : ' + subscriptionResult.error.message);
+    else setSchoolSubscriptions(subscriptionResult.data || []);
+    setLoadingSchools(false);
+  }
+
+  useEffect(() => { loadSchools(); }, []);
 
   async function submit(e) {
     e.preventDefault();
@@ -2717,6 +2732,40 @@ function UserManagement({ profile }) {
         <div><h2>{isSuper ? 'Gestion des écoles et des utilisateurs' : 'Gestion de votre équipe'}</h2>
           <p>Créez les accès directement depuis l’application.</p></div>
       </div>
+      {isSuper && <section style={{...styles.planCard,marginBottom:20}}>
+        <div style={styles.panelTitle}>
+          <div><h3>Établissements enregistrés ({schools.length})</h3><p>Consultez les écoles, leurs responsables et leur situation d’abonnement.</p></div>
+          <button type="button" onClick={loadSchools} disabled={loadingSchools} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
+        </div>
+        {loadingSchools ? <p style={styles.muted}>Chargement des établissements...</p> :
+          schools.length === 0 ? <div style={styles.empty}>Aucun établissement enregistré.</div> :
+          <div style={styles.planList}>{schools.map(school => {
+            const managers = schoolProfiles.filter(person => person.school_id === school.school_uuid);
+            const head = managers.find(person => person.role === 'chef_etablissement') || managers[0];
+            const subscription = schoolSubscriptions.find(item => item.school_uuid === school.school_uuid);
+            const statusLabel = subscription?.status === 'active' ? 'Abonnement actif'
+              : subscription?.status === 'trial' ? 'Période d’essai'
+              : subscription?.status === 'pending' ? 'En attente'
+              : subscription?.status === 'expired' ? 'Expiré'
+              : subscription?.status === 'suspended' ? 'Suspendu'
+              : subscription?.status ? subscription.status : 'Aucun abonnement';
+            const statusStyle = ['active','trial'].includes(subscription?.status) ? styles.activeBadge
+              : subscription?.status === 'pending' ? styles.pendingBadge : styles.inactiveBadge;
+            return <article key={school.school_uuid} style={styles.planCard}>
+              <div style={styles.planTop}>
+                <div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>{school.name}</h3>
+                  <span style={styles.duration}>{school.school_type === 'primaire' ? 'École primaire' : school.school_type === 'secondaire' ? 'École secondaire' : school.school_type === 'complexe' ? 'Complexe scolaire' : 'Type non précisé'}</span></div>
+                <span style={statusStyle}>{statusLabel}</span>
+              </div>
+              <p style={styles.planDescription}>Responsable : <strong>{head?.full_name || 'Non renseigné'}</strong></p>
+              <p style={styles.planDescription}>E-mail : {head?.email || school.email || 'Non renseigné'} · Téléphone : {head?.phone || school.phone || 'Non renseigné'}</p>
+              <p style={styles.planDescription}>Comptes utilisateurs : {managers.length} · Créé le : {school.created_at ? new Date(school.created_at).toLocaleDateString('fr-FR') : 'Date inconnue'}</p>
+              {subscription && <p style={styles.planDescription}>Fin de l’accès : {subscription.ends_at || subscription.trial_ends_at ? new Date(subscription.ends_at || subscription.trial_ends_at).toLocaleDateString('fr-FR') : 'Non définie'}</p>}
+              <button type="button" onClick={() => {setMode('create_staff');setSchoolId(school.school_uuid);setError('');setNotice('');}} style={styles.secondaryButton}>Créer un compte dans cette école</button>
+            </article>;
+          })}</div>}
+        <div style={styles.note}>La consultation ne modifie aucune donnée scolaire. Les écoles, élèves, classes et paiements existants sont conservés. La suspension des accès sera ajoutée uniquement après vérification d’un mécanisme sécurisé côté serveur.</div>
+      </section>}
       <form onSubmit={submit}>
         {isSuper && <div style={styles.field}>
           <label style={styles.label}>Opération</label>
