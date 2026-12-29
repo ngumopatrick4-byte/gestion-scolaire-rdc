@@ -1698,6 +1698,7 @@ function PayrollWorkspace({ profile }) {
   const canManage = profile.role === 'chef_etablissement';
   const [month,setMonth]=useState(new Date().toISOString().slice(0,7)+'-01');
   const [staff,setStaff]=useState([]);
+  const [schoolIdentity,setSchoolIdentity]=useState({name:'Établissement scolaire',logo_url:''});
   const [settings,setSettings]=useState({});
   const [gradeRates,setGradeRates]=useState([]);
   const [rules,setRules]=useState([]);
@@ -1722,7 +1723,7 @@ function PayrollWorkspace({ profile }) {
   };
   async function load(){
     setLoading(true);setError('');setNotice('');
-    const [sr,pr,rr,primeR,ar,gr]=await Promise.all([
+    const [sr,pr,rr,primeR,ar,gr,schoolR]=await Promise.all([
       supabase.from('staff').select('id,profile_id,matricule,nom,post_nom,prenom,fonction,academic_grade,statut').eq('school_uuid',profile.school_id).eq('statut','actif').order('nom'),
       supabase.from('staff_pay_settings').select('*').eq('school_uuid',profile.school_id),
       supabase.from('payroll_deduction_rules').select('*').eq('school_uuid',profile.school_id).order('created_at'),
@@ -1730,9 +1731,9 @@ function PayrollWorkspace({ profile }) {
       supabase.from('teacher_assignments').select('id,staff_id').eq('school_uuid',profile.school_id).eq('is_active',true),
       supabase.from('teacher_grade_rates').select('academic_grade,hourly_rate_cdf,is_active').eq('school_uuid',profile.school_id).eq('is_active',true)
     ]);
-    const failed=[sr,pr,rr,primeR,ar,gr].find(x=>x.error);
+    const failed=[sr,pr,rr,primeR,ar,gr,schoolR].find(x=>x.error);
     if(failed){setError('Chargement du module de paie impossible : '+failed.error.message);setLoading(false);return;}
-    const people=sr.data||[];setStaff(people);
+    setSchoolIdentity({name:schoolR.data?.name||'Établissement scolaire',logo_url:schoolR.data?.logo_url||''});\n    const people=sr.data||[];setStaff(people);
     const sm={};(pr.data||[]).forEach(x=>sm[String(x.staff_id)]=x);setSettings(sm);
     setGradeRates(gr.data||[]);setRules(rr.data||[]);setPrimes(primeR.data||[]);
     const {data:personalDeductions,error:personalDeductionError}=await supabase.from('payroll_staff_deductions').select('*')
@@ -1909,19 +1910,19 @@ function PayrollWorkspace({ profile }) {
   function payrollColumns(row,index){
     const d=deductionBreakdown(row);
     return [index+1,row.staff_name,row.qualification,row.hours_worked,money(row.rate),money(row.salary),money(row.prime),money(row.gross),
-      money(d.advance),money(d.children),money(d.mutuality),money(d.party),row.absence_count||0,money(d.ipr),money(d.other),money(row.total_deductions),money(row.net_pay)];
+      money(d.advance),money(d.children),money(d.mutuality),money(d.party),row.absence_count||0,money(d.ipr),money(d.other),money(row.total_deductions),money(row.net_pay),'',''];
   }
-  function payrollHeaders(){return ['N°','Nom et post-nom','QUAL','H/MOIS','TAUX','SALAIRE','PRIME','TOT','AVANCE','EN CH','MUTUALITÉ','FÊTE','AB','IPR','AUTRES','TOT/RET','NET À PAYER'];}
+  function payrollHeaders(){return ['N°','Nom et post-nom','QUAL','H/MOIS','TAUX','SALAIRE','PRIME','TOT','AVANCE','EN CH','MUTUALITÉ','FÊTE','AB','IPR','AUTRES','TOT/RET','NET À PAYER','SIGN.','OBS.'];}
   function printPayroll(){
     if(!preview.length){setError('Calculez la paie avant impression.');return;}
-    printWorkspaceReport({schoolName:'Établissement scolaire',title:'FICHE DE PAIE COLLECTIVE',
+    printWorkspaceReport({schoolName:schoolIdentity.name,logoUrl:schoolIdentity.logo_url,title:'FICHE DE PAIE COLLECTIVE',
       subtitle:'Mois : '+new Date(month+'T00:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'})+' · Montants en CDF',
       headers:payrollHeaders(),rows:preview.map((x,i)=>payrollColumns(x,i)),
       orientation:'landscape',signatureBlocks:['Le Comptable','Le Chef d’établissement']});
   }
   function printIndividualPayroll(row){
     const index=preview.findIndex(x=>String(x.staff_id)===String(row.staff_id));
-    printWorkspaceReport({schoolName:'Établissement scolaire',title:'FICHE INDIVIDUELLE DE PAIE',
+    printWorkspaceReport({schoolName:schoolIdentity.name,logoUrl:schoolIdentity.logo_url,title:'FICHE INDIVIDUELLE DE PAIE',
       subtitle:row.staff_name+' · '+new Date(month+'T00:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'})+' · Montants en CDF',
       headers:payrollHeaders(),rows:[payrollColumns(row,index)],orientation:'landscape',
       signatureBlocks:['L’Agent','Le Comptable','Le Chef d’établissement']});
