@@ -119,6 +119,9 @@ export default function App() {
     if (profile.role === 'super_admin') {
       return <AdminDashboard profile={profile} onLogout={handleLogout} />;
     }
+    if (profile.role === 'parent') {
+      return <ParentDashboard profile={profile} onLogout={handleLogout} />;
+    }
     return <SchoolDashboard profile={profile} onLogout={handleLogout} />;
   }
 
@@ -154,6 +157,118 @@ export default function App() {
         </form>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </section>
+    </main>
+  );
+}
+
+
+function ParentDashboard({ profile, onLogout }) {
+  const [children, setChildren] = useState([]);
+  const [schoolName, setSchoolName] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    async function loadParentData() {
+      setLoading(true);
+      setError('');
+      const { data: links, error: linksError } = await supabase
+        .from('student_guardians')
+        .select('student_id, relationship, school_uuid')
+        .eq('profile_id', profile.id);
+      if (!active) return;
+      if (linksError) {
+        setError('Chargement des enfants impossible : ' + linksError.message);
+        setLoading(false);
+        return;
+      }
+      const ids = (links || []).map(link => link.student_id);
+      if (ids.length) {
+        const { data: students, error: studentsError } = await supabase
+          .from('students')
+          .select('id, matricule, nom, post_nom, prenom, sexe, annee_scolaire, classe_id')
+          .in('id', ids)
+          .order('nom');
+        if (!active) return;
+        if (studentsError) setError('Chargement des dossiers scolaires impossible : ' + studentsError.message);
+        else {
+          const byId = new Map((links || []).map(link => [link.student_id, link]));
+          setChildren((students || []).map(student => ({
+            ...student,
+            relationship: byId.get(student.id)?.relationship || 'Parent / responsable'
+          })));
+          const schoolId = links[0]?.school_uuid;
+          if (schoolId) {
+            const { data: school } = await supabase.from('schools')
+              .select('name').eq('school_uuid', schoolId).maybeSingle();
+            if (active && school?.name) setSchoolName(school.name);
+          }
+        }
+      } else {
+        setChildren([]);
+      }
+      if (active) setLoading(false);
+    }
+    loadParentData();
+    return () => { active = false; };
+  }, [profile.id]);
+
+  const childName = child => [child.nom, child.post_nom, child.prenom].filter(Boolean).join(' ');
+
+  return (
+    <main style={styles.adminPage}>
+      <header style={styles.adminHeader}>
+        <div style={styles.headerInner}>
+          <div className="headerBrand" style={styles.headerBrand}>
+            <div style={styles.smallLogo}><Users size={24}/></div>
+            <div><strong>Gestion Scolaire RDC</strong><span style={{display:'block',fontSize:12,opacity:.8}}>Espace parent / responsable</span></div>
+          </div>
+          <button type="button" onClick={onLogout} style={styles.logoutButton}><LogOut size={16}/> Déconnexion</button>
+        </div>
+      </header>
+      <div style={styles.adminContent}>
+        <section style={styles.welcome}>
+          <div>
+            <p style={styles.eyebrow}>ESPACE FAMILLE</p>
+            <h1 style={styles.pageHeading}>Bienvenue {profile.full_name || 'Parent'}</h1>
+            <p style={styles.welcomeMeta}>{schoolName || 'Votre établissement'} · Suivi scolaire de vos enfants</p>
+          </div>
+          <div style={styles.welcomeIcon}><Users size={28}/></div>
+        </section>
+        <section style={styles.panel}>
+          <div style={styles.panelTitle}>
+            <div><h2>Mes enfants</h2><p>Seuls les élèves rattachés à votre compte sont affichés.</p></div>
+            <button type="button" onClick={() => window.location.reload()} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
+          </div>
+          {loading ? <p style={styles.muted}>Chargement des dossiers...</p>
+            : error ? <p style={styles.error}>{error}</p>
+            : children.length === 0 ? <div style={styles.empty}>Aucun enfant n’est encore rattaché à ce compte. Veuillez contacter la direction de l’établissement pour faire vérifier le rattachement.</div>
+            : <div style={styles.planList}>{children.map(child => (
+              <article key={child.id} style={styles.planCard}>
+                <div style={styles.planTop}>
+                  <div>
+                    <h3 style={{margin:'0 0 6px',color:'#123b70'}}>{childName(child) || 'Élève'}</h3>
+                    <span style={styles.duration}>Matricule : {child.matricule || 'Non renseigné'}</span>
+                  </div>
+                  <div style={styles.welcomeIcon}><GraduationCap size={22}/></div>
+                </div>
+                <p style={styles.planDescription}>Année scolaire : <strong>{child.annee_scolaire || 'Non renseignée'}</strong></p>
+                <p style={styles.planDescription}>Lien familial : {child.relationship}</p>
+              </article>
+            ))}</div>}
+          {notice && <p style={styles.notice}>{notice}</p>}
+        </section>
+        <section style={styles.panel}>
+          <div style={styles.panelTitle}><div><h2>Suivi des frais scolaires</h2><p>Consultez les montants attendus, les versements et les soldes.</p></div></div>
+          <div style={styles.empty}>Cette rubrique sera activée après la mise en place du registre sécurisé des frais et des paiements de chaque élève.</div>
+        </section>
+        <section style={styles.panel}>
+          <div style={styles.panelTitle}><div><h2>Résultats et bulletins</h2><p>Consultez les points, les moyennes et les décisions périodiques.</p></div></div>
+          <div style={styles.empty}>Cette rubrique sera activée après la mise en place du module des évaluations et des bulletins scolaires.</div>
+        </section>
+      </div>
     </main>
   );
 }
