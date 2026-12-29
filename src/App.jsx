@@ -2675,6 +2675,9 @@ function RecruitmentRequestReview({ profile }) {
 function UserManagement({ profile }) {
   const isSuper = profile.role === 'super_admin';
   const [schools, setSchools] = useState([]);
+  const [schoolProfiles, setSchoolProfiles] = useState([]);
+  const [schoolSubscriptions, setSchoolSubscriptions] = useState([]);
+  const [loadingSchools, setLoadingSchools] = useState(false);
   const [mode, setMode] = useState(isSuper ? 'create_school' : 'create_staff');
   const [schoolId, setSchoolId] = useState('');
   const [schoolName, setSchoolName] = useState('');
@@ -2693,7 +2696,7 @@ function UserManagement({ profile }) {
     setLoadingSchools(true);
     setError('');
     const [schoolResult, profileResult, subscriptionResult] = await Promise.all([
-      supabase.from('schools').select('school_uuid,name,school_type,address,phone,email,created_at').order('name'),
+      supabase.from('schools').select('school_uuid,name,address,phone,email,created_at').order('name'),
       supabase.from('Profiles').select('id,school_id,full_name,email,role,phone').not('school_id','is',null),
       supabase.from('school_subscriptions').select('school_uuid,status,starts_at,ends_at,trial_ends_at,created_at').order('created_at',{ascending:false})
     ]);
