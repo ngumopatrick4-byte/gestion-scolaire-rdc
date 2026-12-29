@@ -442,6 +442,20 @@ function printWorkspaceReport({schoolName='Établissement scolaire',title='Rappo
   popup.document.close();
 }
 
+
+function printVisibleWorkspaceReport({schoolName='Établissement scolaire',title='Rapport de travail'}) {
+  const source=document.querySelector('.adminContent');
+  if(!source){alert('Aucun rapport disponible dans cette rubrique.');return;}
+  const clone=source.cloneNode(true);
+  clone.querySelectorAll('button,input,select,textarea,form,[role="button"]').forEach(el=>el.remove());
+  clone.querySelectorAll('[aria-hidden="true"]').forEach(el=>el.remove());
+  const popup=window.open('','_blank');
+  if(!popup){alert('Autorisez les fenêtres contextuelles pour imprimer le rapport.');return;}
+  const safe=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>'+safe(title)+'</title><style>@page{margin:12mm}body{font-family:Arial,sans-serif;color:#172b4d;font-size:11px}h1{font-size:20px;text-align:center;margin:0 0 6px}h2,h3{color:#123b70}p{line-height:1.45}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #94a3b8;padding:6px;text-align:left}th{background:#eaf1fb}article,section{break-inside:avoid;margin-bottom:12px}.adminHeader,.logoutButton{display:none!important}.adminContent{max-width:none!important;padding:0!important}.panel,.planCard{box-shadow:none!important;break-inside:avoid}@media print{button,form{display:none!important}}</style></head><body><h1>'+safe(schoolName)+'</h1><div>'+clone.innerHTML+'</div><script>window.onload=function(){window.print();};</script></body></html>');
+  popup.document.close();
+}
+
 function calculateReportCards(marks=[]) {
   const terms={};
   (marks||[]).forEach(mark=>{
@@ -901,7 +915,7 @@ function SchoolDashboard({ profile, onLogout }) {
             </button>;
           })}</div>
         </section> : <>
-        <div style={styles.sectionToolbar}><button type="button" onClick={() => setActiveSection('menu')} style={styles.secondaryButton}><ArrowLeft size={16} /> Retour au menu</button><span style={styles.sectionVisualIcon}>{React.createElement(schoolSections.find(item => item.id === activeSection)?.icon || School, {size:27, strokeWidth:2})}</span><strong>{schoolSections.find(item => item.id === activeSection)?.title}</strong></div>
+        <div style={styles.sectionToolbar}><button type="button" onClick={() => setActiveSection('menu')} style={styles.secondaryButton}><ArrowLeft size={16} /> Retour au menu</button><span style={styles.sectionVisualIcon}>{React.createElement(schoolSections.find(item => item.id === activeSection)?.icon || School, {size:27, strokeWidth:2})}</span><strong>{schoolSections.find(item => item.id === activeSection)?.title}</strong><button type="button" onClick={()=>printVisibleWorkspaceReport({schoolName,title:schoolSections.find(item=>item.id===activeSection)?.title||'Rapport de travail'})} style={styles.secondaryButton}>Imprimer le rapport</button></div>
         {activeSection === 'subscription' && <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>Votre abonnement</h2><p>État de l’accès aux services.</p></div><button onClick={loadData} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button></div>
           {loading ? <p style={styles.muted}>Chargement...</p> : subscriptions.length === 0 ? <div style={styles.empty}>Aucun abonnement enregistré pour cette école.</div> :
