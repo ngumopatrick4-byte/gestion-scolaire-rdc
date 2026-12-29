@@ -152,6 +152,9 @@ export default function App() {
     if (profile.role === 'enseignant') {
       return <TeacherDashboard profile={profile} onLogout={handleLogout} />;
     }
+    if (profile.role === 'eleve') {
+      return <StudentDashboard profile={profile} onLogout={handleLogout} />;
+    }
     return <SchoolDashboard profile={profile} onLogout={handleLogout} />;
   }
 
@@ -260,6 +263,96 @@ function TeacherDashboard({ profile, onLogout }) {
             <button type="button" onClick={()=>setActiveTab('services')} style={activeTab==='services'?styles.primaryButton:styles.secondaryButton}>Mes prestations</button>
           </div>
           {loading ? <p style={styles.muted}>Chargement de votre dossier...</p> : activeTab==='lessons' ? (sortedLessons.length ? <div style={styles.planList}>{sortedLessons.map(item=><article key={item.id} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject}</h3><span style={styles.duration}>{item.day}</span></div><p style={styles.planDescription}>Classe : <strong>{item.className}</strong></p><p style={styles.planDescription}>Horaire : {String(item.start_time).slice(0,5)} – {String(item.end_time).slice(0,5)} · {item.weeklyHours} h/semaine</p></article>)}</div> : <div style={styles.empty}>Aucun cours n’est encore placé dans votre emploi du temps. Contactez la direction des études.</div>) : (services.length ? <div style={styles.planList}>{services.map((item,index)=><article key={item.assignment_id+'-'+item.attendance_date+'-'+index} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject} · {item.className}</h3><span style={item.status==='present'?styles.activeBadge:styles.pendingBadge}>{item.status==='present'?'Présent':item.status==='absent'?'Absent':item.status}</span></div><p style={styles.planDescription}>Date : {new Date(item.attendance_date+'T12:00:00').toLocaleDateString('fr-FR')} · Heures prestées : {item.hours_worked || 0}</p>{item.observation && <p style={styles.planDescription}>Observation : {item.observation}</p>}</article>)}</div> : <div style={styles.empty}>Aucune prestation n’a encore été enregistrée pour vos cours.</div>)}
+        </section>
+        <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
+      </div>
+    </main>
+  );
+}
+
+
+function StudentDashboard({ profile, onLogout }) {
+  const [schoolName, setSchoolName] = useState('');
+  const [student, setStudent] = useState(null);
+  const [className, setClassName] = useState('');
+  const [timetable, setTimetable] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [tab, setTab] = useState('overview');
+
+  async function loadStudentData() {
+    setLoading(true); setError('');
+    const { data: link, error: linkError } = await supabase.from('student_accounts')
+      .select('student_id,school_uuid').eq('profile_id', profile.id).maybeSingle();
+    if (linkError) { setError('Chargement du rattachement impossible : ' + linkError.message); setLoading(false); return; }
+    if (!link) { setError('Votre compte n’est pas encore lié à un dossier élève. Contactez le secrétariat de votre établissement.'); setLoading(false); return; }
+    const [schoolResult, studentResult, enrollmentResult] = await Promise.all([
+      supabase.from('schools').select('name').eq('school_uuid', link.school_uuid).maybeSingle(),
+      supabase.from('students').select('id,matricule,nom,post_nom,prenom,sexe,annee_scolaire').eq('id', link.student_id).eq('school_uuid', link.school_uuid).maybeSingle(),
+      supabase.from('enrollments').select('class_id,school_year_id,status,enrollment_date').eq('student_id', link.student_id).eq('school_uuid', link.school_uuid).eq('status','inscrit').order('created_at',{ascending:false}).limit(1).maybeSingle()
+    ]);
+    if (schoolResult.error || studentResult.error || enrollmentResult.error) {
+      setError('Chargement du dossier scolaire impossible : ' + (schoolResult.error || studentResult.error || enrollmentResult.error).message);
+      setLoading(false); return;
+    }
+    if (schoolResult.data?.name) setSchoolName(schoolResult.data.name);
+    if (!studentResult.data) { setError('Le dossier élève rattaché à ce compte est introuvable. Contactez la direction.'); setLoading(false); return; }
+    setStudent(studentResult.data);
+    if (enrollmentResult.data?.class_id) {
+      const classId = enrollmentResult.data.class_id;
+      const [classResult, assignmentResult] = await Promise.all([
+        supabase.from('classes').select('id,name,grade,section,option').eq('id',classId).eq('school_uuid',link.school_uuid).maybeSingle(),
+        supabase.from('teacher_assignments').select('id,subject_id,weekly_hours').eq('school_uuid',link.school_uuid).eq('class_id',classId).eq('is_active',true)
+      ]);
+      if (classResult.error || assignmentResult.error) setError('Chargement de la classe impossible : ' + (classResult.error || assignmentResult.error).message);
+      else {
+        setClassName(classResult.data?.name || 'Classe non précisée');
+        const assignments = assignmentResult.data || [];
+        const ids = assignments.map(x=>x.id);
+        if (ids.length) {
+          const [subjectResult, entriesResult] = await Promise.all([
+            supabase.from('subjects').select('id,name').eq('school_uuid',link.school_uuid),
+            supabase.from('class_timetable_entries').select('id,assignment_id,weekday,period_no,start_time,end_time').eq('school_uuid',link.school_uuid).in('assignment_id',ids).order('weekday').order('period_no')
+          ]);
+          if (subjectResult.error || entriesResult.error) setError('Chargement de l’emploi du temps impossible : ' + (subjectResult.error || entriesResult.error).message);
+          else {
+            const subjectMap=new Map((subjectResult.data||[]).map(x=>[String(x.id),x.name]));
+            const assignmentMap=new Map(assignments.map(x=>[String(x.id),x]));
+            const days={1:'Lundi',2:'Mardi',3:'Mercredi',4:'Jeudi',5:'Vendredi',6:'Samedi'};
+            setTimetable((entriesResult.data||[]).map(entry=>({...entry,day:days[entry.weekday]||'Jour',subject:subjectMap.get(String(assignmentMap.get(String(entry.assignment_id))?.subject_id))||'Matière'})));
+          }
+        } else setTimetable([]);
+      }
+    } else setClassName('Aucune inscription active');
+    setLoading(false);
+  }
+  useEffect(()=>{loadStudentData();},[profile.id]);
+  const fullName=student?[student.nom,student.post_nom,student.prenom].filter(Boolean).join(' '):(profile.full_name||'Élève');
+  const days={Lundi:1,Mardi:2,Mercredi:3,Jeudi:4,Vendredi:5,Samedi:6};
+  const sorted=[...timetable].sort((a,b)=>(days[a.day]-days[b.day])||a.period_no-b.period_no);
+  return (
+    <main style={styles.adminPage}>
+      <header style={styles.adminHeader}><div style={styles.headerInner}><div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25}/></div><div><strong>Gestion Scolaire RDC</strong><span>Espace élève · {schoolName||'Établissement'}</span></div><EducationEmblem compact/></div><button onClick={onLogout} style={styles.logoutButton}><LogOut size={17}/> Déconnexion</button></div></header>
+      <div style={styles.adminContent}>
+        <section style={styles.welcome}><div><p style={styles.eyebrow}>ESPACE PERSONNEL DE L’ÉLÈVE</p><h1 style={styles.pageHeading}>Bienvenue {fullName}</h1><p style={styles.welcomeMeta}>{schoolName||'Votre établissement'} · {className||'Dossier scolaire'}</p></div><div style={styles.welcomeIcon}><BookOpen size={28}/></div></section>
+        {error&&<p style={styles.error}>{error}</p>}
+        <section style={styles.panel}>
+          <div style={styles.panelTitle}><div><h2>Mon dossier scolaire</h2><p>Informations de votre propre dossier uniquement.</p></div><button type="button" onClick={loadStudentData} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+          {loading?<p style={styles.muted}>Chargement de votre dossier...</p>:student&&<>
+            <div style={styles.formGrid}>
+              <article style={styles.planCard}><strong>{student.matricule||'Non attribué'}</strong><p style={styles.planDescription}>Matricule</p></article>
+              <article style={styles.planCard}><strong>{className||'Non renseignée'}</strong><p style={styles.planDescription}>Classe actuelle</p></article>
+              <article style={styles.planCard}><strong>{student.annee_scolaire||'En cours'}</strong><p style={styles.planDescription}>Année scolaire du dossier</p></article>
+            </div>
+            <div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'18px 0'}}>
+              <button type="button" onClick={()=>setTab('overview')} style={tab==='overview'?styles.primaryButton:styles.secondaryButton}>Mon dossier</button>
+              <button type="button" onClick={()=>setTab('timetable')} style={tab==='timetable'?styles.primaryButton:styles.secondaryButton}>Mon emploi du temps</button>
+              <button type="button" onClick={()=>setTab('results')} style={tab==='results'?styles.primaryButton:styles.secondaryButton}>Mes résultats</button>
+            </div>
+            {tab==='overview'&&<div className={styles.note}>Votre compte est lié au dossier {student.matricule||''}. Pour toute correction de votre identité ou de votre inscription, adressez-vous au secrétariat.</div>}
+            {tab==='timetable'&&(sorted.length?<div style={styles.planList}>{sorted.map(item=><article key={item.id} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject}</h3><span style={styles.duration}>{item.day}</span></div><p style={styles.planDescription}>Horaire : {String(item.start_time).slice(0,5)} – {String(item.end_time).slice(0,5)}</p></article>)}</div>:<div style={styles.empty}>Aucun cours n’est encore programmé pour votre classe.</div>)}
+            {tab==='results'&&<div style={styles.empty}>Le module des évaluations et des bulletins n’est pas encore activé. Vos résultats ne seront affichés qu’après sa mise en place par l’établissement.</div>}
+          </>}
         </section>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
@@ -3060,7 +3153,7 @@ function UserManagement({ profile }) {
   useEffect(() => {
     let active = true;
     async function loadStudentsForParent() {
-      if (mode !== 'create_staff' || role !== 'parent' || !schoolId) {
+      if (mode !== 'create_staff' || !['parent', 'eleve'].includes(role) || !schoolId) {
         setStudentsForParent([]); setStudentId(''); return;
       }
       const { data, error: studentsError } = await supabase
@@ -3089,7 +3182,7 @@ function UserManagement({ profile }) {
     const body = {
       mode, school_name: schoolName, school_type: schoolType, school_id: schoolId,
       full_name: fullName, email, password, phone, role,
-      student_id: role === 'parent' ? Number(studentId) : null, relationship
+      student_id: ['parent', 'eleve'].includes(role) ? Number(studentId) : null, relationship
     };
     const { data, error: invokeError } = await supabase.functions.invoke('created-school-user', { body });
     if (invokeError) setError('Création impossible : ' + invokeError.message);
@@ -3180,8 +3273,8 @@ function UserManagement({ profile }) {
               <option value="eleve">Élève</option>
               <option value="parent">Parent / responsable d’élève</option>
             </select></div>}
-          {mode === 'create_staff' && role === 'parent' && <>
-            <div style={styles.field}><label style={styles.label}>Enfant à rattacher *</label>
+          {mode === 'create_staff' && ['parent', 'eleve'].includes(role) && <>
+            <div style={styles.field}><label style={styles.label}>{role === 'eleve' ? 'Dossier de l’élève à rattacher *' : 'Enfant à rattacher *'}</label>
               <select style={styles.textInput} value={studentId} onChange={e=>setStudentId(e.target.value)} required>
                 <option value="">Choisir un élève</option>
                 {studentsForParent.map(student => <option key={student.id} value={student.id}>{[student.nom,student.post_nom,student.prenom].filter(Boolean).join(' ')}{student.matricule ? ' · '+student.matricule : ''}</option>)}
