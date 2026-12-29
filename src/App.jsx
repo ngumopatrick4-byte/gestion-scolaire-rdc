@@ -1308,7 +1308,10 @@ function TrialManagement() {
   const [loadingSchools, setLoadingSchools] = useState(false);
   const [plans, setPlans] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
-  const [schoolId, setSchoolId] = useState('');
+  const [schoolId, setSchoolId] = useState(profile.school_id || '');
+  const [studentsForParent, setStudentsForParent] = useState([]);
+  const [studentId, setStudentId] = useState('');
+  const [relationship, setRelationship] = useState('Parent / responsable');
   const [planId, setPlanId] = useState('');
   const [days, setDays] = useState(30);
   const [loading, setLoading] = useState(true);
@@ -2833,6 +2836,26 @@ function UserManagement({ profile }) {
 
   useEffect(() => { loadSchools(); }, []);
 
+  useEffect(() => {
+    let active = true;
+    async function loadStudentsForParent() {
+      if (mode !== 'create_staff' || role !== 'parent' || !schoolId) {
+        setStudentsForParent([]); setStudentId(''); return;
+      }
+      const { data, error: studentsError } = await supabase
+        .from('students')
+        .select('id,matricule,nom,post_nom,prenom')
+        .eq('school_uuid', schoolId)
+        .order('nom');
+      if (!active) return;
+      if (studentsError) setError('Chargement des élèves impossible : ' + studentsError.message);
+      else setStudentsForParent(data || []);
+      setStudentId('');
+    }
+    loadStudentsForParent();
+    return () => { active = false; };
+  }, [mode, role, schoolId]);
+
   // L'école de démonstration portant le nom de la plateforme n'est pas une école cliente.
   const customerSchools = schools.filter(school =>
     school.name?.trim().toLowerCase() !== 'gestion scolaire rdc - mr-pen' &&
@@ -2844,14 +2867,15 @@ function UserManagement({ profile }) {
     setSaving(true); setError(''); setNotice('');
     const body = {
       mode, school_name: schoolName, school_type: schoolType, school_id: schoolId,
-      full_name: fullName, email, password, phone, role
+      full_name: fullName, email, password, phone, role,
+      student_id: role === 'parent' ? Number(studentId) : null, relationship
     };
     const { data, error: invokeError } = await supabase.functions.invoke('created-school-user', { body });
     if (invokeError) setError('Création impossible : ' + invokeError.message);
     else if (data?.error) setError(data.error);
     else {
       setNotice(data?.message || 'Compte créé avec succès.');
-      setSchoolName(''); setFullName(''); setEmail(''); setPassword(''); setPhone('');
+      setSchoolName(''); setFullName(''); setEmail(''); setPassword(''); setPhone(''); setStudentId('');
     }
     setSaving(false);
   }
@@ -2933,7 +2957,22 @@ function UserManagement({ profile }) {
               <option value="secretaire">Secrétaire</option>
               <option value="charge_discipline">Chargé de discipline</option>
               <option value="eleve">Élève</option>
+              <option value="parent">Parent / responsable d’élève</option>
             </select></div>}
+          {mode === 'create_staff' && role === 'parent' && <>
+            <div style={styles.field}><label style={styles.label}>Enfant à rattacher *</label>
+              <select style={styles.textInput} value={studentId} onChange={e=>setStudentId(e.target.value)} required>
+                <option value="">Choisir un élève</option>
+                {studentsForParent.map(student => <option key={student.id} value={student.id}>{[student.nom,student.post_nom,student.prenom].filter(Boolean).join(' ')}{student.matricule ? ' · '+student.matricule : ''}</option>)}
+              </select>
+              {studentsForParent.length === 0 && <p style={styles.muted}>Aucun élève disponible dans cet établissement.</p>}
+            </div>
+            <div style={styles.field}><label style={styles.label}>Lien avec l’élève</label>
+              <select style={styles.textInput} value={relationship} onChange={e=>setRelationship(e.target.value)}>
+                <option>Parent / responsable</option><option>Père</option><option>Mère</option><option>Tuteur / tutrice</option><option>Autre responsable</option>
+              </select>
+            </div>
+          </>}
         </div>
         {error && <p style={styles.error}>{error}</p>}
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
