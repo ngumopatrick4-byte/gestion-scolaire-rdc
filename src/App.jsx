@@ -45,18 +45,37 @@ function EducationEmblem({ compact = false }) {
 
 function MenuPhoto({ title = '' }) {
   const t = String(title).toLowerCase();
-  // Photos documentées d'écoles africaines : enseignants et élèves noirs.
-  const photos = {
-    classroom: 'https://wvusstatic.com/news-and-stories/life-under-tree-celebrating-families-story/assets/ysLrAXtM52/d324-0626-301-2560x1706.jpg',
-    students: 'https://mma.prnewswire.com/media/2341416/Africa.jpg?p=twitter',
-    teacher: 'https://i0.wp.com/www.miremaschool.ac.ke/wp-content/uploads/2022/12/4.jpg?resize=768%2C510&ssl=1',
-    school: 'https://hikaneprimaryschool.org/img/hero_learners.jpg'
-  };
-  const src = /enseign|personnel|recrut|affectation/.test(t) ? photos.teacher
-    : /élève|eleve|inscri|responsable/.test(t) ? photos.students
-    : /école|etablissement|établissement/.test(t) ? photos.school
-    : photos.classroom;
-  return <img src={src} alt={`Illustration : ${title} — école africaine`} style={{width:76,height:64,objectFit:'cover',objectPosition:'center',borderRadius:9,flexShrink:0,margin:0}} loading="lazy" />;
+  const item = /paiement|versement|transaction/.test(t)
+    ? { Icon: Wallet, label: 'PAIEMENT', background: 'linear-gradient(135deg,#d9f7ed,#a8e6cf)', color: '#087653' }
+    : /forfait|tarif|abonnement/.test(t)
+    ? { Icon: CreditCard, label: 'TARIFS', background: 'linear-gradient(135deg,#e0eaff,#b9d0ff)', color: '#2456a6' }
+    : /essai|gratuit|offert/.test(t)
+    ? { Icon: Gift, label: 'OFFRE', background: 'linear-gradient(135deg,#fff0d5,#ffd18a)', color: '#a85a08' }
+    : /établissement|etablissement|école|ecole|compte/.test(t)
+    ? { Icon: Building2, label: 'ÉCOLE', background: 'linear-gradient(135deg,#e8e2ff,#c9baff)', color: '#6541a5' }
+    : /vue générale|tableau de bord|indicateur/.test(t)
+    ? { Icon: LayoutGrid, label: 'APERÇU', background: 'linear-gradient(135deg,#dff1ff,#b5dcf7)', color: '#17618e' }
+    : /année|annee|calendrier/.test(t)
+    ? { Icon: CalendarDays, label: 'ANNÉE', background: 'linear-gradient(135deg,#e3f4ff,#b7dff5)', color: '#17618e' }
+    : /enseign|personnel|recrut|affectation/.test(t)
+    ? { Icon: GraduationCap, label: 'ÉQUIPE', background: 'linear-gradient(135deg,#e5edff,#c1d0f5)', color: '#31549a' }
+    : /élève|eleve|inscri|responsable|parent/.test(t)
+    ? { Icon: Users, label: 'ÉLÈVES', background: 'linear-gradient(135deg,#e2f7eb,#b8e7ca)', color: '#247448' }
+    : /classe|cours|pédagog|pedagog/.test(t)
+    ? { Icon: BookOpen, label: 'CLASSE', background: 'linear-gradient(135deg,#fff1df,#f6d4a6)', color: '#965b18' }
+    : { Icon: School, label: 'SCOLAIRE', background: 'linear-gradient(135deg,#e7effb,#c7d9f2)', color: '#245080' };
+  const Icon = item.Icon;
+  return (
+    <div role="img" aria-label={`Illustration : ${title}`} style={{
+      width:76,height:64,flexShrink:0,borderRadius:9,margin:0,overflow:'hidden',
+      background:item.background,display:'flex',alignItems:'center',justifyContent:'center',
+      flexDirection:'column',gap:2,color:item.color,position:'relative',
+      border:'1px solid rgba(30,64,110,.08)'
+    }}>
+      <Icon size={31} strokeWidth={2.2} />
+      <span style={{fontSize:8,fontWeight:900,letterSpacing:'.8px'}}>{item.label}</span>
+    </div>
+  );
 }
 export default function App() {
   const [email, setEmail] = useState('');
