@@ -195,6 +195,117 @@ export default function App() {
 }
 
 
+
+function TeacherAppreciationsWorkspace({ profile }) {
+  const [assignments,setAssignments]=useState([]);
+  const [selected,setSelected]=useState('');
+  const [term,setTerm]=useState('Trimestre 1');
+  const [students,setStudents]=useState([]);
+  const [values,setValues]=useState({});
+  const [loading,setLoading]=useState(true);
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+
+  async function loadAssignments(){
+    setLoading(true);setError('');
+    const {data:people,error:staffError}=await supabase.from('staff').select('id')
+      .eq('school_uuid',profile.school_id).ilike('email',profile.email)
+      .ilike('fonction','enseignant').eq('statut','actif');
+    if(staffError||!people?.length||people.length!==1){
+      setError(staffError?'Dossier enseignant inaccessible : '+staffError.message:
+        people?.length>1?'Plusieurs fiches enseignant utilisent cette adresse.':'Aucune fiche enseignant active ne correspond à votre compte.');
+      setLoading(false);return;
+    }
+    const [ar,cr,sr]=await Promise.all([
+      supabase.from('teacher_assignments').select('id,class_id,subject_id').eq('school_uuid',profile.school_id).eq('staff_id',people[0].id).eq('is_active',true),
+      supabase.from('classes').select('id,name,school_year_id').eq('school_uuid',profile.school_id),
+      supabase.from('subjects').select('id,name').eq('school_uuid',profile.school_id)
+    ]);
+    const failed=[ar,cr,sr].find(x=>x.error);
+    if(failed){setError('Chargement des affectations impossible : '+failed.error.message);setLoading(false);return;}
+    const cm=new Map((cr.data||[]).map(x=>[String(x.id),x]));
+    const sm=new Map((sr.data||[]).map(x=>[String(x.id),x.name]));
+    const rows=(ar.data||[]).map(x=>({...x,className:cm.get(String(x.class_id))?.name||'Classe',
+      school_year_id:cm.get(String(x.class_id))?.school_year_id,subjectName:sm.get(String(x.subject_id))||'Matière'}))
+      .filter(x=>x.school_year_id);
+    setAssignments(rows);
+    setSelected(v=>rows.some(x=>x.id===v)?v:(rows[0]?.id||''));
+    setLoading(false);
+  }
+
+  async function loadRoster(){
+    const assignment=assignments.find(x=>x.id===selected);
+    if(!assignment){setStudents([]);setValues({});return;}
+    setLoading(true);setError('');
+    const {data:enrollments,error:ee}=await supabase.from('enrollments').select('student_id')
+      .eq('school_uuid',profile.school_id).eq('class_id',assignment.class_id).eq('school_year_id',assignment.school_year_id).eq('status','inscrit');
+    if(ee){setError('Liste des élèves inaccessible : '+ee.message);setLoading(false);return;}
+    const ids=(enrollments||[]).map(x=>x.student_id);
+    if(!ids.length){setStudents([]);setValues({});setLoading(false);return;}
+    const [st,ap]=await Promise.all([
+      supabase.from('students').select('id,matricule,nom,post_nom,prenom').eq('school_uuid',profile.school_id).in('id',ids).order('nom'),
+      supabase.from('student_subject_appreciations').select('student_id,appreciation')
+        .eq('school_uuid',profile.school_id).eq('teacher_assignment_id',assignment.id)
+        .eq('school_year_id',assignment.school_year_id).eq('term',term)
+    ]);
+    if(st.error||ap.error){setError('Chargement des appréciations impossible : '+(st.error||ap.error).message);setLoading(false);return;}
+    setStudents(st.data||[]);
+    const next={};(ap.data||[]).forEach(x=>next[String(x.student_id)]=x.appreciation);
+    setValues(next);setLoading(false);
+  }
+
+  useEffect(()=>{loadAssignments();},[profile.id,profile.school_id]);
+  useEffect(()=>{if(selected)loadRoster();else{setStudents([]);setValues({});}},[selected,term,assignments]);
+
+  async function saveAppreciations(){
+    const assignment=assignments.find(x=>x.id===selected);
+    if(!assignment)return;
+    const rows=students.filter(st=>(values[String(st.id)]||'').trim()).map(st=>({
+      school_uuid:profile.school_id,school_year_id:assignment.school_year_id,class_id:assignment.class_id,
+      student_id:st.id,subject_id:assignment.subject_id,teacher_assignment_id:assignment.id,
+      term:term.trim(),appreciation:values[String(st.id)].trim(),created_by:profile.id
+    }));
+    if(!rows.length){setError('Saisissez au moins une appréciation avant l’enregistrement.');return;}
+    setSaving(true);setError('');setNotice('');
+    const {error:saveError}=await supabase.from('student_subject_appreciations').upsert(rows,{
+      onConflict:'school_uuid,school_year_id,class_id,student_id,subject_id,teacher_assignment_id,term'
+    });
+    if(saveError)setError('Enregistrement impossible : '+saveError.message);
+    else setNotice(rows.length+' appréciation(s) enregistrée(s). La direction pourra les intégrer au bulletin officiel.');
+    setSaving(false);
+  }
+
+  const current=assignments.find(x=>x.id===selected);
+  return <section style={styles.panel}>
+    <div style={styles.panelTitle}><div><h2>Appréciations par matière</h2><p>Rédigez une appréciation personnelle pour chaque élève de vos classes.</p></div>
+      <button type="button" onClick={loadAssignments} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+    {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
+    {loading&&!assignments.length?<p style={styles.muted}>Chargement des affectations...</p>:!assignments.length?<div style={styles.empty}>Aucune affectation active avec une année scolaire n’est disponible.</div>:<>
+      <div style={styles.field}><label style={styles.label}>Classe et matière</label>
+        <select style={styles.textInput} value={selected} onChange={e=>setSelected(e.target.value)}>
+          {assignments.map(x=><option key={x.id} value={x.id}>{x.className} — {x.subjectName}</option>)}
+        </select></div>
+      <div style={styles.field}><label style={styles.label}>Période</label>
+        <input style={styles.textInput} value={term} onChange={e=>setTerm(e.target.value)} maxLength={40} placeholder="Ex. Trimestre 1"/></div>
+      {loading?<p style={styles.muted}>Chargement des élèves...</p>:!students.length?<div style={styles.empty}>Aucun élève inscrit dans cette classe pour cette année scolaire.</div>:<>
+        <p style={styles.planDescription}>{current?.className} · {current?.subjectName} · {students.length} élève(s)</p>
+        <div style={styles.planList}>{students.map(st=><article key={st.id} style={styles.planCard}>
+          <div style={styles.planTop}><div><h3 style={{margin:'0 0 4px',color:'#123b70'}}>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</h3>
+            <span style={styles.duration}>Matricule : {st.matricule||'—'}</span></div></div>
+          <textarea style={{...styles.textInput,minHeight:86,resize:'vertical',marginTop:10}}
+            value={values[String(st.id)]||''} maxLength={1200}
+            onChange={e=>setValues(v=>({...v,[String(st.id)]:e.target.value}))}
+            placeholder="Appréciation sur le travail, les progrès et les points à améliorer..."/>
+        </article>)}</div>
+        <button type="button" disabled={saving} onClick={saveAppreciations} style={styles.primaryButton}>
+          {saving?'Enregistrement...':'Enregistrer les appréciations'}
+        </button>
+      </>}
+    </>}
+  </section>;
+}
+
 function TeacherDashboard({ profile, onLogout }) {
   const [schoolName, setSchoolName] = useState('');
   const [staff, setStaff] = useState(null);
@@ -262,8 +373,9 @@ function TeacherDashboard({ profile, onLogout }) {
             <button type="button" onClick={()=>setActiveTab('lessons')} style={activeTab==='lessons'?styles.primaryButton:styles.secondaryButton}>Mon emploi du temps</button>
             <button type="button" onClick={()=>setActiveTab('services')} style={activeTab==='services'?styles.primaryButton:styles.secondaryButton}>Mes prestations</button>
             <button type="button" onClick={()=>setActiveTab('grades')} style={activeTab==='grades'?styles.primaryButton:styles.secondaryButton}>Évaluations et notes</button>
+            <button type="button" onClick={()=>setActiveTab('appreciations')} style={activeTab==='appreciations'?styles.primaryButton:styles.secondaryButton}>Appréciations des élèves</button>
           </div>
-          {activeTab==='grades'?<AssessmentWorkspace profile={profile}/>:loading?<p style={styles.muted}>Chargement de votre dossier...</p>:activeTab==='lessons'?<><div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}><button type="button" onClick={()=>printWorkspaceReport({schoolName,title:'Rapport de l’emploi du temps',subtitle:fullName,headers:['Jour','Matière','Classe','Horaire','Heures/semaine'],rows:sortedLessons.map(x=>[x.day,x.subject,x.className,String(x.start_time).slice(0,5)+' – '+String(x.end_time).slice(0,5),x.weeklyHours])})} style={styles.secondaryButton}>Imprimer mon rapport</button></div>{sortedLessons.length?<div style={styles.planList}>{sortedLessons.map(item=><article key={item.id} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject}</h3><span style={styles.duration}>{item.day}</span></div><p style={styles.planDescription}>Classe : <strong>{item.className}</strong></p><p style={styles.planDescription}>Horaire : {String(item.start_time).slice(0,5)} – {String(item.end_time).slice(0,5)} · {item.weeklyHours} h/semaine</p></article>)}</div>:<div style={styles.empty}>Aucun cours n’est encore placé dans votre emploi du temps. Contactez la direction des études.</div>}</>:<><div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}><button type="button" onClick={()=>printWorkspaceReport({schoolName,title:'Rapport des prestations de l’enseignant',subtitle:fullName,headers:['Date','Matière','Classe','Statut','Heures','Observation'],rows:services.map(x=>[x.attendance_date,x.subject,x.className,x.status==='present'?'Présent':'Absent',x.hours_worked,x.observation])})} style={styles.secondaryButton}>Imprimer mon rapport</button></div>{services.length?<div style={styles.planList}>{services.map((item,index)=><article key={item.assignment_id+'-'+item.attendance_date+'-'+index} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject} · {item.className}</h3><span style={item.status==='present'?styles.activeBadge:styles.pendingBadge}>{item.status==='present'?'Présent':item.status==='absent'?'Absent':item.status}</span></div><p style={styles.planDescription}>Date : {new Date(item.attendance_date+'T12:00:00').toLocaleDateString('fr-FR')} · Heures prestées : {item.hours_worked||0}</p>{item.observation&&<p style={styles.planDescription}>Observation : {item.observation}</p>}</article>)}</div>:<div style={styles.empty}>Aucune prestation n’a encore été enregistrée pour vos cours.</div>}</>}
+          {activeTab==='appreciations'?<TeacherAppreciationsWorkspace profile={profile}/>:activeTab==='grades'?<AssessmentWorkspace profile={profile}/>:loading?<p style={styles.muted}>Chargement de votre dossier...</p>:activeTab==='lessons'?<><div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}><button type="button" onClick={()=>printWorkspaceReport({schoolName,title:'Rapport de l’emploi du temps',subtitle:fullName,headers:['Jour','Matière','Classe','Horaire','Heures/semaine'],rows:sortedLessons.map(x=>[x.day,x.subject,x.className,String(x.start_time).slice(0,5)+' – '+String(x.end_time).slice(0,5),x.weeklyHours])})} style={styles.secondaryButton}>Imprimer mon rapport</button></div>{sortedLessons.length?<div style={styles.planList}>{sortedLessons.map(item=><article key={item.id} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject}</h3><span style={styles.duration}>{item.day}</span></div><p style={styles.planDescription}>Classe : <strong>{item.className}</strong></p><p style={styles.planDescription}>Horaire : {String(item.start_time).slice(0,5)} – {String(item.end_time).slice(0,5)} · {item.weeklyHours} h/semaine</p></article>)}</div>:<div style={styles.empty}>Aucun cours n’est encore placé dans votre emploi du temps. Contactez la direction des études.</div>}</>:<><div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}><button type="button" onClick={()=>printWorkspaceReport({schoolName,title:'Rapport des prestations de l’enseignant',subtitle:fullName,headers:['Date','Matière','Classe','Statut','Heures','Observation'],rows:services.map(x=>[x.attendance_date,x.subject,x.className,x.status==='present'?'Présent':'Absent',x.hours_worked,x.observation])})} style={styles.secondaryButton}>Imprimer mon rapport</button></div>{services.length?<div style={styles.planList}>{services.map((item,index)=><article key={item.assignment_id+'-'+item.attendance_date+'-'+index} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject} · {item.className}</h3><span style={item.status==='present'?styles.activeBadge:styles.pendingBadge}>{item.status==='present'?'Présent':item.status==='absent'?'Absent':item.status}</span></div><p style={styles.planDescription}>Date : {new Date(item.attendance_date+'T12:00:00').toLocaleDateString('fr-FR')} · Heures prestées : {item.hours_worked||0}</p>{item.observation&&<p style={styles.planDescription}>Observation : {item.observation}</p>}</article>)}</div>:<div style={styles.empty}>Aucune prestation n’a encore été enregistrée pour vos cours.</div>}</>}
         </section>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
