@@ -4253,9 +4253,10 @@ function ParentsManagement({ profile }) {
     if (invokeError || data?.error) {
       setError('Rattachement impossible : ' + (data?.error || invokeError.message));
     } else {
-      setNotice(data?.message || 'Enfant rattaché au compte parent.');
+      const successMessage = data?.message || 'Enfant rattaché au compte parent.';
       setSelectedStudentId('');
       await loadParents();
+      setNotice(successMessage);
     }
     setSavingLink(false);
   }
