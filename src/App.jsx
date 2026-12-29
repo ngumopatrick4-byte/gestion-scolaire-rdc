@@ -715,6 +715,9 @@ function AdminDashboard({ profile, onLogout }) {
     { id: 'trials', title: 'Essais gratuits', description: 'Accorder ou prolonger un accès gratuit', icon: Gift },
     { id: 'schools', title: 'Établissements et comptes', description: 'Créer les écoles et leurs utilisateurs', icon: Building2 }
   ];
+  const adminPageTitle = activeSection === 'menu'
+    ? 'Tableau de bord Mr-pen'
+    : (adminSections.find(item => item.id === activeSection)?.title || 'Administration');
 
   async function loadPayments() {
     setLoadingPayments(true);
@@ -862,7 +865,7 @@ function AdminDashboard({ profile, onLogout }) {
         <section style={styles.welcome}>
           <div>
             <p style={styles.eyebrow}>ESPACE SUPER ADMINISTRATEUR</p>
-            <h1>Gestion des abonnements</h1>
+            <h1 style={styles.pageHeading}>{adminPageTitle}</h1>
             <p>Bienvenue {profile.full_name || profile.email}. Configurez les forfaits proposés aux établissements.</p>
           </div>
           <div style={styles.welcomeIcon}><CreditCard size={30} /></div>
