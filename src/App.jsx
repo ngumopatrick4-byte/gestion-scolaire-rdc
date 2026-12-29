@@ -610,63 +610,155 @@ function BulletinWorkspace({ profile }) {
   const [classId,setClassId]=useState('');
   const [students,setStudents]=useState([]);
   const [marks,setMarks]=useState([]);
+  const [appreciations,setAppreciations]=useState([]);
+  const [decisions,setDecisions]=useState([]);
+  const [drafts,setDrafts]=useState({});
   const [loading,setLoading]=useState(true);
+  const [savingId,setSavingId]=useState('');
   const [error,setError]=useState('');
-  const [term,setTerm]=useState('');
-  useEffect(()=>{
-    async function loadClasses(){
-      const {data,error}=await supabase.from('classes').select('id,name,grade,section,option')
-        .eq('school_uuid',profile.school_id).order('name');
-      if(error)setError('Chargement des classes impossible : '+error.message);
-      else{setClasses(data||[]);setClassId(current=>(data||[]).some(x=>String(x.id)===current)?current:(data?.[0]?String(data[0].id):''));}
-      setLoading(false);
+  const [notice,setNotice]=useState('');
+  const [term,setTerm]=useState('Trimestre 1');
+
+  async function loadClasses(){
+    setLoading(true);setError('');
+    const {data,error:err}=await supabase.from('classes').select('id,name,grade,section,option,school_year_id')
+      .eq('school_uuid',profile.school_id).order('name');
+    if(err)setError('Chargement des classes impossible : '+err.message);
+    else{setClasses(data||[]);setClassId(current=>(data||[]).some(x=>String(x.id)===current)?current:(data?.[0]?String(data[0].id):''));}
+    setLoading(false);
+  }
+  async function loadClassBulletins(){
+    const selectedClass=classes.find(x=>String(x.id)===classId);
+    if(!selectedClass){setStudents([]);setMarks([]);setAppreciations([]);setDecisions([]);return;}
+    setLoading(true);setError('');setNotice('');
+    const {data:enrollments,error:enrollmentError}=await supabase.from('enrollments')
+      .select('student_id').eq('school_uuid',profile.school_id).eq('class_id',Number(classId))
+      .eq('school_year_id',selectedClass.school_year_id).eq('status','inscrit');
+    if(enrollmentError){setError('Chargement des inscriptions impossible : '+enrollmentError.message);setLoading(false);return;}
+    const ids=(enrollments||[]).map(x=>x.student_id);
+    if(!ids.length){setStudents([]);setMarks([]);setAppreciations([]);setDecisions([]);setLoading(false);return;}
+    const [sr,mr,ar,dr]=await Promise.all([
+      supabase.from('students').select('id,matricule,nom,post_nom,prenom').eq('school_uuid',profile.school_id).in('id',ids).order('nom'),
+      supabase.from('student_marks').select('id,student_id,term,subject_name,score,max_score_snapshot')
+        .eq('school_uuid',profile.school_id).in('student_id',ids).not('published_at','is',null),
+      supabase.from('student_subject_appreciations').select('id,student_id,subject_id,teacher_assignment_id,term,appreciation')
+        .eq('school_uuid',profile.school_id).eq('class_id',Number(classId)).eq('school_year_id',selectedClass.school_year_id).in('student_id',ids),
+      supabase.from('student_term_decisions').select('id,student_id,term,decision,conduct,general_appreciation,head_comment,is_published,published_at')
+        .eq('school_uuid',profile.school_id).eq('class_id',Number(classId)).eq('school_year_id',selectedClass.school_year_id).in('student_id',ids)
+    ]);
+    const failed=[sr,mr,ar,dr].find(x=>x.error);
+    if(failed){setError('Chargement des bulletins impossible : '+failed.error.message);setLoading(false);return;}
+    setStudents(sr.data||[]);setMarks(mr.data||[]);setAppreciations(ar.data||[]);setDecisions(dr.data||[]);
+    const next={};
+    (dr.data||[]).forEach(x=>{next[String(x.student_id)+'|'+x.term]={
+      decision:x.decision||'',conduct:x.conduct||'',general_appreciation:x.general_appreciation||'',
+      head_comment:x.head_comment||'',is_published:!!x.is_published
+    };});
+    setDrafts(next);setLoading(false);
+  }
+  useEffect(()=>{loadClasses();},[profile.school_id]);
+  useEffect(()=>{if(classId&&classes.length)loadClassBulletins();},[classId,classes]);
+  const selectedClass=classes.find(x=>String(x.id)===classId);
+  const selectedMarks=marks.filter(x=>(x.term||'Période non précisée')===term);
+  const className=selectedClass?.name||'Classe';
+  const decisionFor=st=>decisions.find(x=>x.student_id===st.id&&x.term===term);
+  const draftFor=st=>drafts[String(st.id)+'|'+term]||{
+    decision:'',conduct:'',general_appreciation:'',head_comment:'',is_published:false
+  };
+  const appreciationFor=st=>appreciations.filter(x=>x.student_id===st.id&&x.term===term);
+
+  function updateDraft(st,field,value){
+    const key=String(st.id)+'|'+term;
+    setDrafts(v=>({...v,[key]:{...draftFor(st),[field]:value}}));
+  }
+  async function saveDecision(st,publish=false){
+    if(!selectedClass)return;
+    const draft=draftFor(st);
+    if(!draft.decision.trim()){setError('Veuillez saisir la décision de fin de période pour '+[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')+'.');return;}
+    setSavingId(String(st.id));setError('');setNotice('');
+    const {data:row,error:saveError}=await supabase.from('student_term_decisions').upsert({
+      school_uuid:profile.school_id,school_year_id:selectedClass.school_year_id,class_id:selectedClass.id,
+      student_id:st.id,term:term.trim(),decision:draft.decision.trim(),
+      conduct:draft.conduct.trim()||null,general_appreciation:draft.general_appreciation.trim()||null,
+      head_comment:draft.head_comment.trim()||null,is_published:false,published_at:null,published_by:null,
+      created_by:profile.id
+    },{onConflict:'school_uuid,school_year_id,class_id,student_id,term'}).select('id').single();
+    if(saveError){setError('Enregistrement de la décision impossible : '+saveError.message);setSavingId('');return;}
+    if(publish){
+      const {error:publishError}=await supabase.from('student_term_decisions').update({
+        is_published:true,published_at:new Date().toISOString(),published_by:profile.id
+      }).eq('id',row.id).eq('school_uuid',profile.school_id);
+      if(publishError){setError('Publication impossible : '+publishError.message);setSavingId('');return;}
     }
-    loadClasses();
-  },[profile.school_id]);
-  useEffect(()=>{
-    if(!classId){setStudents([]);setMarks([]);return;}
-    async function loadClassBulletins(){
-      setLoading(true);setError('');
-      const {data:enrollments,error:enrollmentError}=await supabase.from('enrollments')
-        .select('student_id').eq('school_uuid',profile.school_id).eq('class_id',Number(classId)).eq('status','inscrit');
-      if(enrollmentError){setError('Chargement des inscriptions impossible : '+enrollmentError.message);setLoading(false);return;}
-      const ids=(enrollments||[]).map(x=>x.student_id);
-      if(!ids.length){setStudents([]);setMarks([]);setLoading(false);return;}
-      const [sr,mr]=await Promise.all([
-        supabase.from('students').select('id,matricule,nom,post_nom,prenom').eq('school_uuid',profile.school_id).in('id',ids).order('nom'),
-        supabase.from('student_marks').select('id,student_id,term,subject_name,score,max_score_snapshot')
-          .eq('school_uuid',profile.school_id).in('student_id',ids).not('published_at','is',null)
-      ]);
-      if(sr.error||mr.error)setError('Chargement des bulletins impossible : '+(sr.error||mr.error).message);
-      else{setStudents(sr.data||[]);setMarks(mr.data||[]);}
-      setLoading(false);
-    }
-    loadClassBulletins();
-  },[classId,profile.school_id]);
-  const terms=[...new Set(marks.map(x=>x.term||'Période non précisée'))].sort((a,b)=>a.localeCompare(b,'fr'));
-  const activeTerm=terms.includes(term)?term:(terms[0]||'');
-  const selectedMarks=marks.filter(x=>(x.term||'Période non précisée')===activeTerm);
-  const className=classes.find(x=>String(x.id)===classId)?.name||'Classe';
+    setNotice(publish?'Bulletin officiel publié pour cet élève.':'Décision enregistrée en brouillon.');
+    await loadClassBulletins();setSavingId('');
+  }
+  function printStudentBulletin(st){
+    const report=calculateReportCards(selectedMarks.filter(x=>x.student_id===st.id))[0];
+    const apps=appreciationFor(st);
+    const rows=(report?.subjects||[]).map(x=>{
+      const app=apps.find(a=>String(a.subject_id)===String(x.subject_id));
+      return [x.subject,x.count,x.average.toFixed(2),app?.appreciation||'—'];
+    });
+    const decision=decisionFor(st);
+    rows.push(['Moyenne générale','',report?.general==null?'—':report.general.toFixed(2),'']);
+    rows.push(['Décision', '', decision?.decision||'—','']);
+    rows.push(['Conduite', '', decision?.conduct||'—','']);
+    rows.push(['Appréciation générale', '', '', decision?.general_appreciation||'—']);
+    rows.push(['Observation de la direction', '', '', decision?.head_comment||'—']);
+    printWorkspaceReport({title:'Bulletin scolaire officiel',subtitle:[className,[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' '),st.matricule||'',term].filter(Boolean).join(' · '),
+      headers:['Matière / rubrique','Évaluations','Moyenne /20','Appréciation'],rows});
+  }
   return <section style={styles.panel}>
-    <div style={styles.panelTitle}><div><h2>Bulletins et moyennes</h2><p>Consulter les moyennes calculées à partir des notes publiées.</p></div></div>
-    {error&&<p style={styles.error}>{error}</p>}
+    <div style={styles.panelTitle}><div><h2>Bulletins officiels et décisions</h2><p>Vérifiez les moyennes, recueillez les appréciations des enseignants et publiez la décision de fin de période.</p></div>
+      <button type="button" onClick={loadClasses} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+    {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
     <div style={styles.field}><label style={styles.label}>Classe</label><select style={styles.textInput} value={classId} onChange={e=>setClassId(e.target.value)}><option value="">Choisir une classe</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
-    {loading?<p style={styles.muted}>Chargement des bulletins...</p>:!students.length?<div style={styles.empty}>Aucun élève inscrit dans cette classe.</div>:!marks.length?<div style={styles.empty}>Aucune note publiée dans cette classe.</div>:<>
-      <div style={styles.field}><label style={styles.label}>Période</label><select style={styles.textInput} value={activeTerm} onChange={e=>setTerm(e.target.value)}>{terms.map(x=><option key={x} value={x}>{x}</option>)}</select></div>
-      <p style={styles.planDescription}>{className} · {students.length} élève(s) inscrit(s)</p><div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}><button type="button" style={styles.secondaryButton} onClick={()=>printWorkspaceReport({title:'Rapport des moyennes de la classe',subtitle:className+' · '+activeTerm,headers:['N°','Matricule','Élève','Moyenne générale /20'],rows:students.map((st,i)=>{const r=calculateReportCards(selectedMarks.filter(x=>x.student_id===st.id))[0];return [i+1,st.matricule,[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' '),r?.general==null?'—':r.general.toFixed(2)]})})}>Imprimer le rapport de la classe</button></div>
+    <div style={styles.field}><label style={styles.label}>Période scolaire</label><input style={styles.textInput} value={term} onChange={e=>setTerm(e.target.value)} maxLength={40} placeholder="Ex. Trimestre 1"/></div>
+    {loading?<p style={styles.muted}>Chargement des bulletins...</p>:!students.length?<div style={styles.empty}>Aucun élève inscrit dans cette classe pour l’année scolaire sélectionnée.</div>:<>
+      <p style={styles.planDescription}>{className} · {students.length} élève(s) inscrit(s). Les décisions sont saisies manuellement : aucune moyenne ou règle de réussite n’est imposée automatiquement.</p>
+      <div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}>
+        <button type="button" style={styles.secondaryButton} onClick={()=>printWorkspaceReport({title:'Rapport des moyennes de la classe',subtitle:className+' · '+term,
+          headers:['N°','Matricule','Élève','Moyenne générale /20'],
+          rows:students.map((st,i)=>{const r=calculateReportCards(selectedMarks.filter(x=>x.student_id===st.id))[0];return [i+1,st.matricule,[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' '),r?.general==null?'—':r.general.toFixed(2)];})})}>Imprimer les moyennes de la classe</button>
+      </div>
       <div style={styles.planList}>{students.map(st=>{
         const studentMarks=selectedMarks.filter(x=>x.student_id===st.id);
-        const reports=calculateReportCards(studentMarks);
-        const report=reports[0];
+        const report=calculateReportCards(studentMarks)[0];
+        const apps=appreciationFor(st);
+        const existing=decisionFor(st);
+        const draft=draftFor(st);
         return <article key={st.id} style={styles.planCard}>
-          <div style={styles.planTop}><div><h3 style={{margin:'0 0 4px',color:'#123b70'}}>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</h3><span style={styles.duration}>Matricule : {st.matricule||'—'}</span></div>
-            <strong style={{fontSize:19,color:'#123b70'}}>{report?.general===null||!report?'—':report.general.toFixed(2)+' /20'}</strong>
+          <div style={styles.planTop}><div><h3 style={{margin:'0 0 4px',color:'#123b70'}}>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</h3>
+            <span style={styles.duration}>Matricule : {st.matricule||'—'}</span></div>
+            <strong style={{fontSize:19,color:'#123b70'}}>{report?.general==null?'—':report.general.toFixed(2)+' /20'}</strong></div>
+          {report?<div style={{marginTop:12,overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12}}>
+            <thead><tr><th style={{textAlign:'left',padding:7,borderBottom:'1px solid #dbe3ee'}}>Matière</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Évals.</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Moy. /20</th></tr></thead>
+            <tbody>{report.subjects.map(row=><tr key={row.subject}><td style={{padding:7,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'center',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.count}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.average.toFixed(2)}</td></tr>)}</tbody>
+          </table></div>:<p style={styles.planDescription}>Aucune note publiée pour cette période.</p>}
+          <div style={{marginTop:12,padding:11,borderRadius:10,background:'#f3f6fa'}}>
+            <strong>Appréciations des enseignants</strong>
+            {apps.length?apps.map(app=><p key={app.id} style={{fontSize:13,margin:'7px 0'}}><strong>{'Matière '+app.subject_id} :</strong> {app.appreciation}</p>):<p style={styles.planDescription}>Aucune appréciation saisie pour cette période.</p>}
           </div>
-          {report?<div style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:10}}>{report.subjects.map(row=><span key={row.subject} style={styles.duration}>{row.subject} : {row.average.toFixed(2)}/20</span>)}</div>:<p style={styles.planDescription}>Aucune note publiée pour cette période.</p>}
+          <div style={{marginTop:14,display:'grid',gap:10}}>
+            <div style={styles.field}><label style={styles.label}>Décision de fin de période</label><input style={styles.textInput} value={draft.decision}
+              onChange={e=>updateDraft(st,'decision',e.target.value)} maxLength={80} placeholder="Saisir la décision validée par la direction"/></div>
+            <div style={styles.field}><label style={styles.label}>Conduite</label><input style={styles.textInput} value={draft.conduct}
+              onChange={e=>updateDraft(st,'conduct',e.target.value)} maxLength={300} placeholder="Appréciation de la conduite"/></div>
+            <div style={styles.field}><label style={styles.label}>Appréciation générale</label><textarea style={{...styles.textInput,minHeight:70}} value={draft.general_appreciation}
+              onChange={e=>updateDraft(st,'general_appreciation',e.target.value)} maxLength={1200} placeholder="Appréciation globale du travail de l’élève"/></div>
+            <div style={styles.field}><label style={styles.label}>Observation de la direction</label><textarea style={{...styles.textInput,minHeight:65}} value={draft.head_comment}
+              onChange={e=>updateDraft(st,'head_comment',e.target.value)} maxLength={1200} placeholder="Conseil ou observation officielle"/></div>
+          </div>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
+            <button type="button" disabled={savingId===String(st.id)} onClick={()=>saveDecision(st,false)} style={styles.secondaryButton}>Enregistrer le brouillon</button>
+            <button type="button" disabled={savingId===String(st.id)} onClick={()=>saveDecision(st,true)} style={styles.primaryButton}>Publier le bulletin officiel</button>
+            {existing?.is_published&&<button type="button" onClick={()=>printStudentBulletin(st)} style={styles.secondaryButton}>Imprimer le bulletin officiel</button>}
+          </div>
+          {existing?.is_published&&<p style={{...styles.planDescription,marginTop:8}}>Bulletin publié le {new Date(existing.published_at).toLocaleString('fr-FR')}.</p>}
         </article>;
       })}</div>
     </>}
-    <p style={styles.note}>Les moyennes sont calculées provisoirement sur les évaluations publiées uniquement. La décision de réussite, la conduite, les appréciations et l’impression officielle du bulletin seront ajoutées dans une prochaine étape.</p>
   </section>;
 }
 
