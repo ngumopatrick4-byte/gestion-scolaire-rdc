@@ -138,6 +138,7 @@ function SchoolDashboard({ profile, onLogout }) {
   const [notice, setNotice] = useState('');
   const [activeSection, setActiveSection] = useState('menu');
   const [planView, setPlanView] = useState('offers');
+  const [schoolName, setSchoolName] = useState('');
   const canPay = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
   const canManageTeam = profile.role === 'chef_etablissement';
   const canViewPersonnel = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
@@ -157,6 +158,9 @@ function SchoolDashboard({ profile, onLogout }) {
     ...(canManageTeam ? [{ id: 'team', title: 'Gestion de l’équipe', description: 'Créer les comptes du personnel', icon: Users }] : [])
   ];
   const selectedPlan = plans.find(p => p.id === planId);
+  const currentSectionTitle = activeSection === 'menu'
+    ? 'Tableau de bord'
+    : (schoolSections.find(item => item.id === activeSection)?.title || 'Espace établissement');
 
   async function loadData() {
     setLoading(true);
@@ -179,6 +183,10 @@ function SchoolDashboard({ profile, onLogout }) {
   }
 
   useEffect(() => { loadData(); }, []);
+  useEffect(() => {
+    supabase.from('schools').select('name').eq('school_uuid', profile.school_id).maybeSingle()
+      .then(({ data }) => { if (data?.name) setSchoolName(data.name); });
+  }, [profile.school_id]);
 
   async function submitPayment(e) {
     e.preventDefault();
@@ -215,7 +223,14 @@ function SchoolDashboard({ profile, onLogout }) {
         <button onClick={onLogout} style={styles.logoutButton}><LogOut size={17} /> Déconnexion</button>
       </div></header>
       <div style={styles.adminContent}>
-        <section style={styles.welcome}><div><p style={styles.eyebrow}>ESPACE DE L’ÉTABLISSEMENT</p><h1>Abonnement et paiements</h1><p>Bienvenue {profile.full_name || profile.email}.</p></div><div style={styles.welcomeIcon}><CreditCard size={30} /></div></section>
+        <section style={styles.welcome}>
+          <div style={{minWidth:0}}>
+            <p style={styles.eyebrow}>ESPACE DE L’ÉTABLISSEMENT</p>
+            <h1 style={styles.pageHeading}>{currentSectionTitle}</h1>
+            <p style={styles.welcomeMeta}>{schoolName || 'Votre établissement'} <span style={styles.metaDot}>•</span> Bienvenue {profile.full_name || profile.email}</p>
+          </div>
+          <div style={styles.welcomeIcon}><School size={30} /></div>
+        </section>
         {error && <p style={styles.error}>{error}</p>}
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
         {activeSection === 'menu' ? <section style={styles.panel}>
@@ -2594,7 +2609,7 @@ function UserManagement({ profile }) {
 }
 
 const styles = {
-  page: { minHeight: '100vh', display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px', background: 'linear-gradient(135deg, #eaf1fb, #f8fafc)', fontFamily: 'Arial, sans-serif' },
+  page: { minHeight: '100vh', display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '20px', background: 'linear-gradient(135deg, #eaf1fb, #f8fafc)', fontFamily: 'Inter, system-ui, -apple-system, Segoe UI, sans-serif' },
   card: { width: '100%', maxWidth: '430px', background: '#fff', padding: '32px 25px', borderRadius: '18px', boxShadow: '0 12px 40px rgba(15, 40, 80, 0.12)' },
   logo: { width: '76px', height: '76px', margin: '0 auto 18px', borderRadius: '20px', background: '#123b70', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' },
   title: { textAlign: 'center', color: '#123b70', fontSize: '25px', marginBottom: '9px' },
@@ -2609,30 +2624,33 @@ const styles = {
   footer: { textAlign: 'center', color: '#94a3b8', fontSize: '12px', marginTop: '25px' },
   profile: { textAlign: 'center', background: '#f0fdf4', padding: '22px', borderRadius: '12px', marginTop: '25px', color: '#334155' },
   success: { color: '#168653', fontWeight: 'bold', marginTop: '15px' },
-  adminPage: { minHeight: '100vh', background: '#f3f6fb', fontFamily: 'Arial, sans-serif', color: '#172b4d' },
-  adminHeader: { background: '#123b70', color: '#fff', padding: '14px 20px', boxShadow: '0 3px 12px rgba(15,40,80,.15)' },
+  adminPage: { minHeight: '100vh', background: 'linear-gradient(180deg, #edf3fb 0%, #f7f9fc 260px, #f5f7fb 100%)', fontFamily: 'Inter, system-ui, -apple-system, Segoe UI, sans-serif', color: '#172b4d' },
+  adminHeader: { background: 'linear-gradient(110deg, #102f59 0%, #174a83 58%, #2563a6 100%)', color: '#fff', padding: '15px 20px', boxShadow: '0 5px 20px rgba(15,40,80,.16)' },
   headerInner: { maxWidth: '1050px', margin: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' },
   headerBrand: { display: 'flex', alignItems: 'center', gap: '10px' },
   smallLogo: { width: '42px', height: '42px', borderRadius: '12px', background: 'rgba(255,255,255,.15)', display: 'grid', placeItems: 'center' },
   logoutButton: { display: 'flex', alignItems: 'center', gap: '7px', border: '1px solid rgba(255,255,255,.45)', color: '#fff', background: 'transparent', borderRadius: '8px', padding: '9px 12px', cursor: 'pointer' },
-  adminContent: { maxWidth: '1050px', margin: 'auto', padding: '24px 16px 40px' },
-  welcome: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '15px', background: '#fff', borderRadius: '14px', padding: '22px', marginBottom: '18px', boxShadow: '0 4px 18px rgba(15,40,80,.05)' },
-  eyebrow: { color: '#2563eb', fontWeight: 'bold', fontSize: '11px', letterSpacing: '1px', margin: '0 0 8px' },
+  adminContent: { maxWidth: '1120px', margin: 'auto', padding: '26px 18px 48px' },
+  welcome: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '18px', background: 'linear-gradient(120deg, #ffffff 0%, #f2f7ff 100%)', border: '1px solid #e0eaf7', borderRadius: '18px', padding: '25px 26px', marginBottom: '20px', boxShadow: '0 8px 24px rgba(15,40,80,.07)' },
+  eyebrow: { color: '#2563eb', fontWeight: '800', fontSize: '11px', letterSpacing: '1.4px', margin: '0 0 9px' },
+  pageHeading: { margin: '0 0 8px', color: '#123b70', fontSize: 'clamp(23px, 4vw, 31px)', lineHeight: 1.18, fontWeight: '800', letterSpacing: '-.5px' },
+  welcomeMeta: { margin: 0, color: '#64748b', fontSize: '13px', lineHeight: 1.6 },
+  metaDot: { color: '#3b82c4', padding: '0 5px', fontWeight: 'bold' },
   welcomeIcon: { width: '58px', height: '58px', borderRadius: '16px', background: '#eaf1fb', color: '#123b70', display: 'grid', placeItems: 'center', flexShrink: 0 },
-  panel: { background: '#fff', borderRadius: '14px', padding: '22px', marginBottom: '18px', boxShadow: '0 4px 18px rgba(15,40,80,.05)' },
-  panelTitle: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '16px' },
-  formGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' },
+  panel: { background: '#fff', border: '1px solid #e5ecf5', borderRadius: '16px', padding: '23px', marginBottom: '20px', boxShadow: '0 7px 22px rgba(15,40,80,.055)' },
+  panelTitle: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '19px', paddingBottom: '13px', borderBottom: '1px solid #edf1f7' },
+  formGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px' },
   field: { minWidth: 0 },
-  textInput: { width: '100%', boxSizing: 'border-box', height: '44px', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0 11px', fontSize: '14px', background: '#fff', color: '#172b4d' },
+  textInput: { width: '100%', boxSizing: 'border-box', height: '46px', border: '1px solid #cbd8e8', borderRadius: '10px', padding: '0 13px', fontSize: '14px', background: '#fff', color: '#172b4d', outlineColor: '#3b82f6', boxShadow: '0 1px 2px rgba(15,40,80,.025)' },
   checkField: { display: 'flex', alignItems: 'end', paddingBottom: '10px', fontSize: '14px' },
   note: { marginTop: '14px', padding: '11px 13px', background: '#eff6ff', color: '#1e40af', borderRadius: '8px', fontSize: '13px', lineHeight: 1.5 },
-  primaryButton: { marginTop: '16px', minHeight: '45px', padding: '0 17px', border: 0, borderRadius: '8px', background: '#123b70', color: '#fff', fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' },
-  secondaryButton: { minHeight: '36px', padding: '7px 10px', border: '1px solid #cbd5e1', borderRadius: '8px', background: '#fff', color: '#334155', display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '13px' },
+  primaryButton: { marginTop: '16px', minHeight: '46px', padding: '0 18px', border: 0, borderRadius: '10px', background: 'linear-gradient(110deg, #123b70, #2563a6)', color: '#fff', fontWeight: '700', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer', boxShadow: '0 4px 10px rgba(18,59,112,.18)' },
+  secondaryButton: { minHeight: '38px', padding: '8px 12px', border: '1px solid #d5dfec', borderRadius: '9px', background: '#fff', color: '#284563', display: 'inline-flex', alignItems: 'center', gap: '7px', cursor: 'pointer', fontSize: '13px', fontWeight: '600' },
   notice: { display: 'flex', alignItems: 'center', gap: '7px', color: '#168653', background: '#f0fdf4', padding: '10px 12px', borderRadius: '8px', fontSize: '14px' },
   muted: { display: 'flex', alignItems: 'center', gap: '8px', color: '#64748b' },
   empty: { padding: '24px', textAlign: 'center', color: '#64748b', background: '#f8fafc', borderRadius: '10px' },
   planList: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '13px' },
-  planCard: { border: '1px solid #e2e8f0', borderRadius: '11px', padding: '16px', background: '#fff' },
+  planCard: { border: '1px solid #e1e9f3', borderRadius: '13px', padding: '18px', background: 'linear-gradient(150deg, #fff, #fbfdff)', boxShadow: '0 3px 12px rgba(15,40,80,.035)' },
   planTop: { display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: '8px' },
   duration: { display: 'inline-block', color: '#64748b', fontSize: '12px', marginTop: '5px' },
   activeBadge: { color: '#15803d', background: '#dcfce7', borderRadius: '20px', padding: '5px 9px', fontSize: '11px', fontWeight: 'bold' },
@@ -2641,10 +2659,10 @@ const styles = {
   planDescription: { color: '#64748b', fontSize: '13px', lineHeight: 1.4 },
   prices: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', background: '#f8fafc', borderRadius: '8px', padding: '12px', margin: '13px 0' },
   planActions: { display: 'flex', flexWrap: 'wrap', gap: '8px' },
-  adminMenuGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '13px' },
+  adminMenuGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '15px' },
   schoolMenuGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '14px' },
   schoolMenuCard: { position: 'relative', overflow: 'hidden', minHeight: '112px', border: '1px solid #dbe5f2', borderTop: '4px solid #2563eb', borderRadius: '13px', background: 'linear-gradient(145deg, #ffffff 0%, #f5f8ff 100%)', padding: '18px 15px', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', color: '#16345b', cursor: 'pointer', boxShadow: '0 5px 16px rgba(18,59,112,.08)', transition: 'transform .18s ease, box-shadow .18s ease', fontSize: '14px', lineHeight: 1.45 },
-  adminMenuCard: { minHeight: '145px', border: '1px solid #dbe4f0', borderRadius: '14px', background: '#fff', padding: '18px 14px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: '10px', textAlign: 'left', color: '#172b4d', cursor: 'pointer', boxShadow: '0 3px 12px rgba(15,40,80,.04)' },
+  adminMenuCard: { minHeight: '148px', border: '1px solid #e0e8f2', borderTop: '4px solid #3b82c4', borderRadius: '15px', background: 'linear-gradient(145deg, #fff 0%, #f6f9fe 100%)', padding: '19px 16px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: '11px', textAlign: 'left', color: '#172b4d', cursor: 'pointer', boxShadow: '0 5px 15px rgba(15,40,80,.06)' },
   adminMenuIcon: { width: '46px', height: '46px', borderRadius: '12px', background: '#eaf1fb', color: '#123b70', display: 'grid', placeItems: 'center' },
   sectionToolbar: { display: 'flex', alignItems: 'center', gap: '14px', background: '#fff', borderRadius: '12px', padding: '12px 15px', marginBottom: '14px' }
 };
