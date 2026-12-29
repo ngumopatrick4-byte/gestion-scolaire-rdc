@@ -1702,6 +1702,8 @@ function PayrollWorkspace({ profile }) {
   const [gradeRates,setGradeRates]=useState([]);
   const [rules,setRules]=useState([]);
   const [primes,setPrimes]=useState([]);
+  const [staffDeductions,setStaffDeductions]=useState([]);
+  const [newStaffDeduction,setNewStaffDeduction]=useState({staff_id:'',category:'pret',label:'',amount:'',note:''});
   const [hours,setHours]=useState({});
   const [children,setChildren]=useState({});
   const [newRule,setNewRule]=useState({label:'',rule_type:'fixed',amount:'',percentage:'',calculation_base:'gross'});
@@ -1732,6 +1734,10 @@ function PayrollWorkspace({ profile }) {
     const people=sr.data||[];setStaff(people);
     const sm={};(pr.data||[]).forEach(x=>sm[String(x.staff_id)]=x);setSettings(sm);
     setGradeRates(gr.data||[]);setRules(rr.data||[]);setPrimes(primeR.data||[]);
+    const {data:personalDeductions,error:personalDeductionError}=await supabase.from('payroll_staff_deductions').select('*')
+      .eq('school_uuid',profile.school_id).eq('payroll_month',month);
+    if(personalDeductionError){setError('Lecture des prêts et avances impossible : '+personalDeductionError.message);setLoading(false);return;}
+    setStaffDeductions(personalDeductions||[]);
     const assignmentIds=(ar.data||[]).map(x=>x.id);
     const staffByAssignment=new Map((ar.data||[]).map(x=>[x.id,String(x.staff_id)]));
     let h={};
@@ -1785,6 +1791,9 @@ function PayrollWorkspace({ profile }) {
         if(rule.rule_type==='percent')amount=(Number(rule.percentage||0)/100)*(rule.calculation_base==='salary'?base.salary:base.gross);
         if(amount>0)details.push({label:rule.label,amount:Number(amount.toFixed(2))});
       });
+      staffDeductions.filter(d=>String(d.staff_id)===String(person.id)).forEach(d=>{
+        details.push({label:d.label+' ('+(d.category==='pret'?'Prêt':d.category==='avance'?'Avance':'Autre')+')',amount:Number(d.amount||0)});
+      });
       const total=details.reduce((s,x)=>s+x.amount,0);
       return {staff_id:person.id,staff_name:[person.nom,person.post_nom,person.prenom].filter(Boolean).join(' '),
         qualification:person.academic_grade||person.fonction||'',hours_worked:base.hrs,rate:base.rate,
@@ -1823,6 +1832,24 @@ function PayrollWorkspace({ profile }) {
     const {error:e}=await supabase.from('payroll_deduction_rules').update({is_active:!rule.is_active,updated_at:new Date().toISOString()})
       .eq('id',rule.id).eq('school_uuid',profile.school_id);
     if(e)setError('Modification impossible : '+e.message);else await load();
+  }
+  async function addStaffDeduction(e){
+    e.preventDefault();if(!canManage)return;
+    if(!newStaffDeduction.staff_id||!newStaffDeduction.label.trim()||Number(newStaffDeduction.amount)<=0){setError('Choisissez un membre du personnel, une rubrique et un montant valide.');return;}
+    setSaving(true);setError('');setNotice('');
+    const {error:e2}=await supabase.from('payroll_staff_deductions').insert({
+      school_uuid:profile.school_id,staff_id:Number(newStaffDeduction.staff_id),payroll_month:month,
+      category:newStaffDeduction.category,label:newStaffDeduction.label.trim(),amount:Number(newStaffDeduction.amount),
+      note:newStaffDeduction.note.trim()||null,created_by:profile.id
+    });
+    if(e2)setError('Enregistrement de la retenue individuelle impossible : '+e2.message);
+    else{setNewStaffDeduction({staff_id:'',category:'pret',label:'',amount:'',note:''});setNotice('Retenue individuelle enregistrée pour le membre du personnel et le mois sélectionné.');}
+    setSaving(false);await load();
+  }
+  async function removeStaffDeduction(item){
+    if(!canManage)return;
+    const {error:e}=await supabase.from('payroll_staff_deductions').delete().eq('id',item.id).eq('school_uuid',profile.school_id);
+    if(e)setError('Suppression de la retenue impossible : '+e.message);else{setNotice('Retenue individuelle supprimée.');await load();}
   }
   async function addPrime(e){
     e.preventDefault();if(!canManage)return;
@@ -1892,6 +1919,17 @@ function PayrollWorkspace({ profile }) {
         <div style={styles.field}><label style={styles.label}>Mode de calcul</label><select style={styles.textInput} value={newRule.rule_type} onChange={e=>setNewRule(v=>({...v,rule_type:e.target.value}))}><option value="fixed">Montant fixe mensuel</option><option value="per_child">Montant par enfant</option><option value="percent">Pourcentage</option></select></div>
         {newRule.rule_type!=='percent'?<div style={styles.field}><label style={styles.label}>Montant (CDF)</label><input type="number" min="0" step="0.01" style={styles.textInput} value={newRule.amount} onChange={e=>setNewRule(v=>({...v,amount:e.target.value}))} required/></div>:<><div style={styles.field}><label style={styles.label}>Pourcentage (%)</label><input type="number" min="0" step="0.0001" style={styles.textInput} value={newRule.percentage} onChange={e=>setNewRule(v=>({...v,percentage:e.target.value}))} required/></div><div style={styles.field}><label style={styles.label}>Base de calcul</label><select style={styles.textInput} value={newRule.calculation_base} onChange={e=>setNewRule(v=>({...v,calculation_base:e.target.value}))}><option value="gross">Total brut</option><option value="salary">Salaire hors prime</option></select></div></>}
       </div><button disabled={saving} style={styles.primaryButton}>Ajouter cette retenue</button></form>}
+      <h3 style={{marginTop:24}}>Prêts, avances et autres retenues individuelles</h3>
+      <p style={styles.planDescription}>Ces retenues sont ajoutées uniquement au membre du personnel concerné et au mois sélectionné. Elles ne sont jamais appliquées à toute l’équipe.</p>
+      {canManage&&<form onSubmit={addStaffDeduction} style={styles.planCard}><div style={styles.formGrid}>
+        <div style={styles.field}><label style={styles.label}>Membre du personnel</label><select required style={styles.textInput} value={newStaffDeduction.staff_id} onChange={e=>setNewStaffDeduction(v=>({...v,staff_id:e.target.value}))}><option value="">Choisir un agent</option>{staff.map(p=><option key={p.id} value={p.id}>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</option>)}</select></div>
+        <div style={styles.field}><label style={styles.label}>Type de retenue</label><select style={styles.textInput} value={newStaffDeduction.category} onChange={e=>setNewStaffDeduction(v=>({...v,category:e.target.value,label:e.target.value==='pret'?'Remboursement prêt':e.target.value==='avance'?'Remboursement avance':''}))}><option value="pret">Prêt</option><option value="avance">Avance</option><option value="autre">Autre</option></select></div>
+        <div style={styles.field}><label style={styles.label}>Libellé</label><input required style={styles.textInput} value={newStaffDeduction.label} onChange={e=>setNewStaffDeduction(v=>({...v,label:e.target.value}))} placeholder="Ex. Avance de décembre"/></div>
+        <div style={styles.field}><label style={styles.label}>Montant à retenir ce mois (CDF)</label><input required type="number" min="1" step="0.01" style={styles.textInput} value={newStaffDeduction.amount} onChange={e=>setNewStaffDeduction(v=>({...v,amount:e.target.value}))}/></div>
+        <div style={styles.field}><label style={styles.label}>Observation</label><input style={styles.textInput} value={newStaffDeduction.note} onChange={e=>setNewStaffDeduction(v=>({...v,note:e.target.value}))} placeholder="Détail facultatif"/></div>
+      </div><button disabled={saving} style={styles.primaryButton}>Ajouter cette retenue au mois choisi</button></form>}
+      {staffDeductions.length===0?<div style={styles.empty}>Aucun prêt, avance ou autre retenue individuelle pour ce mois.</div>:<div style={styles.planList}>{staffDeductions.map(d=><article key={d.id} style={styles.planCard}><strong>{staff.find(p=>String(p.id)===String(d.staff_id))?.nom||'Agent'} — {d.label}</strong><p style={styles.planDescription}>{d.category==='pret'?'Prêt':d.category==='avance'?'Avance':'Autre'} · {money(d.amount)} CDF · {d.note||'Sans observation'}</p>{canManage&&<button type="button" onClick={()=>removeStaffDeduction(d)} style={styles.secondaryButton}>Supprimer</button>}</article>)}</div>}
+      <h3 style={{marginTop:24}}>Retenues générales de l’établissement</h3>
       <div style={styles.planList}>{rules.map(rule=><article key={rule.id} style={styles.planCard}><div style={styles.planTop}><strong>{rule.label}</strong><span style={rule.is_active?styles.activeBadge:styles.inactiveBadge}>{rule.is_active?'Active':'Désactivée'}</span></div>
         <p style={styles.planDescription}>{rule.rule_type==='fixed'?'Montant fixe : '+money(rule.amount)+' CDF':rule.rule_type==='per_child'?'Par enfant : '+money(rule.amount)+' CDF':'Pourcentage : '+rule.percentage+' % sur '+(rule.calculation_base==='salary'?'le salaire':'le total brut')}</p>
         {canManage&&<button type="button" onClick={()=>toggleRule(rule)} style={styles.secondaryButton}>{rule.is_active?'Désactiver':'Réactiver'}</button>}</article>)}</div>
