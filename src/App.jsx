@@ -149,6 +149,9 @@ export default function App() {
     if (profile.role === 'parent') {
       return <ParentDashboard profile={profile} onLogout={handleLogout} />;
     }
+    if (profile.role === 'enseignant') {
+      return <TeacherDashboard profile={profile} onLogout={handleLogout} />;
+    }
     return <SchoolDashboard profile={profile} onLogout={handleLogout} />;
   }
 
@@ -184,6 +187,82 @@ export default function App() {
         </form>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </section>
+    </main>
+  );
+}
+
+
+function TeacherDashboard({ profile, onLogout }) {
+  const [schoolName, setSchoolName] = useState('');
+  const [staff, setStaff] = useState(null);
+  const [lessons, setLessons] = useState([]);
+  const [services, setServices] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [activeTab, setActiveTab] = useState('lessons');
+
+  async function loadTeacherData() {
+    setLoading(true); setError('');
+    const { data: school } = await supabase.from('schools').select('name').eq('school_uuid', profile.school_id).maybeSingle();
+    if (school?.name) setSchoolName(school.name);
+    const { data: people, error: staffError } = await supabase.from('staff')
+      .select('id,matricule,nom,post_nom,prenom,email,telephone,academic_grade')
+      .eq('school_uuid', profile.school_id).ilike('email', profile.email).ilike('fonction', 'enseignant').eq('statut', 'actif');
+    if (staffError) { setError('Recherche de votre dossier enseignant impossible : ' + staffError.message); setLoading(false); return; }
+    if (!people?.length) { setStaff(null); setLessons([]); setServices([]); setError('Aucun dossier enseignant actif ne correspond à votre adresse e-mail. Demandez au chef d’établissement de vérifier que votre compte et votre fiche du personnel utilisent la même adresse.'); setLoading(false); return; }
+    if (people.length > 1) { setError('Plusieurs fiches enseignant utilisent cette adresse. La direction doit corriger les doublons.'); setLoading(false); return; }
+    const person = people[0]; setStaff(person);
+    const { data: assignments, error: assignmentError } = await supabase.from('teacher_assignments')
+      .select('id,class_id,subject_id,weekly_hours').eq('school_uuid', profile.school_id).eq('staff_id', person.id).eq('is_active', true);
+    if (assignmentError) { setError('Chargement de vos affectations impossible : ' + assignmentError.message); setLoading(false); return; }
+    const ids = (assignments || []).map(a => a.id);
+    if (!ids.length) { setLessons([]); setServices([]); setLoading(false); return; }
+    const classIds = [...new Set(assignments.map(a => a.class_id))];
+    const subjectIds = [...new Set(assignments.map(a => a.subject_id))];
+    const [classesResult, subjectsResult, timetableResult, serviceResult] = await Promise.all([
+      supabase.from('classes').select('id,name,grade,section,option').eq('school_uuid', profile.school_id).in('id', classIds),
+      supabase.from('subjects').select('id,name').eq('school_uuid', profile.school_id).in('id', subjectIds),
+      supabase.from('class_timetable_entries').select('id,assignment_id,weekday,period_no,start_time,end_time').eq('school_uuid', profile.school_id).in('assignment_id', ids).order('weekday').order('period_no'),
+      supabase.from('teacher_daily_services').select('assignment_id,attendance_date,status,hours_worked,observation').eq('school_uuid', profile.school_id).in('assignment_id', ids).order('attendance_date', { ascending: false }).limit(30)
+    ]);
+    const failed = [classesResult, subjectsResult, timetableResult, serviceResult].find(x => x.error);
+    if (failed) { setError('Chargement de votre espace enseignant impossible : ' + failed.error.message); setLoading(false); return; }
+    const classMap = new Map((classesResult.data || []).map(x => [String(x.id), x]));
+    const subjectMap = new Map((subjectsResult.data || []).map(x => [String(x.id), x]));
+    const assignmentMap = new Map(assignments.map(x => [String(x.id), x]));
+    const dayNames = {1:'Lundi',2:'Mardi',3:'Mercredi',4:'Jeudi',5:'Vendredi',6:'Samedi'};
+    setLessons((timetableResult.data || []).map(entry => {
+      const a = assignmentMap.get(String(entry.assignment_id));
+      const c = classMap.get(String(a?.class_id));
+      const sub = subjectMap.get(String(a?.subject_id));
+      return {...entry, subject:sub?.name || 'Matière', className:c?.name || 'Classe', day:dayNames[entry.weekday] || 'Jour', weeklyHours:a?.weekly_hours || 0};
+    }));
+    setServices((serviceResult.data || []).map(item => ({...item, subject:subjectMap.get(String(assignmentMap.get(String(item.assignment_id))?.subject_id))?.name || 'Matière', className:classMap.get(String(assignmentMap.get(String(item.assignment_id))?.class_id))?.name || 'Classe'})));
+    setLoading(false);
+  }
+  useEffect(() => { loadTeacherData(); }, [profile.id, profile.school_id]);
+  const fullName = staff ? [staff.nom, staff.post_nom, staff.prenom].filter(Boolean).join(' ') : (profile.full_name || 'Enseignant');
+  const weekdayOrder = {Lundi:1,Mardi:2,Mercredi:3,Jeudi:4,Vendredi:5,Samedi:6};
+  const sortedLessons = [...lessons].sort((a,b)=>(weekdayOrder[a.day]-weekdayOrder[b.day]) || a.period_no-b.period_no);
+  return (
+    <main style={styles.adminPage}>
+      <header style={styles.adminHeader}><div style={styles.headerInner}>
+        <div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25}/></div><div><strong>Gestion Scolaire RDC</strong><span>Espace enseignant · {schoolName || 'Établissement'}</span></div><EducationEmblem compact/></div>
+        <button onClick={onLogout} style={styles.logoutButton}><LogOut size={17}/> Déconnexion</button>
+      </div></header>
+      <div style={styles.adminContent}>
+        <section style={styles.welcome}><div><p style={styles.eyebrow}>ESPACE PROFESSIONNEL</p><h1 style={styles.pageHeading}>Bienvenue {fullName}</h1><p style={styles.welcomeMeta}>{schoolName || 'Votre établissement'} · {staff?.academic_grade || 'Enseignant'}</p></div><div style={styles.welcomeIcon}><BookOpen size={28}/></div></section>
+        {error && <p style={styles.error}>{error}</p>}
+        <section style={styles.panel}>
+          <div style={styles.panelTitle}><div><h2>Mon travail scolaire</h2><p>Consultation limitée à vos propres affectations et prestations.</p></div><button type="button" onClick={loadTeacherData} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:16}}>
+            <button type="button" onClick={()=>setActiveTab('lessons')} style={activeTab==='lessons'?styles.primaryButton:styles.secondaryButton}>Mon emploi du temps</button>
+            <button type="button" onClick={()=>setActiveTab('services')} style={activeTab==='services'?styles.primaryButton:styles.secondaryButton}>Mes prestations</button>
+          </div>
+          {loading ? <p style={styles.muted}>Chargement de votre dossier...</p> : activeTab==='lessons' ? (sortedLessons.length ? <div style={styles.planList}>{sortedLessons.map(item=><article key={item.id} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject}</h3><span style={styles.duration}>{item.day}</span></div><p style={styles.planDescription}>Classe : <strong>{item.className}</strong></p><p style={styles.planDescription}>Horaire : {String(item.start_time).slice(0,5)} – {String(item.end_time).slice(0,5)} · {item.weeklyHours} h/semaine</p></article>)}</div> : <div style={styles.empty}>Aucun cours n’est encore placé dans votre emploi du temps. Contactez la direction des études.</div>) : (services.length ? <div style={styles.planList}>{services.map((item,index)=><article key={item.assignment_id+'-'+item.attendance_date+'-'+index} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject} · {item.className}</h3><span style={item.status==='present'?styles.activeBadge:styles.pendingBadge}>{item.status==='present'?'Présent':item.status==='absent'?'Absent':item.status}</span></div><p style={styles.planDescription}>Date : {new Date(item.attendance_date+'T12:00:00').toLocaleDateString('fr-FR')} · Heures prestées : {item.hours_worked || 0}</p>{item.observation && <p style={styles.planDescription}>Observation : {item.observation}</p>}</article>)}</div> : <div style={styles.empty}>Aucune prestation n’a encore été enregistrée pour vos cours.</div>)}
+        </section>
+        <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
+      </div>
     </main>
   );
 }
