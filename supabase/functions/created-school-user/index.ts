@@ -8,7 +8,7 @@ const corsHeaders = {
 
 const allowedStaffRoles = [
   "directeur_etudes", "comptable", "percepteur", "enseignant",
-  "secretaire", "eleve", "charge_discipline",
+  "secretaire", "eleve", "charge_discipline", "parent",
 ];
 
 Deno.serve(async (req) => {
@@ -64,7 +64,7 @@ Deno.serve(async (req) => {
 
       const { data: school, error: schoolError } = await admin
         .from("schools")
-        .insert({ name: schoolName, email, phone, school_type: ["primaire", "secondaire", "complexe"].includes(String(body.school_type)) ? String(body.school_type) : "complexe" })
+        .insert({ name: schoolName, email, phone })
         .select("school_uuid")
         .single();
       if (schoolError || !school) return json({ error: "Création de l'école impossible : " + (schoolError?.message || "erreur inconnue") }, 400);
@@ -83,6 +83,25 @@ Deno.serve(async (req) => {
       const { data: school, error: schoolError } = await admin
         .from("schools").select("school_uuid").eq("school_uuid", schoolId).maybeSingle();
       if (schoolError || !school) return json({ error: "Établissement introuvable." }, 404);
+
+      if (role === "parent") {
+        if (!["super_admin", "chef_etablissement"].includes(requester.role)) {
+          return json({ error: "Seul le Chef d’établissement ou le super administrateur peut créer un compte parent." }, 403);
+        }
+        const studentId = Number(body.student_id);
+        if (!Number.isSafeInteger(studentId) || studentId <= 0) {
+          return json({ error: "Veuillez sélectionner l’élève à rattacher à ce compte parent." }, 400);
+        }
+        const { data: student, error: studentError } = await admin
+          .from("students")
+          .select("id, school_uuid")
+          .eq("id", studentId)
+          .eq("school_uuid", schoolId)
+          .maybeSingle();
+        if (studentError || !student) {
+          return json({ error: "Élève introuvable dans cet établissement." }, 404);
+        }
+      }
     } else {
       return json({ error: "Opération inconnue." }, 400);
     }
@@ -104,6 +123,22 @@ Deno.serve(async (req) => {
       await admin.auth.admin.deleteUser(created.user.id);
       if (mode === "create_school" && schoolId) await admin.from("schools").delete().eq("school_uuid", schoolId);
       return json({ error: "Compte créé mais profil impossible : " + profileError.message }, 400);
+    }
+
+    if (mode === "create_staff" && role === "parent") {
+      const studentId = Number(body.student_id);
+      const relationship = String(body.relationship || "Parent / responsable").trim().slice(0, 80);
+      const { error: guardianError } = await admin.from("student_guardians").insert({
+        school_uuid: schoolId,
+        student_id: studentId,
+        profile_id: created.user.id,
+        relationship: relationship || "Parent / responsable",
+      });
+      if (guardianError) {
+        await admin.from("Profiles").delete().eq("id", created.user.id);
+        await admin.auth.admin.deleteUser(created.user.id);
+        return json({ error: "Le compte parent n’a pas pu être rattaché à l’élève : " + guardianError.message }, 400);
+      }
     }
 
     return json({
