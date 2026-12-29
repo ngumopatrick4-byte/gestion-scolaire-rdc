@@ -315,7 +315,9 @@ function SchoolDashboard({ profile, onLogout }) {
   const canViewPersonnel = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
   const canManageAcademics = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
   const canViewServiceBook = ['chef_etablissement', 'directeur_etudes', 'comptable'].includes(profile.role);
+  const canViewParents = ['chef_etablissement', 'directeur_etudes', 'charge_discipline'].includes(profile.role);
   const schoolSections = [
+    ...(canViewParents ? [{ id: 'parents', title: 'Parents et responsables d’élèves', description: 'Consulter les parents et les enfants rattachés', icon: Users }] : []),
     ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
     ...(canManageAcademics ? [{ id: 'students', title: 'Gestion des élèves', description: 'Inscrire, rechercher et suivre les élèves', icon: Users }] : []),
     ...(canViewPersonnel ? [{ id: 'personnel', title: profile.role === 'directeur_etudes' ? 'Demande de recrutement' : 'Gestion des enseignants et du personnel', description: profile.role === 'directeur_etudes' ? 'Signaler un besoin de recrutement au Chef d’établissement' : 'Gérer le personnel et traiter les demandes de recrutement', icon: Users }] : []),
@@ -470,6 +472,7 @@ function SchoolDashboard({ profile, onLogout }) {
           {loading ? <p style={styles.muted}>Chargement...</p> : payments.length===0 ? <div style={styles.empty}>Aucun paiement transmis.</div> :
           <div style={styles.planList}>{payments.map(p=><article key={p.id} style={styles.planCard}><div style={styles.planTop}><h3>{Number(p.amount).toLocaleString('fr-FR')} {p.currency}</h3><span style={p.status==='confirmed'?styles.activeBadge:p.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{label(p.status)}</span></div><p style={styles.planDescription}>Mode : {p.payment_method} · Référence : {p.transaction_reference || 'Non fournie'}</p><p style={styles.planDescription}>Date : {new Date(p.created_at).toLocaleString('fr-FR')}</p></article>)}</div>}
         </section>}
+        {activeSection === 'parents' && canViewParents && <ParentsManagement profile={profile} />}
         {activeSection === 'team' && canManageTeam && <UserManagement profile={profile} />}
         {activeSection === 'academics' && canManageAcademics && <AcademicManagement profile={profile} />}
         {activeSection === 'students' && canManageAcademics && <StudentManagement profile={profile} />}
@@ -941,7 +944,8 @@ function AdminDashboard({ profile, onLogout }) {
     { id: 'plans', title: 'Forfaits et tarifs', description: 'Créer, modifier et activer les tarifs', icon: CreditCard },
     { id: 'payments', title: 'Paiements', description: 'Vérifier les paiements des écoles', icon: Wallet },
     { id: 'trials', title: 'Essais gratuits', description: 'Accorder ou prolonger un accès gratuit', icon: Gift },
-    { id: 'schools', title: 'Établissements et comptes', description: 'Créer les écoles et leurs utilisateurs', icon: Building2 }
+    { id: 'schools', title: 'Établissements et comptes', description: 'Créer les écoles et leurs utilisateurs', icon: Building2 },
+    { id: 'parents', title: 'Parents des établissements', description: 'Consulter les parents et leurs enfants dans toutes les écoles', icon: Users }
   ];
   const adminPageTitle = activeSection === 'menu'
     ? 'Tableau de bord Mr-pen'
@@ -1252,6 +1256,7 @@ function AdminDashboard({ profile, onLogout }) {
         
         <div style={{ display: activeSection === 'trials' ? 'block' : 'none' }}><TrialManagement /></div>
         <div style={{ display: activeSection === 'schools' ? 'block' : 'none' }}><UserManagement profile={profile} /></div>
+        <div style={{ display: activeSection === 'parents' ? 'block' : 'none' }}><ParentsManagement profile={profile} /></div>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
     </main>
@@ -2804,6 +2809,104 @@ function RecruitmentRequestReview({ profile }) {
           <p style={styles.planDescription}>Matière / spécialité : {r.subject_or_specialty || 'Non précisée'}</p><p style={styles.planDescription}>Motif : {r.reason}</p>
           {r.status==='pending' ? <><div style={styles.field}><label style={styles.label}>Observation (facultative)</label><input style={styles.textInput} value={notes[r.id] || ''} onChange={e=>setNotes(prev=>({...prev,[r.id]:e.target.value}))} placeholder="Motif de la décision"/></div><div style={styles.planActions}><button type="button" onClick={()=>decide(r.id,'approved')} style={styles.primaryButton}>Approuver la demande</button><button type="button" onClick={()=>decide(r.id,'rejected')} style={styles.secondaryButton}>Refuser</button></div></> : null}
         </article>)}</div>}
+    </section>
+  );
+}
+
+
+function ParentsManagement({ profile }) {
+  const isSuper = profile.role === 'super_admin';
+  const [schools, setSchools] = useState([]);
+  const [selectedSchool, setSelectedSchool] = useState(profile.school_id || 'all');
+  const [rows, setRows] = useState([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function loadParents() {
+    setLoading(true); setError(''); setNotice('');
+    let schoolQuery = supabase.from('schools').select('school_uuid,name').order('name');
+    const [schoolResult, linkResult] = await Promise.all([
+      isSuper ? schoolQuery : Promise.resolve({ data: [], error: null }),
+      (() => {
+        let query = supabase.from('student_guardians')
+          .select('id,school_uuid,student_id,profile_id,relationship,created_at')
+          .order('created_at', { ascending: false });
+        if (!isSuper) query = query.eq('school_uuid', profile.school_id);
+        else if (selectedSchool !== 'all') query = query.eq('school_uuid', selectedSchool);
+        return query;
+      })()
+    ]);
+    if (schoolResult.error) setError('Établissements : ' + schoolResult.error.message);
+    else if (isSuper) setSchools(schoolResult.data || []);
+    if (linkResult.error) {
+      setError('Chargement des parents impossible : ' + linkResult.error.message);
+      setRows([]); setLoading(false); return;
+    }
+    const links = linkResult.data || [];
+    const profileIds = [...new Set(links.map(x => x.profile_id))];
+    const studentIds = [...new Set(links.map(x => x.student_id))];
+    const schoolIds = [...new Set(links.map(x => x.school_uuid))];
+    const [parentResult, studentResult, namesResult] = await Promise.all([
+      profileIds.length ? supabase.from('Profiles').select('id,full_name,email,phone,role').in('id', profileIds) : Promise.resolve({data:[],error:null}),
+      studentIds.length ? supabase.from('students').select('id,nom,post_nom,prenom,matricule').in('id', studentIds) : Promise.resolve({data:[],error:null}),
+      isSuper && schoolIds.length ? supabase.from('schools').select('school_uuid,name').in('school_uuid', schoolIds) : Promise.resolve({data:[],error:null})
+    ]);
+    if (parentResult.error) setError('Coordonnées des parents : ' + parentResult.error.message);
+    if (studentResult.error) setError('Dossiers des élèves : ' + studentResult.error.message);
+    const parents = new Map((parentResult.data || []).map(x => [x.id,x]));
+    const students = new Map((studentResult.data || []).map(x => [x.id,x]));
+    const schoolNames = new Map((namesResult.data || []).map(x => [x.school_uuid,x.name]));
+    setRows(links.map(link => ({
+      ...link, parent: parents.get(link.profile_id), student: students.get(link.student_id),
+      schoolName: schoolNames.get(link.school_uuid) || ''
+    })));
+    setLoading(false);
+  }
+
+  useEffect(() => { loadParents(); }, [profile.id, selectedSchool]);
+
+  const filtered = rows.filter(row => {
+    const p = row.parent || {}; const s = row.student || {};
+    const haystack = [p.full_name,p.email,p.phone,s.nom,s.post_nom,s.prenom,s.matricule,row.schoolName].filter(Boolean).join(' ').toLowerCase();
+    return haystack.includes(search.trim().toLowerCase());
+  });
+  const studentName = s => [s?.nom,s?.post_nom,s?.prenom].filter(Boolean).join(' ');
+
+  return (
+    <section style={styles.panel}>
+      <div style={styles.panelTitle}>
+        <div><h2>Parents et responsables d’élèves</h2><p>{isSuper ? 'Liste centralisée des parents de tous les établissements.' : 'Liste des parents rattachés aux élèves de votre établissement.'}</p></div>
+        <button type="button" onClick={loadParents} disabled={loading} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
+      </div>
+      {isSuper && <div style={styles.field}>
+        <label style={styles.label}>Établissement</label>
+        <select style={styles.textInput} value={selectedSchool} onChange={e=>setSelectedSchool(e.target.value)}>
+          <option value="all">Tous les établissements</option>
+          {schools.map(s=><option key={s.school_uuid} value={s.school_uuid}>{s.name}</option>)}
+        </select>
+      </div>}
+      <div style={styles.field}>
+        <label style={styles.label}>Rechercher un parent ou un élève</label>
+        <input style={styles.textInput} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nom, e-mail, téléphone, matricule..." />
+      </div>
+      {error && <p style={styles.error}>{error}</p>}
+      {loading ? <p style={styles.muted}>Chargement des parents...</p> :
+        filtered.length === 0 ? <div style={styles.empty}>Aucun parent rattaché à un élève ne correspond à cette recherche.</div> :
+        <div style={styles.planList}>{filtered.map(row=><article key={row.id} style={styles.planCard}>
+          <div style={styles.planTop}>
+            <div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>{row.parent?.full_name || 'Nom non renseigné'}</h3>
+              <span style={styles.duration}>{row.relationship || 'Parent / responsable'}</span></div>
+            <div style={styles.welcomeIcon}><Users size={22}/></div>
+          </div>
+          <p style={styles.planDescription}>E-mail : {row.parent?.email || 'Non renseigné'}</p>
+          <p style={styles.planDescription}>Téléphone : {row.parent?.phone || 'Non renseigné'}</p>
+          <p style={styles.planDescription}>Enfant : <strong>{studentName(row.student) || 'Dossier élève introuvable'}</strong></p>
+          <p style={styles.planDescription}>Matricule : {row.student?.matricule || 'Non renseigné'}</p>
+          {isSuper && <p style={styles.planDescription}>Établissement : {row.schoolName || 'Établissement'}</p>}
+        </article>)}</div>}
+      <div style={styles.note}>Les responsables ne voient que les rattachements de leur école. Les informations financières et les mots de passe ne figurent pas dans cette liste.</div>
     </section>
   );
 }
