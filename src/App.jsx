@@ -408,9 +408,9 @@ function TeacherGradingSheetWorkspace({ profile }) {
         stats.average===null?'—':stats.average.toFixed(2)];
     });
     printWorkspaceReport({schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',
-      title:'FICHE DE COTATION',
-      subtitle:[assignment.className,assignment.subjectName,term, 'Enseignant : '+(profile.full_name||profile.email||'')].filter(Boolean).join(' · '),
-      headers,rows,orientation:'landscape'});
+      title:'FICHE DE COTATION — COURS : '+assignment.subjectName,
+      subtitle:[assignment.className,term,'Enseignant : '+(profile.full_name||profile.email||'')].filter(Boolean).join(' · '),
+      headers,rows,orientation:'landscape',signatureBlocks:['Le Directeur des études']});
   }
 
   return <section style={styles.panel}>
@@ -696,14 +696,14 @@ function AssessmentWorkspace({ profile }) {
 
 
 
-function printWorkspaceReport({schoolName='Établissement scolaire',logoUrl='',title='Rapport d’activité',subtitle='',headers=[],rows=[],orientation='portrait'}) {
+function printWorkspaceReport({schoolName='Établissement scolaire',logoUrl='',title='Rapport d’activité',subtitle='',headers=[],rows=[],orientation='portrait',signatureBlocks=['Le responsable','Le Chef d’établissement']}) {
   const esc=value=>String(value??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const popup=window.open('','_blank');
   if(!popup){alert('Autorisez les fenêtres contextuelles pour imprimer le rapport.');return;}
   const head=headers.map(x=>'<th>'+esc(x)+'</th>').join('');
   const body=rows.map(row=>'<tr>'+row.map(cell=>'<td>'+esc(cell)+'</td>').join('')+'</tr>').join('');
   const logo=logoUrl?'<img src="'+esc(logoUrl)+'" alt="Logo de l’établissement" style="width:64px;height:64px;object-fit:contain;margin-right:12px">':'';
-  popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>@page{size:A4 '+(orientation==='landscape'?'landscape':'portrait')+';margin:10mm}body{font-family:Arial,sans-serif;color:#172b4d;font-size:11px}h1,h2,p{text-align:center}h1{font-size:20px;margin-bottom:5px}h2{font-size:16px;margin-top:18px}p{color:#475569}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #94a3b8;padding:7px;text-align:left}th{background:#eaf1fb}tr{page-break-inside:avoid}.signatures{display:flex;justify-content:space-between;margin-top:55px;text-align:center}.signatures div{width:40%}.schoolhead{display:flex;align-items:center;justify-content:center}.schoolhead h1{text-align:left}</style></head><body><div class="schoolhead">'+logo+'<h1>'+esc(schoolName)+'</h1></div><h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p><table><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table><div class="signatures"><div>Le responsable<br><br><br>Signature</div><div>Le Chef d’établissement<br><br><br>Signature et cachet</div></div><script>window.onload=function(){window.print();};</script></body></html>');
+  popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>@page{size:A4 '+(orientation==='landscape'?'landscape':'portrait')+';margin:10mm}body{font-family:Arial,sans-serif;color:#172b4d;font-size:11px}h1,h2,p{text-align:center}h1{font-size:20px;margin-bottom:5px}h2{font-size:16px;margin-top:18px}p{color:#475569}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #94a3b8;padding:7px;text-align:left}th{background:#eaf1fb}tr{page-break-inside:avoid}.signatures{display:flex;justify-content:space-between;margin-top:55px;text-align:center}.signatures div{width:40%}.schoolhead{display:flex;align-items:center;justify-content:center}.schoolhead h1{text-align:left}</style></head><body><div class="schoolhead">'+logo+'<h1>'+esc(schoolName)+'</h1></div><h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p><table><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table><div class="signatures">'+signatureBlocks.map(label=>'<div>'+esc(label)+'<br><br><br>Signature et visa</div>').join('')+'</div><script>window.onload=function(){window.print();};</script></body></html>');
   popup.document.close();
 }
 
