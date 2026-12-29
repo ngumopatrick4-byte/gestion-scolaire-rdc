@@ -273,8 +273,7 @@ function SchoolDashboard({ profile, onLogout }) {
             {selectedPlan && <div style={styles.note}>Montant à déclarer : <strong>{Number(currency==='CDF'?selectedPlan.price_cdf:selectedPlan.price_usd).toLocaleString(currency==='CDF'?'fr-FR':'en-US')} {currency}</strong> — forfait {selectedPlan.name}. La déclaration restera en attente de confirmation.</div>}
             <button type="submit" disabled={saving || loading || !selectedPlan} style={styles.primaryButton}>{saving?<LoaderCircle size={18}/>:<CreditCard size={18}/>} {saving?'Transmission...':'Transmettre le paiement'}</button>
           </form>}
-        </section>
-        </>}
+        </section>}
         {activeSection === 'history' && <section style={styles.panel}><div style={styles.panelTitle}><div><h2>Historique des paiements</h2><p>Déclarations envoyées par votre établissement.</p></div></div>
           {loading ? <p style={styles.muted}>Chargement...</p> : payments.length===0 ? <div style={styles.empty}>Aucun paiement transmis.</div> :
           <div style={styles.planList}>{payments.map(p=><article key={p.id} style={styles.planCard}><div style={styles.planTop}><h3>{Number(p.amount).toLocaleString('fr-FR')} {p.currency}</h3><span style={p.status==='confirmed'?styles.activeBadge:p.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{label(p.status)}</span></div><p style={styles.planDescription}>Mode : {p.payment_method} · Référence : {p.transaction_reference || 'Non fournie'}</p><p style={styles.planDescription}>Date : {new Date(p.created_at).toLocaleString('fr-FR')}</p></article>)}</div>}
