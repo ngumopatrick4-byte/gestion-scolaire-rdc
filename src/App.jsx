@@ -1720,7 +1720,7 @@ function SchoolDashboard({ profile, onLogout }) {
         {activeSection === 'grades' && canManageAcademics && <AssessmentWorkspace profile={profile} />}
         {activeSection === 'bulletins' && canManageAcademics && <BulletinWorkspace profile={profile} />}
         {activeSection === 'service_book' && canViewServiceBook && <TeacherServiceBook profile={profile} />}
-        {activeSection === 'school_finance' && canViewSchoolFinance && <SchoolFinanceWorkspace profile={profile} />
+        {activeSection === 'school_finance' && canViewSchoolFinance && <SchoolFinanceWorkspace profile={profile} />}
         {activeSection === 'school_settings' && canManageTeam && <SchoolTypeSettings profile={profile} />}
         </>}
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
