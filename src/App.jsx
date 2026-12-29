@@ -264,7 +264,7 @@ function SchoolDashboard({ profile, onLogout }) {
             </button>;
           })}</div>
         </section> : <>
-        <div style={styles.sectionToolbar}><button type="button" onClick={() => setActiveSection('menu')} style={styles.secondaryButton}><ArrowLeft size={16} /> Retour au menu</button><strong>{schoolSections.find(item => item.id === activeSection)?.title}</strong></div>
+        <div style={styles.sectionToolbar}><button type="button" onClick={() => setActiveSection('menu')} style={styles.secondaryButton}><ArrowLeft size={16} /> Retour au menu</button><span style={styles.sectionVisualIcon}>{React.createElement(schoolSections.find(item => item.id === activeSection)?.icon || School, {size:27, strokeWidth:2})}</span><strong>{schoolSections.find(item => item.id === activeSection)?.title}</strong></div>
         {activeSection === 'subscription' && <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>Votre abonnement</h2><p>État de l’accès aux services.</p></div><button onClick={loadData} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button></div>
           {loading ? <p style={styles.muted}>Chargement...</p> : subscriptions.length === 0 ? <div style={styles.empty}>Aucun abonnement enregistré pour cette école.</div> :
@@ -962,6 +962,7 @@ function AdminDashboard({ profile, onLogout }) {
         ) : (
           <div style={styles.sectionToolbar}>
             <button type="button" onClick={() => setActiveSection('menu')} style={styles.secondaryButton}><ArrowLeft size={16} /> Retour au menu</button>
+            <span style={styles.sectionVisualIcon}>{React.createElement(adminSections.find(item => item.id === activeSection)?.icon || School, {size:27, strokeWidth:2})}</span>
             <strong>{adminSections.find(item => item.id === activeSection)?.title}</strong>
           </div>
         )}
@@ -2742,5 +2743,6 @@ const styles = {
   schoolMenuIcon: { width: '46px', height: '46px', borderRadius: '14px', display: 'grid', placeItems: 'center', color: '#1d5b9b', background: 'linear-gradient(145deg,#e8f2ff,#d9eaff)', border: '1px solid #c9def8', flexShrink: 0 },
   adminMenuCard: { minHeight: '148px', border: '1px solid #e0e8f2', borderTop: '4px solid #3b82c4', borderRadius: '15px', background: 'linear-gradient(145deg, #fff 0%, #f6f9fe 100%)', padding: '19px 16px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: '11px', textAlign: 'left', color: '#172b4d', cursor: 'pointer', boxShadow: '0 5px 15px rgba(15,40,80,.06)' },
   adminMenuIcon: { width: '46px', height: '46px', borderRadius: '12px', background: '#eaf1fb', color: '#123b70', display: 'grid', placeItems: 'center' },
-  sectionToolbar: { display: 'flex', alignItems: 'center', gap: '14px', background: '#fff', borderRadius: '12px', padding: '12px 15px', marginBottom: '14px' }
+  sectionToolbar: { display: 'flex', alignItems: 'center', gap: '14px', background: '#fff', borderRadius: '12px', padding: '12px 15px', marginBottom: '14px', flexWrap: 'wrap' },
+  sectionVisualIcon: { width: '52px', height: '52px', borderRadius: '15px', background: 'linear-gradient(145deg,#e6f1ff,#cfe3fb)', color: '#174f88', border: '1px solid #bfd7f2', display: 'grid', placeItems: 'center', flexShrink: 0, boxShadow: '0 3px 10px rgba(18,59,112,.10)' }
 };
