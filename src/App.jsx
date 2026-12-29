@@ -589,6 +589,100 @@ function calculateReportCards(marks=[]) {
   }).sort((a,b)=>a.term.localeCompare(b.term,'fr'));
 }
 
+
+function PublishedReportCards({ studentId, schoolUuid, studentName, marks=[] }) {
+  const [reports,setReports]=useState([]);
+  const [school,setSchool]=useState(null);
+  const [classes,setClasses]=useState({});
+  const [years,setYears]=useState({});
+  const [subjects,setSubjects]=useState({});
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+
+  useEffect(()=>{
+    let active=true;
+    async function load(){
+      setLoading(true);setError('');
+      const [dr,sr]=await Promise.all([
+        supabase.from('student_term_decisions')
+          .select('id,school_year_id,class_id,term,decision,conduct,general_appreciation,head_comment,published_at')
+          .eq('school_uuid',schoolUuid).eq('student_id',studentId).eq('is_published',true)
+          .order('published_at',{ascending:false}),
+        supabase.from('schools').select('name,logo_url,address').eq('school_uuid',schoolUuid).maybeSingle()
+      ]);
+      if(!active)return;
+      if(dr.error||sr.error){setError('Chargement des bulletins officiels impossible : '+(dr.error||sr.error).message);setLoading(false);return;}
+      const decisions=dr.data||[];
+      setSchool(sr.data||null);
+      if(!decisions.length){setReports([]);setLoading(false);return;}
+      const classIds=[...new Set(decisions.map(x=>x.class_id))];
+      const yearIds=[...new Set(decisions.map(x=>x.school_year_id))];
+      const [cr,yr,ar]=await Promise.all([
+        supabase.from('classes').select('id,name').eq('school_uuid',schoolUuid).in('id',classIds),
+        supabase.from('school_years').select('id,name').eq('school_uuid',schoolUuid).in('id',yearIds),
+        supabase.from('student_subject_appreciations').select('id,school_year_id,class_id,subject_id,term,appreciation')
+          .eq('school_uuid',schoolUuid).eq('student_id',studentId)
+      ]);
+      if(!active)return;
+      if(cr.error||yr.error||ar.error){setError('Chargement des détails du bulletin impossible : '+(cr.error||yr.error||ar.error).message);setLoading(false);return;}
+      const apps=ar.data||[];
+      const subjectIds=[...new Set(apps.map(x=>x.subject_id))];
+      const sr2=subjectIds.length?await supabase.from('subjects').select('id,name').eq('school_uuid',schoolUuid).in('id',subjectIds):{data:[],error:null};
+      if(!active)return;
+      if(sr2.error){setError('Chargement des matières impossible : '+sr2.error.message);setLoading(false);return;}
+      setClasses(Object.fromEntries((cr.data||[]).map(x=>[String(x.id),x.name])));
+      setYears(Object.fromEntries((yr.data||[]).map(x=>[String(x.id),x.name])));
+      setSubjects(Object.fromEntries((sr2.data||[]).map(x=>[String(x.id),x.name])));
+      setReports(decisions.map(d=>({...d,appreciations:apps.filter(a=>
+        a.school_year_id===d.school_year_id&&a.class_id===d.class_id&&a.term===d.term)})));
+      setLoading(false);
+    }
+    if(studentId&&schoolUuid)load();
+    return ()=>{active=false;};
+  },[studentId,schoolUuid]);
+
+  function printOfficial(report){
+    const periodMarks=marks.filter(x=>(x.term||'Période non précisée')===report.term);
+    const calculated=calculateReportCards(periodMarks)[0];
+    const rows=(calculated?.subjects||[]).map(row=>{
+      const app=report.appreciations.find(x=>subjects[String(x.subject_id)]===row.subject);
+      return [row.subject,row.count,row.average.toFixed(2),app?.appreciation||'—'];
+    });
+    rows.push(['Moyenne générale','',calculated?.general==null?'—':calculated.general.toFixed(2),'']);
+    rows.push(['Décision de fin de période','','',report.decision||'—']);
+    rows.push(['Conduite','','',report.conduct||'—']);
+    rows.push(['Appréciation générale','','',report.general_appreciation||'—']);
+    rows.push(['Observation de la direction','','',report.head_comment||'—']);
+    printWorkspaceReport({schoolName:school?.name||'Établissement scolaire',
+      title:'Bulletin scolaire officiel',
+      subtitle:[studentName,classes[String(report.class_id)],years[String(report.school_year_id)],report.term].filter(Boolean).join(' · '),
+      headers:['Matière / rubrique','Évaluations','Moyenne /20','Appréciation'],rows});
+  }
+
+  if(loading)return <p style={styles.muted}>Chargement des bulletins officiels...</p>;
+  if(error)return <p style={styles.error}>{error}</p>;
+  if(!reports.length)return <div style={styles.empty}>Aucun bulletin officiel n’a encore été publié par la direction. Les notes publiées restent consultables dans l’espace des résultats.</div>;
+  return <div style={styles.planList}>{reports.map(report=>{
+    const calculated=calculateReportCards(marks.filter(x=>(x.term||'Période non précisée')===report.term))[0];
+    return <article key={report.id} style={styles.planCard}>
+      <div style={styles.planTop}><div><h3 style={{margin:'0 0 4px',color:'#123b70'}}>Bulletin officiel · {report.term}</h3>
+        <span style={styles.duration}>{classes[String(report.class_id)]||'Classe'} · {years[String(report.school_year_id)]||'Année scolaire'}</span></div>
+        <span style={styles.activeBadge}>Publié</span></div>
+      {calculated?<div style={{marginTop:10,overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12}}>
+        <thead><tr><th style={{textAlign:'left',padding:7,borderBottom:'1px solid #dbe3ee'}}>Matière</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Moyenne /20</th></tr></thead>
+        <tbody>{calculated.subjects.map(row=><tr key={row.subject}><td style={{padding:7,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.average.toFixed(2)}</td></tr>)}</tbody>
+      </table><p style={styles.planDescription}>Moyenne générale : <strong>{calculated.general===null?'—':calculated.general.toFixed(2)+' /20'}</strong></p></div>:<p style={styles.planDescription}>Aucune note publiée pour cette période.</p>}
+      <p style={styles.planDescription}><strong>Décision :</strong> {report.decision}</p>
+      {report.conduct&&<p style={styles.planDescription}><strong>Conduite :</strong> {report.conduct}</p>}
+      {report.general_appreciation&&<p style={styles.planDescription}><strong>Appréciation générale :</strong> {report.general_appreciation}</p>}
+      {report.head_comment&&<p style={styles.planDescription}><strong>Observation de la direction :</strong> {report.head_comment}</p>}
+      {report.appreciations.length>0&&<div style={{marginTop:8}}><strong>Appréciations des enseignants</strong>{report.appreciations.map(app=><p key={app.id} style={styles.planDescription}><strong>{subjects[String(app.subject_id)]||'Matière'} :</strong> {app.appreciation}</p>)}</div>}
+      <button type="button" onClick={()=>printOfficial(report)} style={styles.secondaryButton}>Imprimer le bulletin officiel</button>
+      <p style={styles.planDescription}>Publié le {new Date(report.published_at).toLocaleDateString('fr-FR')}</p>
+    </article>;
+  })}</div>;
+}
+
 function ReportCardSummary({ marks=[] }) {
   const reports=calculateReportCards(marks);
   if(!reports.length)return <div style={styles.empty}>Aucun résultat publié pour cette période. Les moyennes apparaîtront dès que les enseignants publieront des notes.</div>;
@@ -767,6 +861,7 @@ function BulletinWorkspace({ profile }) {
 
 function StudentDashboard({ profile, onLogout }) {
   const [schoolName, setSchoolName] = useState('');
+  const [schoolUuid, setSchoolUuid] = useState('');
   const [student, setStudent] = useState(null);
   const [className, setClassName] = useState('');
   const [timetable, setTimetable] = useState([]);
@@ -781,6 +876,7 @@ function StudentDashboard({ profile, onLogout }) {
       .select('student_id,school_uuid').eq('profile_id', profile.id).maybeSingle();
     if (linkError) { setError('Chargement du rattachement impossible : ' + linkError.message); setLoading(false); return; }
     if (!link) { setError('Votre compte n’est pas encore lié à un dossier élève. Contactez le secrétariat de votre établissement.'); setLoading(false); return; }
+    setSchoolUuid(link.school_uuid);
     const [schoolResult, studentResult, enrollmentResult] = await Promise.all([
       supabase.from('schools').select('name').eq('school_uuid', link.school_uuid).maybeSingle(),
       supabase.from('students').select('id,matricule,nom,post_nom,prenom,sexe,annee_scolaire').eq('id', link.student_id).eq('school_uuid', link.school_uuid).maybeSingle(),
@@ -852,7 +948,7 @@ function StudentDashboard({ profile, onLogout }) {
             </div>
             {tab==='overview'&&<div className={styles.note}>Votre compte est lié au dossier {student.matricule||''}. Pour toute correction de votre identité ou de votre inscription, adressez-vous au secrétariat.</div>}
             {tab==='timetable'&&(sorted.length?<div style={styles.planList}>{sorted.map(item=><article key={item.id} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject}</h3><span style={styles.duration}>{item.day}</span></div><p style={styles.planDescription}>Horaire : {String(item.start_time).slice(0,5)} – {String(item.end_time).slice(0,5)}</p></article>)}</div>:<div style={styles.empty}>Aucun cours n’est encore programmé pour votre classe.</div>)}
-            {tab==='results'&&<ReportCardSummary marks={marks}/>} 
+            {tab==='results'&&<><PublishedReportCards studentId={student?.id} schoolUuid={schoolUuid} studentName={fullName} marks={marks}/><ReportCardSummary marks={marks}/></>} 
           </>}
         </section>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
@@ -898,6 +994,7 @@ function ParentDashboard({ profile, onLogout }) {
           const byId = new Map((links || []).map(link => [link.student_id, link]));
           setChildren((students || []).map(student => ({
             ...student,
+            school_uuid: byId.get(student.id)?.school_uuid,
             relationship: byId.get(student.id)?.relationship || 'Parent / responsable'
           })));
           const {data:publishedMarks,error:marksError}=await supabase.from('student_marks')
@@ -964,7 +1061,7 @@ function ParentDashboard({ profile, onLogout }) {
                 <p style={styles.planDescription}>Lien familial : {child.relationship}</p>
                 <div style={{marginTop:10,borderTop:'1px solid #e2e8f0',paddingTop:10}}>
                   <strong>Bulletins et moyennes publiés</strong>
-                  <ReportCardSummary marks={marksByStudent[child.id]||[]}/>
+                  <PublishedReportCards studentId={child.id} schoolUuid={child.school_uuid} studentName={childName(child)} marks={marksByStudent[child.id]||[]}/><ReportCardSummary marks={marksByStudent[child.id]||[]}/>
                 </div>
               </article>
             ))}</div>}
