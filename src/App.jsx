@@ -22,6 +22,24 @@ const durationLabels = {
   12: 'Annuel'
 };
 
+function normalizeLoginPhone(value) {
+  let digits = String(value || '').replace(/[^0-9]/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('0')) digits = '243' + digits.slice(1);
+  if (!digits.startsWith('243') && digits.length === 9) digits = '243' + digits;
+  if (!/^\+[1-9]\d{7,14}$/.test('+' + digits)) throw new Error('Saisissez un numéro valide, par exemple +243833336000.');
+  return '+' + digits;
+}
+function phoneLoginAlias(value) {
+  return 'phone-' + normalizeLoginPhone(value).replace(/\D/g, '') + '@login.mr-pen.invalid';
+}
+function accountRoleLabel(role) {
+  return ({chef_etablissement:'Préfet / Chef d’établissement',directeur_etudes:'Directeur des études',
+    comptable:'Comptable',percepteur:'Percepteur',enseignant:'Enseignant',secretaire:'Secrétaire',
+    eleve:'Élève',charge_discipline:'Chargé de discipline',parent:'Parent / responsable',
+    promoteur:'Promoteur / propriétaire',super_admin:'Super administrateur'})[role] || role || 'Fonction non précisée';
+}
+
 // Emblème original inspiré des couleurs nationales et du livre scolaire.
 // Il ne reproduit pas le logo officiel du ministère.
 function EducationEmblem({ compact = false }) {
@@ -78,7 +96,7 @@ function MenuPhoto({ title = '' }) {
   );
 }
 export default function App() {
-  const [email, setEmail] = useState('');
+  const [loginIdentifier, setLoginIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -95,10 +113,11 @@ export default function App() {
     }
     setLoading(true);
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password
-      });
+      const enteredIdentifier = loginIdentifier.trim();
+      const credentials = enteredIdentifier.includes('@')
+        ? { email: enteredIdentifier.toLowerCase(), password }
+        : { email: phoneLoginAlias(enteredIdentifier), password };
+      const { data, error } = await supabase.auth.signInWithPassword(credentials);
       if (error) throw error;
 
       const { data: userProfile, error: profileError } = await supabase
@@ -138,7 +157,7 @@ export default function App() {
     await supabase.auth.signOut();
     setUser(null);
     setProfile(null);
-    setEmail('');
+    setLoginIdentifier('');
     setPassword('');
   }
 
@@ -167,11 +186,11 @@ export default function App() {
         <p style={styles.subtitle}>La gestion scolaire simplifiée en RDC</p>
         <div style={styles.brand}><School size={17} /> MR-PEN</div>
         <form onSubmit={handleLogin}>
-          <label style={styles.label}>Adresse e-mail</label>
+          <label style={styles.label}>Adresse e-mail ou numéro de téléphone</label>
           <div style={styles.inputBox}>
             <Mail size={19} color="#64748b" />
-            <input type="email" placeholder="Votre adresse e-mail" value={email}
-              onChange={e => setEmail(e.target.value)} required style={styles.input} />
+            <input type="text" placeholder="E-mail ou téléphone (ex. +243...)" value={loginIdentifier}
+              onChange={e => setLoginIdentifier(e.target.value)} required style={styles.input} />
           </div>
           <label style={styles.label}>Mot de passe</label>
           <div style={styles.inputBox}>
@@ -2646,6 +2665,7 @@ function AdminOverview({ onNavigate }) {
 function TrialManagement() {
   const [schools, setSchools] = useState([]);
   const [schoolProfiles, setSchoolProfiles] = useState([]);
+  const [expandedSchoolId, setExpandedSchoolId] = useState('');
   const [schoolSubscriptions, setSchoolSubscriptions] = useState([]);
   const [loadingSchools, setLoadingSchools] = useState(false);
   const [plans, setPlans] = useState([]);
@@ -4243,9 +4263,9 @@ function UserManagement({ profile }) {
   const [schoolName, setSchoolName] = useState('');
   const [schoolType, setSchoolType] = useState('secondaire');
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
+  const [identifierType, setIdentifierType] = useState('email');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [phone, setPhone] = useState('');
   const [role, setRole] = useState('enseignant');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -4257,7 +4277,7 @@ function UserManagement({ profile }) {
     setError('');
     const [schoolResult, profileResult, subscriptionResult] = await Promise.all([
       supabase.from('schools').select('school_uuid,name,address,phone,email,created_at').order('name'),
-      supabase.from('Profiles').select('id,school_id,full_name,email,role,phone').not('school_id','is',null),
+      supabase.from('Profiles').select('id,school_id,full_name,email,role,phone,created_at').not('school_id','is',null),
       supabase.from('school_subscriptions').select('school_uuid,status,starts_at,ends_at,trial_ends_at,created_at').order('created_at',{ascending:false})
     ]);
     if (schoolResult.error) setError('Chargement des établissements impossible : ' + schoolResult.error.message);
@@ -4305,9 +4325,19 @@ function UserManagement({ profile }) {
   async function submit(e) {
     e.preventDefault();
     setSaving(true); setError(''); setNotice('');
+    let email = null;
+    let phone = null;
+    try {
+      if (identifierType === 'email') {
+        email = identifier.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Saisissez une adresse e-mail valide.');
+      } else phone = normalizeLoginPhone(identifier);
+    } catch (validationError) {
+      setError(validationError.message); setSaving(false); return;
+    }
     const body = {
       mode, school_name: schoolName, school_type: schoolType, school_id: schoolId,
-      full_name: fullName, email, password, phone, role,
+      full_name: fullName, identifier_type: identifierType, email, phone, password, role,
       student_id: ['parent', 'eleve'].includes(role) ? Number(studentId) : null, relationship
     };
     const { data, error: invokeError } = await supabase.functions.invoke('created-school-user', { body });
@@ -4315,7 +4345,7 @@ function UserManagement({ profile }) {
     else if (data?.error) setError(data.error);
     else {
       setNotice(data?.message || 'Compte créé avec succès.');
-      setSchoolName(''); setFullName(''); setEmail(''); setPassword(''); setPhone(''); setStudentId('');
+      setSchoolName(''); setFullName(''); setIdentifier(''); setPassword(''); setStudentId('');
     }
     setSaving(false);
   }
@@ -4354,6 +4384,18 @@ function UserManagement({ profile }) {
               <p style={styles.planDescription}>Responsable : <strong>{head?.full_name || 'Non renseigné'}</strong></p>
               <p style={styles.planDescription}>E-mail : {head?.email || school.email || 'Non renseigné'} · Téléphone : {head?.phone || school.phone || 'Non renseigné'}</p>
               <p style={styles.planDescription}>Comptes utilisateurs : {managers.length} · Créé le : {school.created_at ? new Date(school.created_at).toLocaleDateString('fr-FR') : 'Date inconnue'}</p>
+              <button type="button" onClick={() => setExpandedSchoolId(current => current === school.school_uuid ? '' : school.school_uuid)} style={styles.secondaryButton}>
+                {expandedSchoolId === school.school_uuid ? 'Masquer les comptes' : 'Voir les comptes utilisateurs'}
+              </button>
+              {expandedSchoolId === school.school_uuid && <div style={{marginTop:12,display:'grid',gap:9}}>
+                {managers.length === 0 ? <div style={styles.empty}>Aucun compte utilisateur trouvé pour cette école.</div> :
+                  managers.map(person => <div key={person.id} style={{padding:12,border:'1px solid #dbe6f2',borderRadius:10,background:'#f8fbff'}}>
+                    <strong style={{display:'block',color:'#123b70'}}>{person.full_name || 'Nom non renseigné'}</strong>
+                    <span style={styles.duration}>{accountRoleLabel(person.role)}</span>
+                    <p style={{...styles.planDescription,margin:'6px 0 0'}}>Identifiant : {person.email || person.phone || 'Non renseigné'}</p>
+                    <p style={{...styles.planDescription,margin:'3px 0 0'}}>Compte créé : {person.created_at ? new Date(person.created_at).toLocaleDateString('fr-FR') : 'Date inconnue'}</p>
+                  </div>)}
+              </div>}
               {subscription && <p style={styles.planDescription}>Fin de l’accès : {subscription.ends_at || subscription.trial_ends_at ? new Date(subscription.ends_at || subscription.trial_ends_at).toLocaleDateString('fr-FR') : 'Non définie'}</p>}
               <button type="button" onClick={() => {setMode('create_staff');setSchoolId(school.school_uuid);setError('');setNotice('');}} style={styles.secondaryButton}>Créer un compte dans cette école</button>
             </article>;
@@ -4382,12 +4424,18 @@ function UserManagement({ profile }) {
         <div style={styles.formGrid}>
           <div style={styles.field}><label style={styles.label}>{mode === 'create_school' ? 'Nom du chef d’établissement' : 'Nom complet'}</label>
             <input style={styles.textInput} value={fullName} onChange={e=>setFullName(e.target.value)} required /></div>
-          <div style={styles.field}><label style={styles.label}>Adresse e-mail</label>
-            <input type="email" style={styles.textInput} value={email} onChange={e=>setEmail(e.target.value)} required /></div>
+          <div style={styles.field}><label style={styles.label}>Identifiant de connexion *</label>
+            <select style={styles.textInput} value={identifierType} onChange={e=>{setIdentifierType(e.target.value);setIdentifier('');}} required>
+              <option value="email">Utiliser une adresse e-mail</option>
+              <option value="phone">Utiliser un numéro de téléphone</option>
+            </select>
+            <input type={identifierType === 'email' ? 'email' : 'tel'} style={styles.textInput}
+              value={identifier} onChange={e=>setIdentifier(e.target.value)} required
+              placeholder={identifierType === 'email' ? 'exemple@domaine.com' : '+243833336000'} />
+          </div>
           <div style={styles.field}><label style={styles.label}>Mot de passe provisoire (8 caractères minimum)</label>
             <input type="password" minLength={8} style={styles.textInput} value={password} onChange={e=>setPassword(e.target.value)} required /></div>
-          <div style={styles.field}><label style={styles.label}>Téléphone</label>
-            <input style={styles.textInput} value={phone} onChange={e=>setPhone(e.target.value)} /></div>
+          
           {mode === 'create_staff' && <div style={styles.field}><label style={styles.label}>Fonction au sein de l’établissement *</label>
             <select style={styles.textInput} value={role} onChange={e=>setRole(e.target.value)} required>
               {isSuper && <option value="promoteur">Promoteur / propriétaire de l’établissement</option>}
