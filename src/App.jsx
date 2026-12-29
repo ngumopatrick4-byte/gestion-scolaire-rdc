@@ -1593,28 +1593,6 @@ function SchoolFinanceWorkspace({ profile }) {
           </div>;})}</div>}
       </article>}
 
-      {profile.role==='percepteur'&&<article style={styles.planCard}>
-        <h3 style={{marginTop:0}}>Bordereau de remise des fonds</h3>
-        <p style={styles.planDescription}>Déclarez le montant encaissé que vous remettez au comptable. La réception sera confirmée par le comptable puis contrôlée par le chef d’établissement.</p>
-        <form onSubmit={submitCashRemittance}>
-          <div style={styles.field}><label style={styles.label}>Montant à remettre (CDF)</label><input type="number" min="1" step="0.01" required style={styles.textInput} value={remittanceAmount} onChange={e=>setRemittanceAmount(e.target.value)}/></div>
-          <div style={styles.field}><label style={styles.label}>Observation</label><input style={styles.textInput} value={remittanceNote} onChange={e=>setRemittanceNote(e.target.value)} placeholder="Référence ou précision facultative"/></div>
-          <button type="submit" disabled={saving||!remittanceAmount} style={styles.primaryButton}>Transmettre le bordereau</button>
-        </form>
-      </article>}
-
-      {(profile.role==='comptable'||profile.role==='chef_etablissement'||profile.role==='percepteur')&&<article style={styles.planCard}>
-        <h3 style={{marginTop:0}}>Suivi des remises de fonds</h3>
-        {!remittances.length?<div style={styles.empty}>Aucun bordereau de remise enregistré.</div>:<div style={styles.planList}>{remittances.map(r=>{const received=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='received');const validated=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='validated');return <article key={r.id} style={styles.planCard}>
-          <div style={styles.planTop}><strong>{money(r.amount_declared)} · {new Date(r.created_at).toLocaleString('fr-FR')}</strong><span style={validated?styles.activeBadge:styles.pendingBadge}>{validated?'Validée':received?'Réception confirmée':'À réceptionner'}</span></div>
-          <p style={styles.planDescription}>Bordereau : {r.id.slice(0,8)} · {r.note||'Sans observation'}</p>
-          {received&&<p style={styles.planDescription}>Montant reçu par le comptable : {money(received.amount_received)}</p>}
-          {profile.role==='comptable'&&!received&&<><div style={styles.field}><label style={styles.label}>Montant réellement reçu (CDF)</label><input type="number" min="0" step="0.01" style={styles.textInput} value={receivedAmounts[r.id]??String(r.amount_declared)} onChange={e=>setReceivedAmounts(v=>({...v,[r.id]:e.target.value}))}/></div><button type="button" disabled={saving} onClick={()=>recordRemittanceAction(r,'received')} style={styles.primaryButton}>Confirmer la réception</button></>}
-          {profile.role==='chef_etablissement'&&received&&!validated&&<button type="button" disabled={saving} onClick={()=>recordRemittanceAction(r,'validated')} style={styles.primaryButton}>Valider la remise</button>}
-          {profile.role==='percepteur'&&<p style={styles.planDescription}>{received?'Le comptable a confirmé la réception.':'En attente de confirmation du comptable.'} {validated?'Le chef d’établissement a validé la remise.':''}</p>}
-        </article>;})}</div>}
-      </article>}
-
       {canCreateCharges&&<article style={styles.planCard}>
         <h3 style={{marginTop:0}}>1. Calendrier des tranches par classe et option</h3>
         <p style={styles.planDescription}>Le comptable propose les tranches pour la classe et l’année sélectionnées. Le préfet les approuve avant leur application aux élèves inscrits.</p>
@@ -1651,7 +1629,7 @@ function SchoolFinanceWorkspace({ profile }) {
       </article>}
 
       {canRecordPayments&&<article style={styles.planCard}>
-        <h3 style={{marginTop:0}}>2. Enregistrer un versement</h3>
+        <h3 style={{marginTop:0}}>3. Enregistrer un versement</h3>
         <form onSubmit={recordPayment}>
           <div style={styles.field}><label style={styles.label}>Frais à payer</label><select style={styles.textInput} required value={selectedCharge} onChange={e=>{setSelectedCharge(e.target.value);setPaymentAmount('');}}><option value="">Choisir une créance</option>{visibleCharges.map(c=>{const s=studentById(c.student_id);const balance=Number(c.amount_due)-(paidByCharge.get(c.id)||0);return balance>0?<option key={c.id} value={c.id}>{fullName(s)} — {c.fee_title} · Solde {money(balance)}</option>:null;})}</select></div>
           <div style={styles.formGrid}>
@@ -1666,7 +1644,7 @@ function SchoolFinanceWorkspace({ profile }) {
       </article>}
 
       <article style={styles.planCard}>
-        <h3 style={{marginTop:0}}>3. Validation des versements</h3>
+        <h3 style={{marginTop:0}}>4. Validation des versements</h3>
         {!canApprove?<p style={styles.planDescription}>La validation est réservée au chef d’établissement et au comptable.</p>:pendingPayments.length===0?<div style={styles.empty}>Aucun versement en attente pour les filtres choisis.</div>:
           <div style={styles.planList}>{pendingPayments.map(p=>{const s=studentById(p.student_id);const ch=charges.find(c=>c.id===p.charge_id);const mine=profile.role==='chef_etablissement'?p.head_approved_by:p.accountant_approved_by;const other=profile.role==='chef_etablissement'?p.accountant_approved_by:p.head_approved_by;return <article key={p.id} style={styles.planCard}>
             <div style={styles.planTop}><strong>{fullName(s)} — {ch?.fee_title||'Frais scolaires'}</strong><span style={styles.pendingBadge}>En attente</span></div>
@@ -1677,8 +1655,30 @@ function SchoolFinanceWorkspace({ profile }) {
           </article>;})}</div>}
       </article>
 
+      {profile.role==='percepteur'&&<article style={styles.planCard}>
+        <h3 style={{marginTop:0}}>5. Bordereau de remise des fonds</h3>
+        <p style={styles.planDescription}>Déclarez le montant encaissé que vous remettez au comptable. La réception sera confirmée par le comptable puis contrôlée par le chef d’établissement.</p>
+        <form onSubmit={submitCashRemittance}>
+          <div style={styles.field}><label style={styles.label}>Montant à remettre (CDF)</label><input type="number" min="1" step="0.01" required style={styles.textInput} value={remittanceAmount} onChange={e=>setRemittanceAmount(e.target.value)}/></div>
+          <div style={styles.field}><label style={styles.label}>Observation</label><input style={styles.textInput} value={remittanceNote} onChange={e=>setRemittanceNote(e.target.value)} placeholder="Référence ou précision facultative"/></div>
+          <button type="submit" disabled={saving||!remittanceAmount} style={styles.primaryButton}>Transmettre le bordereau</button>
+        </form>
+      </article>}
+
+      {(profile.role==='comptable'||profile.role==='chef_etablissement'||profile.role==='percepteur')&&<article style={styles.planCard}>
+        <h3 style={{marginTop:0}}>6. Suivi des remises de fonds</h3>
+        {!remittances.length?<div style={styles.empty}>Aucun bordereau de remise enregistré.</div>:<div style={styles.planList}>{remittances.map(r=>{const received=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='received');const validated=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='validated');return <article key={r.id} style={styles.planCard}>
+          <div style={styles.planTop}><strong>{money(r.amount_declared)} · {new Date(r.created_at).toLocaleString('fr-FR')}</strong><span style={validated?styles.activeBadge:styles.pendingBadge}>{validated?'Validée':received?'Réception confirmée':'À réceptionner'}</span></div>
+          <p style={styles.planDescription}>Bordereau : {r.id.slice(0,8)} · {r.note||'Sans observation'}</p>
+          {received&&<p style={styles.planDescription}>Montant reçu par le comptable : {money(received.amount_received)}</p>}
+          {profile.role==='comptable'&&!received&&<><div style={styles.field}><label style={styles.label}>Montant réellement reçu (CDF)</label><input type="number" min="0" step="0.01" style={styles.textInput} value={receivedAmounts[r.id]??String(r.amount_declared)} onChange={e=>setReceivedAmounts(v=>({...v,[r.id]:e.target.value}))}/></div><button type="button" disabled={saving} onClick={()=>recordRemittanceAction(r,'received')} style={styles.primaryButton}>Confirmer la réception</button></>}
+          {profile.role==='chef_etablissement'&&received&&!validated&&<button type="button" disabled={saving} onClick={()=>recordRemittanceAction(r,'validated')} style={styles.primaryButton}>Valider la remise</button>}
+          {profile.role==='percepteur'&&<p style={styles.planDescription}>{received?'Le comptable a confirmé la réception.':'En attente de confirmation du comptable.'} {validated?'Le chef d’établissement a validé la remise.':''}</p>}
+        </article>;})}</div>}
+      </article>}
+
       <article style={styles.planCard}>
-        <h3 style={{marginTop:0}}>4. Rapport des recettes</h3>
+        <h3 style={{marginTop:0}}>7. Rapport des recettes</h3>
         <div style={styles.formGrid}>
           <div style={styles.field}><label style={styles.label}>Du</label><input type="date" style={styles.textInput} value={dateFrom} onChange={e=>setDateFrom(e.target.value)}/></div>
           <div style={styles.field}><label style={styles.label}>Au</label><input type="date" style={styles.textInput} value={dateTo} onChange={e=>setDateTo(e.target.value)}/></div>
@@ -1688,7 +1688,7 @@ function SchoolFinanceWorkspace({ profile }) {
       </article>
 
       <article style={styles.planCard}>
-        <h3 style={{marginTop:0}}>5. État des frais par élève</h3>
+        <h3 style={{marginTop:0}}>8. État des frais par élève</h3>
         {!visibleCharges.length?<div style={styles.empty}>Aucun frais n’est enregistré pour cette année et cette classe.</div>:
           <div style={styles.planList}>{visibleCharges.map(c=>{const s=studentById(c.student_id);const paid=paidByCharge.get(c.id)||0;const balance=Math.max(0,Number(c.amount_due)-paid);return <article key={c.id} style={styles.planCard}>
             <div style={styles.planTop}><strong>{fullName(s)} — {c.fee_title}</strong><span style={balance===0?styles.activeBadge:styles.pendingBadge}>{balance===0?'Soldé':'À payer'}</span></div>
