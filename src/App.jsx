@@ -430,6 +430,108 @@ function AssessmentWorkspace({ profile }) {
 }
 
 
+
+function calculateReportCards(marks=[]) {
+  const terms={};
+  (marks||[]).forEach(mark=>{
+    const term=String(mark.term||'Période non précisée').trim();
+    const subject=String(mark.subject_name||'Matière non précisée').trim();
+    const max=Number(mark.max_score_snapshot)||20;
+    const score=Number(mark.score);
+    if(!Number.isFinite(score)||max<=0)return;
+    terms[term] ||= {};
+    terms[term][subject] ||= [];
+    terms[term][subject].push((score/max)*20);
+  });
+  return Object.entries(terms).map(([term,subjects])=>{
+    const rows=Object.entries(subjects).map(([subject,values])=>({
+      subject,count:values.length,average:values.reduce((a,b)=>a+b,0)/values.length
+    }));
+    const general=rows.length?rows.reduce((a,b)=>a+b.average,0)/rows.length:null;
+    return {term,subjects:rows,general};
+  }).sort((a,b)=>a.term.localeCompare(b.term,'fr'));
+}
+
+function ReportCardSummary({ marks=[] }) {
+  const reports=calculateReportCards(marks);
+  if(!reports.length)return <div style={styles.empty}>Aucun résultat publié pour cette période. Les moyennes apparaîtront dès que les enseignants publieront des notes.</div>;
+  return <div style={styles.planList}>{reports.map(report=><article key={report.term} style={styles.planCard}>
+    <div style={styles.planTop}><h3 style={{margin:0,color:'#123b70'}}>Bulletin · {report.term}</h3><span style={styles.activeBadge}>Calculé</span></div>
+    <div style={{overflowX:'auto',marginTop:10}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
+      <thead><tr><th style={{textAlign:'left',padding:8,borderBottom:'1px solid #dbe3ee'}}>Matière</th><th style={{textAlign:'center',padding:8,borderBottom:'1px solid #dbe3ee'}}>Évaluations</th><th style={{textAlign:'right',padding:8,borderBottom:'1px solid #dbe3ee'}}>Moyenne /20</th></tr></thead>
+      <tbody>{report.subjects.map(row=><tr key={row.subject}><td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'center',padding:8,borderBottom:'1px solid #edf1f6'}}>{row.count}</td><td style={{textAlign:'right',padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700}}>{row.average.toFixed(2)}</td></tr>)}</tbody>
+    </table></div>
+    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginTop:12,padding:12,background:'#eef4fb',borderRadius:10}}>
+      <strong>Moyenne générale des matières notées</strong><strong style={{fontSize:20,color:'#123b70'}}>{report.general===null?'—':report.general.toFixed(2)+' / 20'}</strong>
+    </div>
+    <p style={styles.planDescription}>Calcul provisoire sur les évaluations publiées disponibles. Les matières sans note publiée ne sont pas incluses.</p>
+  </article>)}</div>;
+}
+
+function BulletinWorkspace({ profile }) {
+  const [classes,setClasses]=useState([]);
+  const [classId,setClassId]=useState('');
+  const [students,setStudents]=useState([]);
+  const [marks,setMarks]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  const [term,setTerm]=useState('');
+  useEffect(()=>{
+    async function loadClasses(){
+      const {data,error}=await supabase.from('classes').select('id,name,grade,section,option')
+        .eq('school_uuid',profile.school_id).order('name');
+      if(error)setError('Chargement des classes impossible : '+error.message);
+      else{setClasses(data||[]);setClassId(current=>(data||[]).some(x=>String(x.id)===current)?current:(data?.[0]?String(data[0].id):''));}
+      setLoading(false);
+    }
+    loadClasses();
+  },[profile.school_id]);
+  useEffect(()=>{
+    if(!classId){setStudents([]);setMarks([]);return;}
+    async function loadClassBulletins(){
+      setLoading(true);setError('');
+      const {data:enrollments,error:enrollmentError}=await supabase.from('enrollments')
+        .select('student_id').eq('school_uuid',profile.school_id).eq('class_id',Number(classId)).eq('status','inscrit');
+      if(enrollmentError){setError('Chargement des inscriptions impossible : '+enrollmentError.message);setLoading(false);return;}
+      const ids=(enrollments||[]).map(x=>x.student_id);
+      if(!ids.length){setStudents([]);setMarks([]);setLoading(false);return;}
+      const [sr,mr]=await Promise.all([
+        supabase.from('students').select('id,matricule,nom,post_nom,prenom').eq('school_uuid',profile.school_id).in('id',ids).order('nom'),
+        supabase.from('student_marks').select('id,student_id,term,subject_name,score,max_score_snapshot')
+          .eq('school_uuid',profile.school_id).in('student_id',ids).not('published_at','is',null)
+      ]);
+      if(sr.error||mr.error)setError('Chargement des bulletins impossible : '+(sr.error||mr.error).message);
+      else{setStudents(sr.data||[]);setMarks(mr.data||[]);}
+      setLoading(false);
+    }
+    loadClassBulletins();
+  },[classId,profile.school_id]);
+  const terms=[...new Set(marks.map(x=>x.term||'Période non précisée'))].sort((a,b)=>a.localeCompare(b,'fr'));
+  const selectedMarks=marks.filter(x=>(x.term||'Période non précisée')===term);
+  const className=classes.find(x=>String(x.id)===classId)?.name||'Classe';
+  return <section style={styles.panel}>
+    <div style={styles.panelTitle}><div><h2>Bulletins et moyennes</h2><p>Consulter les moyennes calculées à partir des notes publiées.</p></div></div>
+    {error&&<p style={styles.error}>{error}</p>}
+    <div style={styles.field}><label style={styles.label}>Classe</label><select style={styles.textInput} value={classId} onChange={e=>setClassId(e.target.value)}><option value="">Choisir une classe</option>{classes.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
+    {loading?<p style={styles.muted}>Chargement des bulletins...</p>:!students.length?<div style={styles.empty}>Aucun élève inscrit dans cette classe.</div>:!marks.length?<div style={styles.empty}>Aucune note publiée dans cette classe.</div>:<>
+      <div style={styles.field}><label style={styles.label}>Période</label><select style={styles.textInput} value={term||terms[0]||''} onChange={e=>setTerm(e.target.value)}>{terms.map(x=><option key={x} value={x}>{x}</option>)}</select></div>
+      <p style={styles.planDescription}>{className} · {students.length} élève(s) inscrit(s)</p>
+      <div style={styles.planList}>{students.map(st=>{
+        const studentMarks=selectedMarks.filter(x=>x.student_id===st.id);
+        const reports=calculateReportCards(studentMarks);
+        const report=reports[0];
+        return <article key={st.id} style={styles.planCard}>
+          <div style={styles.planTop}><div><h3 style={{margin:'0 0 4px',color:'#123b70'}}>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</h3><span style={styles.duration}>Matricule : {st.matricule||'—'}</span></div>
+            <strong style={{fontSize:19,color:'#123b70'}}>{report?.general===null||!report?'—':report.general.toFixed(2)+' /20'}</strong>
+          </div>
+          {report?<div style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:10}}>{report.subjects.map(row=><span key={row.subject} style={styles.duration}>{row.subject} : {row.average.toFixed(2)}/20</span>)}</div>:<p style={styles.planDescription}>Aucune note publiée pour cette période.</p>}
+        </article>;
+      })}</div>
+    </>}
+    <p style={styles.note}>Les moyennes sont calculées provisoirement sur les évaluations publiées uniquement. La décision de réussite, la conduite, les appréciations et l’impression officielle du bulletin seront ajoutées dans une prochaine étape.</p>
+  </section>;
+}
+
 function StudentDashboard({ profile, onLogout }) {
   const [schoolName, setSchoolName] = useState('');
   const [student, setStudent] = useState(null);
@@ -517,7 +619,7 @@ function StudentDashboard({ profile, onLogout }) {
             </div>
             {tab==='overview'&&<div className={styles.note}>Votre compte est lié au dossier {student.matricule||''}. Pour toute correction de votre identité ou de votre inscription, adressez-vous au secrétariat.</div>}
             {tab==='timetable'&&(sorted.length?<div style={styles.planList}>{sorted.map(item=><article key={item.id} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject}</h3><span style={styles.duration}>{item.day}</span></div><p style={styles.planDescription}>Horaire : {String(item.start_time).slice(0,5)} – {String(item.end_time).slice(0,5)}</p></article>)}</div>:<div style={styles.empty}>Aucun cours n’est encore programmé pour votre classe.</div>)}
-            {tab==='results'&&(marks.length?<div style={styles.planList}>{marks.map(mark=><article key={mark.id} style={styles.planCard}><div style={styles.planTop}><h3>{mark.subject_name||'Matière'}</h3><span style={styles.activeBadge}>Publié</span></div><p style={styles.planDescription}>{mark.assessment_title||'Évaluation'} · {mark.term||'Période'}</p><strong>{mark.score} / {mark.max_score_snapshot||'—'} points</strong><p style={styles.planDescription}>Date : {mark.assessment_date?new Date(mark.assessment_date+'T12:00:00').toLocaleDateString('fr-FR'):'—'}</p></article>)}</div>:<div style={styles.empty}>Aucun résultat n’a encore été publié pour votre dossier.</div>)}
+            {tab==='results'&&<ReportCardSummary marks={marks}/>} 
           </>}
         </section>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
@@ -628,8 +730,8 @@ function ParentDashboard({ profile, onLogout }) {
                 <p style={styles.planDescription}>Année scolaire : <strong>{child.annee_scolaire || 'Non renseignée'}</strong></p>
                 <p style={styles.planDescription}>Lien familial : {child.relationship}</p>
                 <div style={{marginTop:10,borderTop:'1px solid #e2e8f0',paddingTop:10}}>
-                  <strong>Résultats publiés</strong>
-                  {(marksByStudent[child.id]||[]).length?(marksByStudent[child.id]||[]).map(mark=><p key={mark.id} style={styles.planDescription}>{mark.subject_name||'Matière'} — {mark.assessment_title||'Évaluation'} : <strong>{mark.score}/{mark.max_score_snapshot||'—'}</strong> ({mark.term||'Période'})</p>):<p style={styles.planDescription}>Aucun résultat publié pour le moment.</p>}
+                  <strong>Bulletins et moyennes publiés</strong>
+                  <ReportCardSummary marks={marksByStudent[child.id]||[]}/>
                 </div>
               </article>
             ))}</div>}
@@ -691,6 +793,7 @@ function SchoolDashboard({ profile, onLogout }) {
     ...(canManageAcademics ? [{ id: 'assignments', title: 'Affectation des enseignants', description: 'Affecter les enseignants aux classes et aux cours', icon: GraduationCap }] : []),
     ...(canManageAcademics ? [{ id: 'timetable', title: 'Emploi du temps', description: 'Construire les horaires par classe et éviter les conflits', icon: CalendarDays }] : []),
     ...(canManageAcademics ? [{ id: 'grades', title: 'Évaluations et notes', description: 'Créer les évaluations, saisir et publier les résultats', icon: BookOpen }] : []),
+    ...(canManageAcademics ? [{ id: 'bulletins', title: 'Bulletins et moyennes', description: 'Consulter les moyennes périodiques par classe et par élève', icon: ClipboardList }] : []),
     ...(canViewServiceBook ? [{ id: 'service_book', title: 'Cahier de suivi des prestations', description: 'Enregistrer les présences et les heures réellement prestées', icon: ClipboardList }] : []),
     ...(canManageTeam ? [{ id: 'school_settings', title: 'Profil de l’établissement', description: 'Choisir et modifier le type d’école', icon: Building2 }] : []),
     ...(canViewSubscription ? [{ id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard }] : []),
@@ -849,6 +952,7 @@ function SchoolDashboard({ profile, onLogout }) {
         {activeSection === 'assignments' && canManageAcademics && <TeacherAssignments profile={profile} />}
         {activeSection === 'timetable' && canManageAcademics && <ClassTimetable profile={profile} />}
         {activeSection === 'grades' && canManageAcademics && <AssessmentWorkspace profile={profile} />}
+        {activeSection === 'bulletins' && canManageAcademics && <BulletinWorkspace profile={profile} />}
         {activeSection === 'service_book' && canViewServiceBook && <TeacherServiceBook profile={profile} />}
         {activeSection === 'school_settings' && canManageTeam && <SchoolTypeSettings profile={profile} />}
         </>}
