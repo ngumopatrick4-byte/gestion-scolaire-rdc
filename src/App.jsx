@@ -134,7 +134,7 @@ export default function App() {
 
       const { data: userProfile, error: profileError } = await supabase
         .from('Profiles')
-        .select('id, full_name, email, phone, role, school_id')
+        .select('id, full_name, email, phone, role, school_id, is_active')
         .eq('id', data.user.id)
         .maybeSingle();
 
@@ -145,6 +145,18 @@ export default function App() {
       if (!userProfile) {
         await supabase.auth.signOut();
         throw new Error('Votre compte existe, mais aucun profil scolaire correspondant n’a été trouvé.');
+      }
+      if (userProfile.is_active === false) {
+        await supabase.auth.signOut();
+        throw new Error('Votre compte est suspendu. Contactez l’administrateur de Gestion Scolaire RDC.');
+      }
+      if (userProfile.school_id) {
+        const { data: schoolAccess, error: schoolAccessError } = await supabase
+          .from('schools').select('is_active').eq('school_uuid', userProfile.school_id).maybeSingle();
+        if (schoolAccessError || !schoolAccess || schoolAccess.is_active === false) {
+          await supabase.auth.signOut();
+          throw new Error('L’accès à votre établissement est suspendu ou indisponible. Contactez Mr-pen.');
+        }
       }
       if (userProfile.role !== 'super_admin' && !userProfile.school_id) {
         await supabase.auth.signOut();
@@ -4288,8 +4300,8 @@ function UserManagement({ profile }) {
     setLoadingSchools(true);
     setError('');
     const [schoolResult, profileResult, subscriptionResult] = await Promise.all([
-      supabase.from('schools').select('school_uuid,name,address,phone,email,created_at').order('name'),
-      supabase.from('Profiles').select('id,school_id,full_name,email,role,phone,created_at').not('school_id','is',null),
+      supabase.from('schools').select('school_uuid,name,address,phone,email,created_at,is_active,suspended_at,suspension_reason').order('name'),
+      supabase.from('Profiles').select('id,school_id,full_name,email,role,phone,created_at,is_active,suspended_at,suspension_reason').not('school_id','is',null),
       supabase.from('school_subscriptions').select('school_uuid,status,starts_at,ends_at,trial_ends_at,created_at').order('created_at',{ascending:false})
     ]);
     if (schoolResult.error) setError('Chargement des établissements impossible : ' + schoolResult.error.message);
@@ -4338,6 +4350,23 @@ function UserManagement({ profile }) {
     });
     if (invokeError || data?.error) setError('Réinitialisation impossible : ' + (data?.error || invokeError.message));
     else { setNotice('Mot de passe réinitialisé. Communiquez-le à l’utilisateur de manière confidentielle.'); setAccountNewPassword(''); }
+    setAccountActionSaving(false);
+  }
+
+  async function changeAccessStatus(kind, target, suspended) {
+    const label = kind === 'school' ? 'cet établissement et tous ses utilisateurs' : 'ce compte utilisateur';
+    if (!window.confirm((suspended ? 'Confirmer la suspension de ' : 'Confirmer la réactivation de ') + label + ' ? Les données scolaires seront conservées.')) return;
+    setAccountActionSaving(true); setError(''); setNotice('');
+    const body = kind === 'school'
+      ? { mode: suspended ? 'suspend_school' : 'activate_school', school_id: target.school_uuid }
+      : { mode: suspended ? 'suspend_user' : 'activate_user', user_id: target.id, school_id: target.school_id };
+    const { data, error: invokeError } = await supabase.functions.invoke('created-school-user', { body });
+    if (invokeError || data?.error) {
+      setError('Modification de l’accès impossible : ' + (data?.error || invokeError.message));
+    } else {
+      setNotice(data?.message || 'Statut d’accès mis à jour.');
+      await loadSchools();
+    }
     setAccountActionSaving(false);
   }
 
@@ -4426,24 +4455,35 @@ function UserManagement({ profile }) {
               <div style={styles.planTop}>
                 <div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>{school.name}</h3>
                   <span style={styles.duration}>{school.school_type === 'primaire' ? 'École primaire' : school.school_type === 'secondaire' ? 'École secondaire' : school.school_type === 'complexe' ? 'Complexe scolaire' : 'Type non précisé'}</span></div>
-                <span style={statusStyle}>{statusLabel}</span>
+                <span style={statusStyle}>{school.is_active === false ? 'Établissement suspendu' : statusLabel}</span>
               </div>
               <p style={styles.planDescription}>Responsable : <strong>{head?.full_name || 'Non renseigné'}</strong></p>
               <p style={styles.planDescription}>E-mail : {head?.email || school.email || 'Non renseigné'} · Téléphone : {head?.phone || school.phone || 'Non renseigné'}</p>
               <p style={styles.planDescription}>Comptes utilisateurs : {managers.length} · Créé le : {school.created_at ? new Date(school.created_at).toLocaleDateString('fr-FR') : 'Date inconnue'}</p>
-              <button type="button" onClick={() => setExpandedSchoolId(current => current === school.school_uuid ? '' : school.school_uuid)} style={styles.secondaryButton}>
-                {expandedSchoolId === school.school_uuid ? 'Masquer les comptes' : 'Voir les comptes utilisateurs'}
-              </button>
+              <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:8}}>
+                <button type="button" onClick={() => setExpandedSchoolId(current => current === school.school_uuid ? '' : school.school_uuid)} style={styles.secondaryButton}>
+                  {expandedSchoolId === school.school_uuid ? 'Masquer les comptes' : 'Voir les comptes utilisateurs'}
+                </button>
+                <button type="button" disabled={accountActionSaving} onClick={() => changeAccessStatus('school', school, school.is_active !== false)}
+                  style={school.is_active === false ? styles.primaryButton : styles.secondaryButton}>
+                  {school.is_active === false ? 'Réactiver l’établissement' : 'Suspendre l’établissement'}
+                </button>
+              </div>
               {expandedSchoolId === school.school_uuid && <div style={{marginTop:12,display:'grid',gap:9}}>
                 {managers.length === 0 ? <div style={styles.empty}>Aucun compte utilisateur trouvé pour cette école.</div> :
                   managers.map(person => <div key={person.id} style={{padding:12,border:'1px solid #dbe6f2',borderRadius:10,background:'#f8fbff'}}>
                     <strong style={{display:'block',color:'#123b70'}}>{person.full_name || 'Nom non renseigné'}</strong>
-                    <span style={styles.duration}>{accountRoleLabel(person.role)}</span>
+                    <span style={styles.duration}>{accountRoleLabel(person.role)} · {person.is_active === false ? 'Compte suspendu' : 'Compte actif'}</span>
                     <p style={{...styles.planDescription,margin:'6px 0 0'}}>Identifiant : {person.email || person.phone || 'Non renseigné'}</p>
                     <p style={{...styles.planDescription,margin:'3px 0 0'}}>Compte créé : {person.created_at ? new Date(person.created_at).toLocaleDateString('fr-FR') : 'Date inconnue'}</p>
                     <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}>
                       <button type="button" style={styles.secondaryButton} onClick={() => {setEditingAccountId(editingAccountId===person.id?'':person.id);setAccountName(person.full_name||'');setAccountIdentifierType(person.email?'email':'phone');setAccountIdentifier(person.email||person.phone||'');setAccountNewPassword('');setError('');setNotice('');}}>{editingAccountId===person.id?'Fermer la fiche':'Modifier la fiche'}</button>
                       <button type="button" style={styles.secondaryButton} onClick={() => {setEditingAccountId(editingAccountId==='password-'+person.id?'':'password-'+person.id);setAccountNewPassword('');setError('');setNotice('');}}>Réinitialiser le mot de passe</button>
+                      <button type="button" disabled={accountActionSaving || school.is_active === false}
+                        onClick={() => changeAccessStatus('user', person, person.is_active !== false)}
+                        style={person.is_active === false ? styles.primaryButton : styles.secondaryButton}>
+                        {person.is_active === false ? 'Réactiver ce compte' : 'Suspendre ce compte'}
+                      </button>
                     </div>
                     {editingAccountId===person.id && <form onSubmit={e=>{e.preventDefault();saveAccountChanges(person);}} style={{marginTop:12,padding:12,borderRadius:10,background:'#fff',display:'grid',gap:8}}>
                       <strong>Fiche du compte</strong>
@@ -4468,7 +4508,7 @@ function UserManagement({ profile }) {
               <button type="button" onClick={() => {setMode('create_staff');setSchoolId(school.school_uuid);setError('');setNotice('');}} style={styles.secondaryButton}>Créer un compte dans cette école</button>
             </article>;
           })}</div>}
-        <div style={styles.note}>La consultation ne modifie aucune donnée scolaire. Les écoles, élèves, classes et paiements existants sont conservés. La suspension des accès sera ajoutée uniquement après vérification d’un mécanisme sécurisé côté serveur.</div>
+        <div style={styles.note}>La suspension bloque l’accès aux données côté serveur sans supprimer les dossiers scolaires, élèves, classes, bulletins ou paiements. La réactivation rétablit l’accès selon le statut de l’établissement et du compte.</div>
       </section>}
       <form onSubmit={submit}>
         {isSuper && <div style={styles.field}>
