@@ -4253,6 +4253,7 @@ function UserManagement({ profile }) {
   const isSuper = profile.role === 'super_admin';
   const [schools, setSchools] = useState([]);
   const [schoolProfiles, setSchoolProfiles] = useState([]);
+  const [expandedSchoolId, setExpandedSchoolId] = useState('');
   const [schoolSubscriptions, setSchoolSubscriptions] = useState([]);
   const [loadingSchools, setLoadingSchools] = useState(false);
   const [mode, setMode] = useState(isSuper ? 'create_school' : 'create_staff');
