@@ -276,6 +276,7 @@ function SchoolDashboard({ profile, onLogout }) {
             <button type="submit" disabled={saving || loading || !selectedPlan} style={styles.primaryButton}>{saving?<LoaderCircle size={18}/>:<CreditCard size={18}/>} {saving?'Transmission...':'Envoyer le code de transaction'}</button>
           </form>}
         </section>}
+        </>}
         {activeSection === 'history' && <section style={styles.panel}><div style={styles.panelTitle}><div><h2>Historique des paiements</h2><p>Déclarations envoyées par votre établissement.</p></div></div>
           {loading ? <p style={styles.muted}>Chargement...</p> : payments.length===0 ? <div style={styles.empty}>Aucun paiement transmis.</div> :
           <div style={styles.planList}>{payments.map(p=><article key={p.id} style={styles.planCard}><div style={styles.planTop}><h3>{Number(p.amount).toLocaleString('fr-FR')} {p.currency}</h3><span style={p.status==='confirmed'?styles.activeBadge:p.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{label(p.status)}</span></div><p style={styles.planDescription}>Mode : {p.payment_method} · Référence : {p.transaction_reference || 'Non fournie'}</p><p style={styles.planDescription}>Date : {new Date(p.created_at).toLocaleString('fr-FR')}</p></article>)}</div>}
@@ -897,8 +898,7 @@ function AdminDashboard({ profile, onLogout }) {
                   <option value={12}>Annuel (12 mois)</option>
                 </select>
               </div>              <div style={styles.field}>
-                <label style={styles.label}>Prix en CDF</label>
-                <input style={styles.textInput} type="number" min="0" step="0.01"
+                <label style={styles.label}>Prix en CDF</label>                <input style={styles.textInput} type="number" min="0" step="0.01"
                   value={form.price_cdf} placeholder="Ex. 50000"
                   onChange={e => setForm({ ...form, price_cdf: e.target.value })} required />
               </div>
@@ -1797,8 +1797,7 @@ function TeacherAssignments({ profile }) {
         {profile.role === 'chef_etablissement' && <form onSubmit={saveGradeRate}>
           <div style={styles.formGrid}>            <div style={styles.field}><label style={styles.label}>Grade académique *</label><input style={styles.textInput} value={rateGrade} onChange={e=>setRateGrade(e.target.value)} placeholder="Ex. Gradué, Licencié, Master" required /></div>
             <div style={styles.field}><label style={styles.label}>Tarif par heure (FC) *</label><input type="number" min="1" step="1" style={styles.textInput} value={rateAmount} onChange={e=>setRateAmount(e.target.value)} placeholder="Ex. 5000" required /></div>
-          </div>
-          <button type="submit" disabled={saving} style={styles.primaryButton}><Plus size={17}/> Enregistrer le tarif du grade</button>
+          </div>          <button type="submit" disabled={saving} style={styles.primaryButton}><Plus size={17}/> Enregistrer le tarif du grade</button>
         </form>}
         {gradeRates.length === 0 ? <div style={styles.empty}>Aucun tarif horaire n’est encore défini.</div> : <div style={styles.planList}>{gradeRates.map(rate=><article key={rate.id} style={styles.planCard}><strong>{rate.academic_grade}</strong><p style={styles.planDescription}>{Number(rate.hourly_rate_cdf).toLocaleString('fr-FR')} FC par heure</p></article>)}</div>}
         <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}} />
