@@ -4171,19 +4171,25 @@ function RecruitmentRequestReview({ profile }) {
 
 function ParentsManagement({ profile }) {
   const isSuper = profile.role === 'super_admin';
+  const canLinkChildren = profile.role === 'chef_etablissement';
   const [schools, setSchools] = useState([]);
   const [selectedSchool, setSelectedSchool] = useState(profile.school_id || 'all');
   const [rows, setRows] = useState([]);
+  const [parentOptions, setParentOptions] = useState([]);
+  const [studentOptions, setStudentOptions] = useState([]);
+  const [selectedParentId, setSelectedParentId] = useState('');
+  const [selectedStudentId, setSelectedStudentId] = useState('');
+  const [relationship, setRelationship] = useState('Parent / responsable');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [savingLink, setSavingLink] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
   async function loadParents() {
     setLoading(true); setError(''); setNotice('');
-    let schoolQuery = supabase.from('schools').select('school_uuid,name').order('name');
-    const [schoolResult, linkResult] = await Promise.all([
-      isSuper ? schoolQuery : Promise.resolve({ data: [], error: null }),
+    const [schoolResult, linkResult, parentOptionsResult, studentOptionsResult] = await Promise.all([
+      isSuper ? supabase.from('schools').select('school_uuid,name').order('name') : Promise.resolve({ data: [], error: null }),
       (() => {
         let query = supabase.from('student_guardians')
           .select('id,school_uuid,student_id,profile_id,relationship,created_at')
@@ -4191,7 +4197,13 @@ function ParentsManagement({ profile }) {
         if (!isSuper) query = query.eq('school_uuid', profile.school_id);
         else if (selectedSchool !== 'all') query = query.eq('school_uuid', selectedSchool);
         return query;
-      })()
+      })(),
+      canLinkChildren ? supabase.from('Profiles').select('id,full_name,email,phone')
+        .eq('school_id', profile.school_id).eq('role', 'parent').eq('is_active', true).order('full_name')
+        : Promise.resolve({data:[],error:null}),
+      canLinkChildren ? supabase.from('students').select('id,nom,post_nom,prenom,matricule')
+        .eq('school_uuid', profile.school_id).order('nom')
+        : Promise.resolve({data:[],error:null})
     ]);
     if (schoolResult.error) setError('Établissements : ' + schoolResult.error.message);
     else if (isSuper) setSchools(schoolResult.data || []);
@@ -4199,6 +4211,10 @@ function ParentsManagement({ profile }) {
       setError('Chargement des parents impossible : ' + linkResult.error.message);
       setRows([]); setLoading(false); return;
     }
+    if (parentOptionsResult.error) setError('Chargement des comptes parents : ' + parentOptionsResult.error.message);
+    if (studentOptionsResult.error) setError('Chargement des élèves : ' + studentOptionsResult.error.message);
+    setParentOptions(parentOptionsResult.data || []);
+    setStudentOptions(studentOptionsResult.data || []);
     const links = linkResult.data || [];
     const profileIds = [...new Set(links.map(x => x.profile_id))];
     const studentIds = [...new Set(links.map(x => x.student_id))];
@@ -4217,10 +4233,32 @@ function ParentsManagement({ profile }) {
       ...link, parent: parents.get(link.profile_id), student: students.get(link.student_id),
       schoolName: schoolNames.get(link.school_uuid) || ''
     })));
+    setSelectedParentId(current => (parentOptionsResult.data || []).some(x=>x.id===current) ? current : (parentOptionsResult.data?.[0]?.id || ''));
+    setSelectedStudentId(current => (studentOptionsResult.data || []).some(x=>String(x.id)===String(current)) ? current : '');
     setLoading(false);
   }
 
   useEffect(() => { loadParents(); }, [profile.id, selectedSchool]);
+
+  async function linkAnotherChild(e) {
+    e.preventDefault();
+    if (!canLinkChildren || !selectedParentId || !selectedStudentId) {
+      setError('Choisissez un compte parent et un élève.');
+      return;
+    }
+    setSavingLink(true); setError(''); setNotice('');
+    const {data, error:invokeError} = await supabase.functions.invoke('created-school-user', {
+      body: {mode:'link_parent_student', parent_id:selectedParentId, student_id:Number(selectedStudentId), relationship}
+    });
+    if (invokeError || data?.error) {
+      setError('Rattachement impossible : ' + (data?.error || invokeError.message));
+    } else {
+      setNotice(data?.message || 'Enfant rattaché au compte parent.');
+      setSelectedStudentId('');
+      await loadParents();
+    }
+    setSavingLink(false);
+  }
 
   const filtered = rows.filter(row => {
     const p = row.parent || {}; const s = row.student || {};
@@ -4229,11 +4267,22 @@ function ParentsManagement({ profile }) {
   });
   const studentName = s => [s?.nom,s?.post_nom,s?.prenom].filter(Boolean).join(' ');
 
+  function printParents() {
+    printWorkspaceReport({schoolName:schools.find(x=>x.school_uuid===profile.school_id)?.name||'Établissement scolaire',
+      title:'Liste des parents et responsables',subtitle:'Rattachements enregistrés',
+      headers:['Parent / responsable','E-mail','Téléphone','Lien','Élève','Matricule'],
+      rows:filtered.map(row=>[row.parent?.full_name||'—',row.parent?.email||'—',row.parent?.phone||'—',
+        row.relationship||'—',studentName(row.student)||'—',row.student?.matricule||'—'])});
+  }
+
   return (
     <section style={styles.panel}>
       <div style={styles.panelTitle}>
         <div><h2>Parents et responsables d’élèves</h2><p>{isSuper ? 'Liste centralisée des parents de tous les établissements.' : 'Liste des parents rattachés aux élèves de votre établissement.'}</p></div>
-        <button type="button" onClick={loadParents} disabled={loading} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+          <button type="button" onClick={printParents} disabled={loading||filtered.length===0} style={styles.secondaryButton}>Imprimer la liste</button>
+          <button type="button" onClick={loadParents} disabled={loading} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
+        </div>
       </div>
       {isSuper && <div style={styles.field}>
         <label style={styles.label}>Établissement</label>
@@ -4242,11 +4291,38 @@ function ParentsManagement({ profile }) {
           {schools.map(s=><option key={s.school_uuid} value={s.school_uuid}>{s.name}</option>)}
         </select>
       </div>}
+      {canLinkChildren && <form onSubmit={linkAnotherChild} style={{...styles.planCard,marginBottom:18}}>
+        <h3 style={{margin:'0 0 6px',color:'#123b70'}}>Rattacher un autre enfant à un parent existant</h3>
+        <p style={styles.planDescription}>Un même parent peut suivre plusieurs enfants de votre établissement. Cette opération ne crée pas un deuxième compte.</p>
+        <div style={styles.formGrid}>
+          <div style={styles.field}><label style={styles.label}>Compte parent</label>
+            <select style={styles.textInput} value={selectedParentId} onChange={e=>setSelectedParentId(e.target.value)} required>
+              <option value="">Choisir un parent</option>
+              {parentOptions.map(p=><option key={p.id} value={p.id}>{p.full_name} · {p.email||p.phone||'Compte parent'}</option>)}
+            </select>
+          </div>
+          <div style={styles.field}><label style={styles.label}>Élève à rattacher</label>
+            <select style={styles.textInput} value={selectedStudentId} onChange={e=>setSelectedStudentId(e.target.value)} required>
+              <option value="">Choisir un élève</option>
+              {studentOptions.map(s=><option key={s.id} value={s.id}>{studentName(s)} · {s.matricule||'Sans matricule'}</option>)}
+            </select>
+          </div>
+          <div style={styles.field}><label style={styles.label}>Lien familial</label>
+            <select style={styles.textInput} value={relationship} onChange={e=>setRelationship(e.target.value)}>
+              {['Père','Mère','Tuteur','Tutrice','Frère','Sœur','Autre responsable','Parent / responsable'].map(x=><option key={x} value={x}>{x}</option>)}
+            </select>
+          </div>
+        </div>
+        <button type="submit" disabled={savingLink||!selectedParentId||!selectedStudentId} style={styles.primaryButton}>
+          {savingLink?'Rattachement en cours...':'Rattacher cet enfant au compte parent'}
+        </button>
+      </form>}
       <div style={styles.field}>
         <label style={styles.label}>Rechercher un parent ou un élève</label>
         <input style={styles.textInput} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nom, e-mail, téléphone, matricule..." />
       </div>
       {error && <p style={styles.error}>{error}</p>}
+      {notice && <p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
       {loading ? <p style={styles.muted}>Chargement des parents...</p> :
         filtered.length === 0 ? <div style={styles.empty}>Aucun parent rattaché à un élève ne correspond à cette recherche.</div> :
         <div style={styles.planList}>{filtered.map(row=><article key={row.id} style={styles.planCard}>
@@ -4261,7 +4337,7 @@ function ParentsManagement({ profile }) {
           <p style={styles.planDescription}>Matricule : {row.student?.matricule || 'Non renseigné'}</p>
           {isSuper && <p style={styles.planDescription}>Établissement : {row.schoolName || 'Établissement'}</p>}
         </article>)}</div>}
-      <div style={styles.note}>Les responsables ne voient que les rattachements de leur école. Les informations financières et les mots de passe ne figurent pas dans cette liste.</div>
+      <div style={styles.note}>Chaque parent accède uniquement aux enfants qui lui sont rattachés dans son établissement. Les informations financières et les mots de passe ne figurent pas dans cette liste.</div>
     </section>
   );
 }
