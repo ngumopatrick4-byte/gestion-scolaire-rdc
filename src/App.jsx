@@ -1336,8 +1336,8 @@ function ParentDashboard({ profile, onLogout }) {
 
 
 function SchoolFinanceWorkspace({ profile }) {
-  const canCreateCharges = ['chef_etablissement','comptable','percepteur'].includes(profile.role);
-  const canRecordPayments = canCreateCharges;
+  const canCreateCharges = ['chef_etablissement','comptable'].includes(profile.role);
+  const canRecordPayments = ['chef_etablissement','comptable','percepteur'].includes(profile.role);
   const canApprove = ['chef_etablissement','comptable'].includes(profile.role);
   const [school,setSchool]=useState(null);
   const [years,setYears]=useState([]);
@@ -1345,6 +1345,10 @@ function SchoolFinanceWorkspace({ profile }) {
   const [students,setStudents]=useState([]);
   const [charges,setCharges]=useState([]);
   const [payments,setPayments]=useState([]);
+  const [remittances,setRemittances]=useState([]);
+  const [remittanceActions,setRemittanceActions]=useState([]);
+  const [remittanceAmount,setRemittanceAmount]=useState('');
+  const [remittanceNote,setRemittanceNote]=useState('');
   const [selectedYear,setSelectedYear]=useState('');
   const [selectedClass,setSelectedClass]=useState('');
   const [selectedStudent,setSelectedStudent]=useState('');
@@ -1374,15 +1378,17 @@ function SchoolFinanceWorkspace({ profile }) {
   async function loadFinance(){
     if(!profile.school_id)return;
     setLoading(true);setError('');setNotice('');
-    const [schoolResult,yearResult,classResult,enrollmentResult,chargeResult,paymentResult]=await Promise.all([
+    const [schoolResult,yearResult,classResult,enrollmentResult,chargeResult,paymentResult,remittanceResult,remittanceActionResult]=await Promise.all([
       supabase.from('schools').select('name,logo_url').eq('school_uuid',profile.school_id).maybeSingle(),
       supabase.from('school_years').select('id,name,is_current').eq('school_uuid',profile.school_id).order('start_date',{ascending:false}),
       supabase.from('classes').select('id,name,school_year_id').eq('school_uuid',profile.school_id).order('name'),
       supabase.from('enrollments').select('student_id,class_id,school_year_id,status').eq('school_uuid',profile.school_id).eq('status','inscrit'),
       supabase.from('student_fee_charges').select('id,student_id,school_year_id,fee_title,category,amount_due,currency,due_date,notes,created_at').eq('school_uuid',profile.school_id).order('created_at',{ascending:false}),
-      supabase.from('student_fee_payments').select('id,charge_id,student_id,amount_paid,currency,payment_method,transaction_reference,payment_date,status,received_by,head_approved_by,head_approved_at,accountant_approved_by,accountant_approved_at,note').eq('school_uuid',profile.school_id).order('payment_date',{ascending:false})
+      supabase.from('student_fee_payments').select('id,charge_id,student_id,amount_paid,currency,payment_method,transaction_reference,payment_date,status,received_by,head_approved_by,head_approved_at,accountant_approved_by,accountant_approved_at,note').eq('school_uuid',profile.school_id).order('payment_date',{ascending:false}),
+      supabase.from('cash_remittances').select('id,school_uuid,submitted_by,amount_declared,currency,period_from,period_to,note,created_at').eq('school_uuid',profile.school_id).order('created_at',{ascending:false}),
+      supabase.from('cash_remittance_actions').select('id,school_uuid,remittance_id,action_type,action_by,amount_received,note,created_at').eq('school_uuid',profile.school_id).order('created_at',{ascending:false})
     ]);
-    const failed=[yearResult,classResult,enrollmentResult,chargeResult,paymentResult].find(x=>x.error);
+    const failed=[yearResult,classResult,enrollmentResult,chargeResult,paymentResult,remittanceResult,remittanceActionResult].find(x=>x.error);
     if(failed){setError('Chargement de la comptabilité impossible : '+failed.error.message);setLoading(false);return;}
     const enrolledIds=[...new Set((enrollmentResult.data||[]).map(x=>x.student_id))];
     const studentResult=enrolledIds.length
@@ -1392,7 +1398,7 @@ function SchoolFinanceWorkspace({ profile }) {
     const enrollmentMap=new Map((enrollmentResult.data||[]).map(x=>[String(x.student_id),x]));
     const roster=(studentResult.data||[]).map(s=>({...s,class_id:enrollmentMap.get(String(s.id))?.class_id,school_year_id:enrollmentMap.get(String(s.id))?.school_year_id}));
     setSchool(schoolResult.data||null);setYears(yearResult.data||[]);setClasses(classResult.data||[]);
-    setStudents(roster);setCharges(chargeResult.data||[]);setPayments(paymentResult.data||[]);
+    setStudents(roster);setCharges(chargeResult.data||[]);setPayments(paymentResult.data||[]);setRemittances(remittanceResult.data||[]);setRemittanceActions(remittanceActionResult.data||[]);
     const currentYear=(yearResult.data||[]).find(y=>y.is_current)||(yearResult.data||[])[0];
     setSelectedYear(v=>v||String(currentYear?.id||''));
     setLoading(false);
@@ -1409,11 +1415,11 @@ function SchoolFinanceWorkspace({ profile }) {
   confirmedPayments.forEach(p=>paidByCharge.set(p.charge_id,(paidByCharge.get(p.charge_id)||0)+Number(p.amount_paid||0)));
   const totalDue=visibleCharges.reduce((sum,c)=>sum+Number(c.amount_due||0),0);
   const totalPaid=visibleCharges.reduce((sum,c)=>sum+(paidByCharge.get(c.id)||0),0);
-  const pendingPayments=payments.filter(p=>p.status==='pending'&&visibleCharges.some(c=>c.id===p.charge_id));
+  const pendingPayments=payments.filter(p=>p.status==='pending'&&visibleCharges.some(c=>c.id===p.charge_id)&&(profile.role!=='percepteur'||p.received_by===profile.id));
   const reportPayments=confirmedPayments.filter(p=>{
     const day=String(p.payment_date||'').slice(0,10);
     const charge=charges.find(c=>c.id===p.charge_id);
-    return day>=dateFrom&&day<=dateTo&&charge&&(!selectedYear||String(charge.school_year_id)===String(selectedYear))&&(!selectedClass||String(studentById(p.student_id)?.class_id)===String(selectedClass));
+    return day>=dateFrom&&day<=dateTo&&charge&&(!selectedYear||String(charge.school_year_id)===String(selectedYear))&&(!selectedClass||String(studentById(p.student_id)?.class_id)===String(selectedClass))&&(profile.role!=='percepteur'||p.received_by===profile.id);
   });
 
   async function createCharge(e){
@@ -1446,6 +1452,31 @@ function SchoolFinanceWorkspace({ profile }) {
     });
     if(saveError)setError('Enregistrement du versement impossible : '+saveError.message);
     else{setNotice('Versement enregistré en attente des deux validations obligatoires.');setPaymentAmount('');setPaymentReference('');setPaymentNote('');await loadFinance();}
+    setSaving(false);
+  }
+
+  async function submitCashRemittance(e){
+    e.preventDefault();
+    const amount=Number(remittanceAmount);
+    if(profile.role!=='percepteur'||!Number.isFinite(amount)||amount<=0){setError('Saisissez un montant valide à remettre.');return;}
+    setSaving(true);setError('');setNotice('');
+    const {error:saveError}=await supabase.from('cash_remittances').insert({school_uuid:profile.school_id,submitted_by:profile.id,amount_declared:amount,currency:'CDF',note:remittanceNote.trim()||null});
+    if(saveError)setError('Création du bordereau impossible : '+saveError.message);
+    else{setNotice('Bordereau de remise transmis au comptable.');setRemittanceAmount('');setRemittanceNote('');await loadFinance();}
+    setSaving(false);
+  }
+
+  async function recordRemittanceAction(remittance,actionType){
+    const allowed=(actionType==='received'&&profile.role==='comptable')||(actionType==='validated'&&profile.role==='chef_etablissement');
+    if(!allowed)return;
+    const received=remittanceActions.find(a=>a.remittance_id===remittance.id&&a.action_type==='received');
+    if(actionType==='validated'&&!received){setError('Le comptable doit d’abord confirmer la réception des fonds.');return;}
+    setSaving(true);setError('');setNotice('');
+    const payload={school_uuid:profile.school_id,remittance_id:remittance.id,action_type:actionType,action_by:profile.id};
+    if(actionType==='received')payload.amount_received=Number(remittance.amount_declared);
+    const {error:saveError}=await supabase.from('cash_remittance_actions').insert(payload);
+    if(saveError)setError('Validation de la remise impossible : '+saveError.message);
+    else{setNotice(actionType==='received'?'Réception des fonds confirmée.':'Remise validée par le chef d’établissement.');await loadFinance();}
     setSaving(false);
   }
 
@@ -1495,6 +1526,28 @@ function SchoolFinanceWorkspace({ profile }) {
         <article style={{...styles.planCard,background:'#101827',color:'#fff'}}><span style={{fontSize:11,opacity:.8}}>Solde restant</span><strong style={{fontSize:19}}>{money(Math.max(0,totalDue-totalPaid))}</strong></article>
         <article style={{...styles.planCard,background:'#101827',color:'#fff'}}><span style={{fontSize:11,opacity:.8}}>Versements à valider</span><strong style={{fontSize:19}}>{pendingPayments.length}</strong></article>
       </div>
+
+      {profile.role==='percepteur'&&<article style={styles.planCard}>
+        <h3 style={{marginTop:0}}>Bordereau de remise des fonds</h3>
+        <p style={styles.planDescription}>Déclarez le montant encaissé que vous remettez au comptable. La réception sera confirmée par le comptable puis contrôlée par le chef d’établissement.</p>
+        <form onSubmit={submitCashRemittance}>
+          <div style={styles.field}><label style={styles.label}>Montant à remettre (CDF)</label><input type="number" min="1" step="0.01" required style={styles.textInput} value={remittanceAmount} onChange={e=>setRemittanceAmount(e.target.value)}/></div>
+          <div style={styles.field}><label style={styles.label}>Observation</label><input style={styles.textInput} value={remittanceNote} onChange={e=>setRemittanceNote(e.target.value)} placeholder="Référence ou précision facultative"/></div>
+          <button type="submit" disabled={saving||!remittanceAmount} style={styles.primaryButton}>Transmettre le bordereau</button>
+        </form>
+      </article>}
+
+      {(profile.role==='comptable'||profile.role==='chef_etablissement'||profile.role==='percepteur')&&<article style={styles.planCard}>
+        <h3 style={{marginTop:0}}>Suivi des remises de fonds</h3>
+        {!remittances.length?<div style={styles.empty}>Aucun bordereau de remise enregistré.</div>:<div style={styles.planList}>{remittances.map(r=>{const received=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='received');const validated=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='validated');return <article key={r.id} style={styles.planCard}>
+          <div style={styles.planTop}><strong>{money(r.amount_declared)} · {new Date(r.created_at).toLocaleString('fr-FR')}</strong><span style={validated?styles.activeBadge:styles.pendingBadge}>{validated?'Validée':received?'Réception confirmée':'À réceptionner'}</span></div>
+          <p style={styles.planDescription}>Bordereau : {r.id.slice(0,8)} · {r.note||'Sans observation'}</p>
+          {received&&<p style={styles.planDescription}>Montant reçu par le comptable : {money(received.amount_received)}</p>}
+          {profile.role==='comptable'&&!received&&<button type="button" disabled={saving} onClick={()=>recordRemittanceAction(r,'received')} style={styles.primaryButton}>Confirmer la réception</button>}
+          {profile.role==='chef_etablissement'&&received&&!validated&&<button type="button" disabled={saving} onClick={()=>recordRemittanceAction(r,'validated')} style={styles.primaryButton}>Valider la remise</button>}
+          {profile.role==='percepteur'&&<p style={styles.planDescription}>{received?'Le comptable a confirmé la réception.':'En attente de confirmation du comptable.'} {validated?'Le chef d’établissement a validé la remise.':''}</p>}
+        </article>;})}</div>}
+      </article>}
 
       {canCreateCharges&&<article style={styles.planCard}>
         <h3 style={{marginTop:0}}>1. Enregistrer les frais d’un élève</h3>
