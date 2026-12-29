@@ -990,7 +990,7 @@ function AdminDashboard({ profile, onLogout }) {
         )}
 
         <div style={{ display: activeSection === 'overview' ? 'block' : 'none' }}>
-          <AdminOverview />
+          <AdminOverview onNavigate={setActiveSection} />
         </div>
 
         <div style={{ display: activeSection === 'plans' ? 'block' : 'none' }}>
@@ -1124,7 +1124,7 @@ function AdminDashboard({ profile, onLogout }) {
   );
 }
 
-function AdminOverview() {
+function AdminOverview({ onNavigate }) {
   const [stats, setStats] = useState({ schools: 0, plans: 0, pendingPayments: 0, subscriptions: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -1153,32 +1153,34 @@ function AdminOverview() {
   useEffect(() => { loadOverview(); }, []);
 
   const metrics = [
-    { label: 'Établissements enregistrés', value: stats.schools, icon: Building2 },
-    { label: 'Forfaits actifs', value: stats.plans, icon: CreditCard },
-    { label: 'Paiements à vérifier', value: stats.pendingPayments, icon: Wallet },
-    { label: 'Abonnements enregistrés', value: stats.subscriptions, icon: ClipboardList }
+    { label: 'Établissements enregistrés', value: stats.schools, icon: Building2, section: 'schools' },
+    { label: 'Forfaits actifs', value: stats.plans, icon: CreditCard, section: 'plans' },
+    { label: 'Paiements à vérifier', value: stats.pendingPayments, icon: Wallet, section: 'payments' },
+    { label: 'Abonnements enregistrés', value: stats.subscriptions, icon: ClipboardList, section: 'trials' }
   ];
 
   return (
-    <section style={{...styles.panel, background:'#111318', border:'1px solid #30343b', color:'#fff'}}>
+    <section style={{...styles.panel, background:'#fff', border:'1px solid #e5ecf5', color:'#172b4d'}}>
       <div style={styles.panelTitle}>
-        <div><h2 style={{color:'#fff',fontSize:21,margin:'0 0 5px'}}>Vue générale de Mr-pen</h2>
-          <p style={{color:'#c5c9d1',margin:0}}>Suivi centralisé des établissements et des abonnements.</p></div>
-        <button type="button" onClick={loadOverview} style={{...styles.secondaryButton,background:'#242831',color:'#fff',border:'1px solid #454b55'}}><RefreshCw size={16}/> Actualiser</button>
+        <div><h2 style={{color:'#123b70',fontSize:21,margin:'0 0 5px'}}>Vue générale de Mr-pen</h2>
+          <p style={{color:'#64748b',margin:0}}>Sélectionnez un indicateur pour ouvrir directement sa rubrique.</p></div>
+        <button type="button" onClick={loadOverview} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
       </div>
-      {error && <p style={{color:'#fecaca',fontSize:13}}>{error}</p>}
-      {loading ? <p style={{color:'#d1d5db'}}>Chargement des indicateurs...</p> :
+      {error && <p style={{color:'#b91c1c',fontSize:13}}>{error}</p>}
+      {loading ? <p style={{color:'#64748b'}}>Chargement des indicateurs...</p> :
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10}}>
           {metrics.map(item => {
             const Icon = item.icon;
-            return <article key={item.label} style={{background:'#1b1f26',border:'1px solid #343a44',borderRadius:11,padding:13,minWidth:0}}>
-              <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:10,color:'#d1d5db'}}><Icon size={19}/><span style={{fontSize:12,fontWeight:700}}>{item.label}</span></div>
-              <strong style={{fontSize:28,lineHeight:1.1,color:'#fff'}}>{item.value}</strong>
-            </article>;
+            return <button key={item.label} type="button" onClick={() => onNavigate?.(item.section)}
+              style={{background:'#f8fbff',border:'1px solid #dbe6f2',borderRadius:11,padding:13,minWidth:0,textAlign:'left',color:'#173b63',cursor:'pointer',boxShadow:'0 3px 10px rgba(15,40,80,.05)'}}>
+              <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:10,color:'#41617f'}}><Icon size={19}/><span style={{fontSize:12,fontWeight:700}}>{item.label}</span></div>
+              <strong style={{fontSize:28,lineHeight:1.1,color:'#123b70'}}>{item.value}</strong>
+              <div style={{fontSize:11,color:'#2563a6',marginTop:8,fontWeight:700}}>Ouvrir la rubrique →</div>
+            </button>;
           })}
         </div>}
-      <div style={{marginTop:16,padding:13,borderRadius:10,background:'#1b1f26',border:'1px solid #343a44',color:'#d1d5db',fontSize:13,lineHeight:1.5}}>
-        Cette vue est en lecture seule. Les actions de création des établissements, de gestion des forfaits, de vérification des paiements et des essais gratuits restent dans leurs rubriques respectives.
+      <div style={{marginTop:16,padding:13,borderRadius:10,background:'#f1f6fc',border:'1px solid #dbe6f2',color:'#52677e',fontSize:13,lineHeight:1.5}}>
+        Cette vue est en lecture seule. Touchez un indicateur pour consulter les informations détaillées dans la rubrique correspondante.
       </div>
     </section>
   );
@@ -2877,10 +2879,10 @@ const styles = {
   planActions: { display: 'flex', flexWrap: 'wrap', gap: '8px' },
   adminMenuGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '9px' },
   schoolMenuGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '9px' },
-  schoolMenuCard: { position: 'relative', overflow: 'hidden', minHeight: '78px', border: '1px solid #30343b', borderRadius: '11px', background: '#15171b', padding: '8px', display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: '8px', textAlign: 'left', color: '#fff', cursor: 'pointer', boxShadow: '0 3px 9px rgba(0,0,0,.18)', transition: 'transform .18s ease', fontSize: '16px', lineHeight: 1.2 },
-  schoolMenuIcon: { width: '30px', height: '30px', borderRadius: '8px', display: 'grid', placeItems: 'center', color: '#fff', background: '#292d34', flexShrink: 0 },
-  adminMenuCard: { minHeight: '82px', border: '1px solid #30343b', borderRadius: '11px', background: '#15171b', padding: '8px', display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: '8px', textAlign: 'left', color: '#fff', fontSize: '15px', cursor: 'pointer', boxShadow: '0 3px 9px rgba(0,0,0,.18)' },
-  adminMenuIcon: { width: '30px', height: '30px', borderRadius: '8px', background: '#292d34', color: '#fff', display: 'grid', placeItems: 'center', flexShrink: 0 },
+  schoolMenuCard: { position: 'relative', overflow: 'hidden', minHeight: '78px', border: '1px solid #dbe6f2', borderRadius: '11px', background: '#fff', padding: '8px', display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: '8px', textAlign: 'left', color: '#173b63', cursor: 'pointer', boxShadow: '0 3px 10px rgba(15,40,80,.06)', transition: 'transform .18s ease', fontSize: '16px', lineHeight: 1.2 },
+  schoolMenuIcon: { width: '30px', height: '30px', borderRadius: '8px', display: 'grid', placeItems: 'center', color: '#174f88', background: '#eaf2fb', flexShrink: 0 },
+  adminMenuCard: { minHeight: '82px', border: '1px solid #dbe6f2', borderRadius: '11px', background: '#fff', padding: '8px', display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: '8px', textAlign: 'left', color: '#173b63', fontSize: '15px', cursor: 'pointer', boxShadow: '0 3px 10px rgba(15,40,80,.06)' },
+  adminMenuIcon: { width: '30px', height: '30px', borderRadius: '8px', background: '#eaf2fb', color: '#174f88', display: 'grid', placeItems: 'center', flexShrink: 0 },
   sectionToolbar: { display: 'flex', alignItems: 'center', gap: '14px', background: '#fff', borderRadius: '12px', padding: '12px 15px', marginBottom: '14px', flexWrap: 'wrap' },
   sectionVisualIcon: { width: '52px', height: '52px', borderRadius: '15px', background: 'linear-gradient(145deg,#e6f1ff,#cfe3fb)', color: '#174f88', border: '1px solid #bfd7f2', display: 'grid', placeItems: 'center', flexShrink: 0, boxShadow: '0 3px 10px rgba(18,59,112,.10)' }
 };
