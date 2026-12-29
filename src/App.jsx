@@ -799,6 +799,7 @@ function AdminDashboard({ profile, onLogout }) {
   const [activeSection, setActiveSection] = useState('menu');
 
   const adminSections = [
+    { id: 'overview', title: 'Vue générale', description: 'Voir les indicateurs de tous les établissements', icon: LayoutGrid },
     { id: 'plans', title: 'Forfaits et tarifs', description: 'Créer, modifier et activer les tarifs', icon: CreditCard },
     { id: 'payments', title: 'Paiements', description: 'Vérifier les paiements des écoles', icon: Wallet },
     { id: 'trials', title: 'Essais gratuits', description: 'Accorder ou prolonger un accès gratuit', icon: Gift },
@@ -984,6 +985,10 @@ function AdminDashboard({ profile, onLogout }) {
           </div>
         )}
 
+        <div style={{ display: activeSection === 'overview' ? 'block' : 'none' }}>
+          <AdminOverview />
+        </div>
+
         <div style={{ display: activeSection === 'plans' ? 'block' : 'none' }}>
         <section style={styles.panel}>
           <div style={styles.panelTitle}>
@@ -1112,6 +1117,66 @@ function AdminDashboard({ profile, onLogout }) {
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
     </main>
+  );
+}
+
+function AdminOverview() {
+  const [stats, setStats] = useState({ schools: 0, plans: 0, pendingPayments: 0, subscriptions: 0 });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  async function loadOverview() {
+    setLoading(true);
+    setError('');
+    const results = await Promise.all([
+      supabase.from('schools').select('school_uuid', { count: 'exact', head: true }),
+      supabase.from('subscription_plans').select('id', { count: 'exact', head: true }).eq('is_active', true),
+      supabase.from('subscription_payments').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+      supabase.from('school_subscriptions').select('id', { count: 'exact', head: true })
+    ]);
+    const [schools, plans, payments, subscriptions] = results;
+    setStats({
+      schools: schools.count || 0,
+      plans: plans.count || 0,
+      pendingPayments: payments.count || 0,
+      subscriptions: subscriptions.count || 0
+    });
+    const failed = results.find(item => item.error);
+    if (failed) setError('Certains indicateurs ne sont pas disponibles : ' + failed.error.message);
+    setLoading(false);
+  }
+
+  useEffect(() => { loadOverview(); }, []);
+
+  const metrics = [
+    { label: 'Établissements enregistrés', value: stats.schools, icon: Building2 },
+    { label: 'Forfaits actifs', value: stats.plans, icon: CreditCard },
+    { label: 'Paiements à vérifier', value: stats.pendingPayments, icon: Wallet },
+    { label: 'Abonnements enregistrés', value: stats.subscriptions, icon: ClipboardList }
+  ];
+
+  return (
+    <section style={{...styles.panel, background:'#111318', border:'1px solid #30343b', color:'#fff'}}>
+      <div style={styles.panelTitle}>
+        <div><h2 style={{color:'#fff',fontSize:21,margin:'0 0 5px'}}>Vue générale de Mr-pen</h2>
+          <p style={{color:'#c5c9d1',margin:0}}>Suivi centralisé des établissements et des abonnements.</p></div>
+        <button type="button" onClick={loadOverview} style={{...styles.secondaryButton,background:'#242831',color:'#fff',border:'1px solid #454b55'}}><RefreshCw size={16}/> Actualiser</button>
+      </div>
+      {error && <p style={{color:'#fecaca',fontSize:13}}>{error}</p>}
+      {loading ? <p style={{color:'#d1d5db'}}>Chargement des indicateurs...</p> :
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10}}>
+          {metrics.map(item => {
+            const Icon = item.icon;
+            return <article key={item.label} style={{background:'#1b1f26',border:'1px solid #343a44',borderRadius:11,padding:13,minWidth:0}}>
+              <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:10,color:'#d1d5db'}}><Icon size={19}/><span style={{fontSize:12,fontWeight:700}}>{item.label}</span></div>
+              <strong style={{fontSize:28,lineHeight:1.1,color:'#fff'}}>{item.value}</strong>
+            </article>;
+          })}
+        </div>}
+      <div style={{marginTop:16,padding:13,borderRadius:10,background:'#1b1f26',border:'1px solid #343a44',color:'#d1d5db',fontSize:13,lineHeight:1.5}}>
+        Cette vue est en lecture seule. Les actions de création des établissements, de gestion des forfaits, de vérification des paiements et des essais gratuits restent dans leurs rubriques respectives.
+      </div>
+    </section>
   );
 }
 
