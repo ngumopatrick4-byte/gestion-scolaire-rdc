@@ -1548,9 +1548,29 @@ function PromoterOverviewWorkspace({ profile }) {
   }
   useEffect(()=>{loadOverview();},[profile.id,profile.school_id]);
   const money=value=>Number(value||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' CDF';
+  function printPromoterReport(){
+    printWorkspaceReport({
+      schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',
+      title:'RAPPORT DE SUPERVISION DU PROMOTEUR',
+      subtitle:'Édité le '+new Date().toLocaleString('fr-FR')+' · Document de consultation',
+      headers:['Indicateur','Situation'],
+      rows:[
+        ['Élèves inscrits',stats.enrolled],['Dossiers élèves',stats.students],
+        ['Personnel enregistré',stats.staff],['Classes enregistrées',stats.classes],
+        ['Frais scolaires enregistrés',money(stats.due)],
+        ['Recettes confirmées',money(stats.paid)],
+        ['Solde théorique des frais',money(Math.max(0,stats.due-stats.paid))],
+        ['Versements en attente de validation',stats.pending]
+      ],
+      signatureBlocks:['Le Promoteur / Propriétaire']
+    });
+  }
   return <section style={styles.panel}>
     <div style={styles.panelTitle}><div><h2>Vue générale de votre établissement</h2><p>Indicateurs scolaires et financiers en consultation uniquement.</p></div>
-      <button type="button" onClick={loadOverview} disabled={loading} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+        <button type="button" onClick={printPromoterReport} disabled={loading||!school} style={styles.secondaryButton}><Printer size={16}/> Imprimer le rapport</button>
+        <button type="button" onClick={loadOverview} disabled={loading} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
+      </div></div>
     {error&&<p style={styles.error}>{error}</p>}
     {loading?<p style={styles.muted}>Chargement des indicateurs...</p>:<>
       <h3 style={{marginTop:0,color:'#123b70'}}>{school?.name||'Votre établissement'}</h3>
