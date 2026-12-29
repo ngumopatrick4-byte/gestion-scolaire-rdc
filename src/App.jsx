@@ -1901,7 +1901,7 @@ function PayrollWorkspace({ profile }) {
       else if(/mutual|mutuelle/.test(label))result.mutuality+=Number(d.amount||0);
       else if(/fête|fete/.test(label))result.party+=Number(d.amount||0);
       else if(/absence/.test(label))result.absence+=Number(d.amount||0);
-      else if(/\\bipr\\b|impôt professionnel/.test(label))result.ipr+=Number(d.amount||0);
+      else if(/\bipr\b|impôt professionnel/.test(label))result.ipr+=Number(d.amount||0);
       else result.other+=Number(d.amount||0);
     });
     return result;
