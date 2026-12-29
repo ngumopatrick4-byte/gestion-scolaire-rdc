@@ -1122,6 +1122,8 @@ function StudentDashboard({ profile, onLogout }) {
 function ParentDashboard({ profile, onLogout }) {
   const [children, setChildren] = useState([]);
   const [marksByStudent, setMarksByStudent] = useState({});
+  const [feesByStudent, setFeesByStudent] = useState({});
+  const [paymentsByStudent, setPaymentsByStudent] = useState({});
   const [schoolName, setSchoolName] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -1163,6 +1165,16 @@ function ParentDashboard({ profile, onLogout }) {
             .in('student_id',ids).not('published_at','is',null).order('assessment_date',{ascending:false});
           if(marksError)setError('Chargement des résultats des enfants impossible : '+marksError.message);
           else {const grouped={};(publishedMarks||[]).forEach(mark=>{(grouped[mark.student_id] ||= []).push(mark);});setMarksByStudent(grouped);}
+          const {data:feeRows,error:feesError}=await supabase.from('student_fee_charges')
+            .select('id,student_id,fee_title,category,amount_due,currency,due_date,school_year_id')
+            .in('student_id',ids).order('created_at',{ascending:false});
+          if(feesError)setError('Chargement des frais scolaires impossible : '+feesError.message);
+          else {const grouped={};(feeRows||[]).forEach(fee=>{(grouped[fee.student_id] ||= []).push(fee);});setFeesByStudent(grouped);}
+          const {data:paymentRows,error:paymentsError}=await supabase.from('student_fee_payments')
+            .select('id,student_id,charge_id,amount_paid,currency,payment_method,transaction_reference,payment_date,status')
+            .in('student_id',ids).eq('status','confirmed').order('payment_date',{ascending:false});
+          if(paymentsError)setError('Chargement des versements confirmés impossible : '+paymentsError.message);
+          else {const grouped={};(paymentRows||[]).forEach(payment=>{(grouped[payment.student_id] ||= []).push(payment);});setPaymentsByStudent(grouped);}
           const schoolId = links[0]?.school_uuid;
           if (schoolId) {
             const { data: school } = await supabase.from('schools')
@@ -1220,22 +1232,56 @@ function ParentDashboard({ profile, onLogout }) {
                 </div>
                 <p style={styles.planDescription}>Année scolaire : <strong>{child.annee_scolaire || 'Non renseignée'}</strong></p>
                 <p style={styles.planDescription}>Lien familial : {child.relationship}</p>
-                <div style={{marginTop:10,borderTop:'1px solid #e2e8f0',paddingTop:10}}>
-                  <strong>Bulletins et moyennes publiés</strong>
-                  <PublishedReportCards studentId={child.id} schoolUuid={child.school_uuid} studentName={childName(child)} marks={marksByStudent[child.id]||[]}/><ReportCardSummary marks={marksByStudent[child.id]||[]}/>
+                <div style={{marginTop:12,borderTop:'1px solid #e2e8f0',paddingTop:12}}>
+                  <strong>Suivi des frais scolaires</strong>
+                  {(() => {
+                    const fees=feesByStudent[child.id]||[];
+                    const payments=paymentsByStudent[child.id]||[];
+                    const totalDue=fees.reduce((sum,fee)=>sum+Number(fee.amount_due||0),0);
+                    const totalPaid=payments.reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);
+                    const money=value=>Number(value||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' CDF';
+                    return <div style={{marginTop:9}}>
+                      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(115px,1fr))',gap:8}}>
+                        <div style={{background:'#eff6ff',borderRadius:9,padding:10}}><small>Frais prévus</small><strong style={{display:'block',marginTop:4}}>{money(totalDue)}</strong></div>
+                        <div style={{background:'#ecfdf5',borderRadius:9,padding:10}}><small>Payé et confirmé</small><strong style={{display:'block',marginTop:4}}>{money(totalPaid)}</strong></div>
+                        <div style={{background:'#fff7ed',borderRadius:9,padding:10}}><small>Solde restant</small><strong style={{display:'block',marginTop:4}}>{money(Math.max(0,totalDue-totalPaid))}</strong></div>
+                      </div>
+                      {fees.length===0?<p style={styles.muted}>Aucun frais n’a encore été communiqué par l’établissement.</p>:
+                        <div style={{marginTop:10}}>
+                          <strong style={{fontSize:13}}>Détail des frais</strong>
+                          {fees.map(fee=>{
+                            const feePayments=payments.filter(payment=>payment.charge_id===fee.id);
+                            const paid=feePayments.reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);
+                            return <div key={fee.id} style={{padding:'9px 0',borderBottom:'1px solid #e2e8f0'}}>
+                              <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
+                                <strong>{fee.fee_title}</strong><strong>{money(fee.amount_due)}</strong>
+                              </div>
+                              <small style={{color:'#64748b'}}>{fee.category||'Frais scolaires'} · Payé : {money(paid)} · Reste : {money(Math.max(0,Number(fee.amount_due||0)-paid))}</small>
+                              {fee.due_date&&<small style={{display:'block',color:'#64748b'}}>Échéance : {new Date(fee.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</small>}
+                            </div>;
+                          })}
+                        </div>}
+                      {payments.length>0&&<div style={{marginTop:10}}>
+                        <strong style={{fontSize:13}}>Historique des versements confirmés</strong>
+                        {payments.map(payment=><div key={payment.id} style={{display:'flex',justifyContent:'space-between',gap:8,padding:'6px 0',fontSize:12,borderBottom:'1px solid #f1f5f9'}}>
+                          <span>{new Date(payment.payment_date).toLocaleDateString('fr-FR')} · {({cash:'Espèces',mpesa:'M-Pesa',airtel_money:'Airtel Money',orange_money:'Orange Money',bank:'Banque',other:'Autre'})[payment.payment_method]||payment.payment_method}</span>
+                          <strong>{money(payment.amount_paid)}</strong>
+                        </div>)}
+                      </div>}
+                      <p style={{fontSize:11,color:'#64748b',marginTop:8}}>Seuls les versements confirmés par l’établissement sont comptabilisés comme payés.</p>
+                    </div>;
+                  })()}
+                </div>
+                <div style={{marginTop:12,borderTop:'1px solid #e2e8f0',paddingTop:12}}>
+                  <strong>Notes et bulletins publiés</strong>
+                  <PublishedReportCards studentId={child.id} schoolUuid={child.school_uuid} studentName={childName(child)} marks={marksByStudent[child.id]||[]}/>
+                  <ReportCardSummary marks={marksByStudent[child.id]||[]}/>
                 </div>
               </article>
             ))}</div>}
           {notice && <p style={styles.notice}>{notice}</p>}
         </section>
-        <section style={styles.panel}>
-          <div style={styles.panelTitle}><div><h2>Suivi des frais scolaires</h2><p>Consultez les montants attendus, les versements et les soldes.</p></div></div>
-          <div style={styles.empty}>Cette rubrique sera activée après la mise en place du registre sécurisé des frais et des paiements de chaque élève.</div>
-        </section>
-        <section style={styles.panel}>
-          <div style={styles.panelTitle}><div><h2>Résultats et bulletins</h2><p>Consultez les points, les moyennes et les décisions périodiques.</p></div></div>
-          <div style={styles.empty}>Cette rubrique sera activée après la mise en place du module des évaluations et des bulletins scolaires.</div>
-        </section>
+
       </div>
     </main>
   );
