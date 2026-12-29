@@ -319,6 +319,17 @@ function SchoolDashboard({ profile, onLogout }) {
   const [planView, setPlanView] = useState('offers');
   const [schoolName, setSchoolName] = useState('');
   const canPay = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
+  const canViewSubscription = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
+  const roleWorkspace = {
+    enseignant: { title: 'Espace enseignant', description: 'Votre espace professionnel est réservé à vos cours, vos classes, votre emploi du temps et au suivi de vos prestations.' },
+    eleve: { title: 'Espace élève', description: 'Votre espace personnel est réservé à votre classe, votre emploi du temps, vos résultats et vos documents scolaires.' },
+    secretaire: { title: 'Espace secrétariat', description: 'Votre espace professionnel est réservé aux tâches administratives et aux dossiers scolaires autorisés par la direction.' },
+    percepteur: { title: 'Espace perception', description: 'Votre espace est consacré aux opérations de perception autorisées par votre établissement.' },
+    comptable: { title: 'Espace comptabilité', description: 'Votre espace est consacré au suivi comptable et aux opérations financières autorisées.' },
+    charge_discipline: { title: 'Espace discipline', description: 'Votre espace est consacré au suivi de la discipline et aux dossiers autorisés par la direction.' },
+    directeur_etudes: { title: 'Espace direction des études', description: 'Votre espace est consacré au suivi pédagogique et à l’organisation des enseignements.' },
+    chef_etablissement: { title: 'Espace chef d’établissement', description: 'Vous disposez des fonctions de direction et de supervision de votre établissement.' }
+  }[profile.role] || { title: 'Espace établissement', description: 'Accès limité aux fonctions autorisées pour votre compte.' };
   const canManageTeam = profile.role === 'chef_etablissement';
   const canViewPersonnel = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
   const canManageAcademics = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
@@ -333,9 +344,9 @@ function SchoolDashboard({ profile, onLogout }) {
     ...(canManageAcademics ? [{ id: 'timetable', title: 'Emploi du temps', description: 'Construire les horaires par classe et éviter les conflits', icon: CalendarDays }] : []),
     ...(canViewServiceBook ? [{ id: 'service_book', title: 'Cahier de suivi des prestations', description: 'Enregistrer les présences et les heures réellement prestées', icon: ClipboardList }] : []),
     ...(canManageTeam ? [{ id: 'school_settings', title: 'Profil de l’établissement', description: 'Choisir et modifier le type d’école', icon: Building2 }] : []),
-    { id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard },
+    ...(canViewSubscription ? [{ id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard }] : []),
     ...(canPay ? [{ id: 'plans', title: 'Forfaits et paiement', description: 'Voir les tarifs et déclarer un paiement', icon: Wallet }] : []),
-    { id: 'history', title: 'Historique des paiements', description: 'Suivre les déclarations transmises', icon: RefreshCw },
+    ...(canViewSubscription ? [{ id: 'history', title: 'Historique des paiements', description: 'Suivre les déclarations transmises', icon: RefreshCw }] : []),
     ...(canManageTeam ? [{ id: 'team', title: 'Gestion de l’équipe', description: 'Créer les comptes du personnel', icon: Users }] : [])
   ];
   const selectedPlan = plans.find(p => p.id === planId);
@@ -415,7 +426,8 @@ function SchoolDashboard({ profile, onLogout }) {
         {error && <p style={styles.error}>{error}</p>}
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
         {activeSection === 'menu' ? <section style={styles.panel}>
-          <div style={styles.panelTitle}><div><h2>Menu de l’établissement</h2></div></div>
+          <div style={styles.panelTitle}><div><h2>{roleWorkspace.title}</h2><p>{roleWorkspace.description}</p></div></div>
+          {schoolSections.length === 0 ? <div style={styles.empty}>Aucune rubrique n’est encore activée pour votre fonction. Les accès seront ajoutés selon les responsabilités définies par la direction. Vous ne pouvez pas consulter les fonctions financières ou administratives réservées aux autres rôles.</div> : null}
           <div style={styles.schoolMenuGrid}>{schoolSections.map(item => {
             const Icon = item.icon || School;
             return <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} style={{...styles.schoolMenuCard,alignItems:'stretch',padding:12}}>
