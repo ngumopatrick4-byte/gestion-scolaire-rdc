@@ -1438,6 +1438,14 @@ function SchoolFinanceWorkspace({ profile }) {
     }
     return true;
   });
+  useEffect(()=>{
+    if(paymentSearchMode==='individual'&&paymentStudentSearch.trim()&&paymentStudentCandidates.length===1){
+      const matchId=String(paymentStudentCandidates[0].id);
+      setPaymentStudentId(current=>current===matchId?current:matchId);
+      setSelectedCharge('');
+      setPaymentAmount('');
+    }
+  },[paymentSearchMode,paymentStudentSearch,paymentStudentCandidates.length,paymentStudentCandidates[0]?.id]);
   const confirmedPayments=payments.filter(p=>p.status==='confirmed');
   const paidByCharge=new Map();
   confirmedPayments.forEach(p=>paidByCharge.set(p.charge_id,(paidByCharge.get(p.charge_id)||0)+Number(p.amount_paid||0)));
