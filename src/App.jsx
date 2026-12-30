@@ -2352,7 +2352,7 @@ function PayrollWorkspace({ profile }) {
       p_payroll_run_id:runId,p_deductions:deductions
     });
     if(validationError)setError('Validation de la paie ou génération des retenues scolaires impossible : '+validationError.message);
-    else{setNotice('Paie validée. Les retenues scolaires ont été transmises comme paiements en attente de double validation comptable et direction.');await load();}
+    else{await load();setNotice('Paie validée. Les retenues scolaires ont été transmises comme paiements en attente de double validation comptable et direction.');}
     setSaving(false);
   }
   function deductionBreakdown(row){
@@ -2372,9 +2372,9 @@ function PayrollWorkspace({ profile }) {
   function payrollColumns(row,index){
     const d=deductionBreakdown(row);
     return [index+1,row.staff_name,row.qualification,row.staff_function,row.hours_worked,money(row.rate),money(row.salary),money(row.prime),money(row.gross),
-      money(d.advance),row.children_count||0,money(d.mutuality),money(d.party),row.absence_count||0,money(d.ipr),money(d.other),money(row.total_deductions),money(row.net_pay),'',''];
+      money(d.advance),row.children_count||0,money(d.children),money(d.mutuality),money(d.party),row.absence_count||0,money(d.ipr),money(d.other),money(row.total_deductions),money(row.net_pay),'',''];
   }
-  function payrollHeaders(){return ['N°','Nom et post-nom','QUAL','FONCTION','H/MOIS','TAUX','SALAIRE','PRIME','TOT','AVANCE','EN CH','MUTUALITÉ','FÊTE','AB','IPR','AUTRES','TOT/RET','NET À PAYER','SIGN.','OBS.'];}
+  function payrollHeaders(){return ['N°','Nom et post-nom','QUAL','FONCTION','H/MOIS','TAUX','SALAIRE','PRIME','TOT','AVANCE','EN CH','FRAIS SCOL.','MUTUALITÉ','FÊTE','AB','IPR','AUTRES','TOT/RET','NET À PAYER','SIGN.','OBS.'];}
   function printPayroll(){
     if(!preview.length){setError('Calculez la paie avant impression.');return;}
     printWorkspaceReport({schoolName:schoolIdentity.name,logoUrl:schoolIdentity.logo_url,title:'FICHE DE PAIE COLLECTIVE',
