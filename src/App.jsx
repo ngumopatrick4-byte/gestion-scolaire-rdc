@@ -5243,7 +5243,7 @@ function printParentConvocation({schoolName,student,className,incidentDate,motif
 function DisciplineWorkspace({ profile }) {
   const isTeacher = profile.role === 'enseignant';
   const isCharge = profile.role === 'charge_discipline';
-  const canDecide = ['chef_etablissement','prefet_etudes'].includes(profile.role);
+  const canDecide = profile.role === 'chef_etablissement';
   const [students, setStudents] = useState([]);
   const [schoolName, setSchoolName] = useState('Établissement scolaire');
   const [classes, setClasses] = useState([]);
