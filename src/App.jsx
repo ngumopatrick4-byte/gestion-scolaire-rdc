@@ -60,7 +60,7 @@ function accountRoleLabel(role) {
   return ({chef_etablissement:'Directeur d’établissement / Chef d’établissement',prefet_etudes:'Préfet des études',directeur_etudes:'Directeur des études',
     comptable:'Comptable',percepteur:'Percepteur',enseignant:'Enseignant',secretaire:'Secrétaire',
     eleve:'Élève',charge_discipline:'Chargé de discipline',parent:'Parent / responsable',
-    promoteur:'Promoteur / propriétaire',super_admin:'Super administrateur'})[role] || role || 'Fonction non précisée';
+    promoteur:'Promoteur / propriétaire',super_admin:'Super administrateur',institution_account:'Compte institutionnel'})[role] || role || 'Fonction non précisée';
 }
 
 function teacherStaffQuery(profile, columns = 'id') {
@@ -5844,7 +5844,7 @@ function UserManagement({ profile }) {
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
         <button type="submit" disabled={saving || (mode === 'create_staff' && isSuper && !schoolId)} style={styles.primaryButton}>
           {saving ? <LoaderCircle size={18}/> : <Plus size={18}/>}
-          {saving ? 'Création en cours...' : mode === 'create_school' ? 'Créer l’école et son responsable' : 'Créer le compte utilisateur'}
+          {saving ? 'Création en cours...' : mode === 'create_school' ? 'Créer l’école et son compte institutionnel' : 'Créer le compte utilisateur'}
         </button>
       </form>
       <div style={styles.note}>Le mot de passe provisoire doit être communiqué à l’utilisateur de manière confidentielle. Les comptes sont créés côté serveur avec vérification des autorisations.</div>
