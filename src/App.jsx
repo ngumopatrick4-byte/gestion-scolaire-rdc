@@ -1438,11 +1438,11 @@ function SchoolFinanceWorkspace({ profile }) {
     }
     return true;
   });
-  const paymentStudentCharges=yearCharges.filter(c=>String(c.student_id)===String(paymentStudentId)&&
-    Number(c.amount_due)-(paidByCharge.get(c.id)||0)>0);
   const confirmedPayments=payments.filter(p=>p.status==='confirmed');
   const paidByCharge=new Map();
   confirmedPayments.forEach(p=>paidByCharge.set(p.charge_id,(paidByCharge.get(p.charge_id)||0)+Number(p.amount_paid||0)));
+  const paymentStudentCharges=yearCharges.filter(c=>String(c.student_id)===String(paymentStudentId)&&
+    Number(c.amount_due)-(paidByCharge.get(c.id)||0)>0);
   const totalDue=visibleCharges.reduce((sum,c)=>sum+Number(c.amount_due||0),0);
   const totalPaid=visibleCharges.reduce((sum,c)=>sum+(paidByCharge.get(c.id)||0),0);
   const todayKey=new Date().toISOString().slice(0,10);
