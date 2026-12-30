@@ -5108,6 +5108,7 @@ function StaffManagement({ profile }) {
       </form> : <div style={styles.note}>Consultation uniquement : le chef d’établissement gère les fiches du personnel.</div>}
       </div>
       <div hidden={activeSection !== 'list'}>
+      {!selectedStaff && <>
       <div style={{...styles.panelTitle, marginTop:24}}>
         <div><h3>Liste du personnel</h3><p>{staff.length} membre(s) enregistré(s).</p></div>
       </div>
@@ -5116,20 +5117,20 @@ function StaffManagement({ profile }) {
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:8,marginTop:12}}>
           {filtered.map(person => {
             const fullName = [person.nom, person.post_nom, person.prenom].filter(Boolean).join(' ');
-            const active = selectedStaff?.id === person.id;
-            return <button key={person.id} type="button" onClick={()=>setSelectedStaff(active ? null : person)}
-              style={{textAlign:'left',padding:'13px 14px',borderRadius:9,border:active?'2px solid #2563eb':'1px solid #dbe4f0',background:active?'#eff6ff':'#fff',color:'#172b4d',cursor:'pointer',display:'flex',justifyContent:'space-between',alignItems:'center',gap:8}}>
+            return <button key={person.id} type="button" onClick={()=>setSelectedStaff(person)}
+              style={{textAlign:'left',padding:'13px 14px',borderRadius:9,border:'1px solid #dbe4f0',background:'#fff',color:'#172b4d',cursor:'pointer',display:'flex',justifyContent:'space-between',alignItems:'center',gap:8}}>
               <span><strong style={{display:'block',fontSize:14}}>{fullName}</strong><small style={{color:'#64748b'}}>{person.matricule} · {functionLabel(person.fonction)}</small></span>
               <span style={{fontSize:11,color:person.statut==='actif'?'#15803d':'#64748b',fontWeight:700}}>{person.statut==='actif'?'Actif':person.statut==='suspendu'?'Suspendu':'Sorti'}</span>
             </button>;
           })}
         </div>
       )}
+      </>}
       {selectedStaff && (
         <article style={{...styles.planCard,marginTop:16,border:'2px solid #2563eb',background:'#f8fbff'}}>
           <div style={styles.panelTitle}>
             <div><h3 style={{margin:'0 0 5px'}}>{[selectedStaff.nom,selectedStaff.post_nom,selectedStaff.prenom].filter(Boolean).join(' ')}</h3><p style={styles.planDescription}>{selectedStaff.matricule} · {functionLabel(selectedStaff.fonction)}</p></div>
-            <button type="button" onClick={()=>setSelectedStaff(null)} style={styles.secondaryButton}>Fermer</button>
+            <button type="button" onClick={()=>setSelectedStaff(null)} style={styles.secondaryButton}>← Retour à la liste</button>
           </div>
           <div style={styles.formGrid}>
             <div><strong>Sexe</strong><p style={styles.planDescription}>{selectedStaff.sexe==='M'?'Masculin':selectedStaff.sexe==='F'?'Féminin':'Non renseigné'}</p></div>
