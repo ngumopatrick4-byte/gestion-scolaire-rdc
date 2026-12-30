@@ -3021,19 +3021,13 @@ function SchoolTypeSettings({ profile }) {
         <div style={styles.note}>La modification du nom sera appliquée à l’espace de cet établissement. Elle ne supprime ni les élèves, ni les classes, ni les matières, ni les paiements.</div>
         <button type="submit" disabled={saving || !schoolName.trim() || schoolName.trim()===school?.name}
           style={styles.primaryButton}>{saving ? 'Enregistrement...' : 'Enregistrer le nouveau nom'}</button>
-      </form>}{activeTab === 'organization' && <form onSubmit={saveSchoolType}>
+      </form>}{activeTab === 'organization' && <div>
         <div style={styles.field}>
-          <label style={styles.label}>Type d’établissement</label>
-          <select style={styles.textInput} value={schoolType} onChange={e=>setSchoolType(e.target.value)}>
-            <option value="primaire">École primaire</option>
-            <option value="secondaire">École secondaire</option>
-            <option value="complexe">Complexe scolaire (primaire et secondaire)</option>
-          </select>
+          <label style={styles.label}>Type d’établissement enregistré</label>
+          <input style={styles.textInput} value={schoolType === 'primaire' ? 'École primaire' : schoolType === 'secondaire' ? 'École secondaire' : 'Complexe scolaire (primaire et secondaire)'} readOnly />
         </div>
-        <div style={styles.note}>Ce choix adapte les niveaux de classes et les matières proposés. Les élèves, classes et matières déjà enregistrés sont conservés.</div>
-        <button type="submit" disabled={saving || schoolType===(school?.school_type || 'complexe')}
-          style={styles.primaryButton}>{saving ? 'Enregistrement...' : 'Enregistrer le type d’établissement'}</button>
-      </form>}
+        <div style={styles.note}>Le type est fixé lors de la création de l’établissement afin de préserver la cohérence des classes, des niveaux et des fonctions autorisées. Pour toute correction exceptionnelle, contactez l’administrateur Mr-pen.</div>
+      </div>}
     </>}
   </section>;
 }
@@ -3065,8 +3059,7 @@ function AcademicManagement({ profile }) {
     const [y, c, school] = await Promise.all([
       supabase.from('school_years').select('id,name,start_date,end_date,is_current').eq('school_uuid', profile.school_id).order('name', { ascending: false }),
       supabase.from('classes').select('id,name,level_type,grade,section,option,capacity,school_year_id').eq('school_uuid', profile.school_id).order('name'),
-      supabase.from('schools').select('school_type').eq('school_uuid', profile.school_id).maybeSingle(),
-      supabase.from('teacher_grade_rates').select('id,academic_grade,hourly_rate_cdf,is_active').eq('school_uuid', profile.school_id).order('academic_grade')
+      supabase.from('schools').select('school_type').eq('school_uuid', profile.school_id).maybeSingle()
     ]);
     if (y.error) setError('Années scolaires : ' + y.error.message);
     else {
