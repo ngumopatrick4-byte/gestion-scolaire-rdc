@@ -2396,7 +2396,7 @@ function SchoolFinanceWorkspace({ profile }) {
 }
 
 function DashboardMetricGrid({ title, metrics }) {
-  return <section style={{margin:'14px 0 18px'}}>
+  return <section style={{position:'sticky',top:0,zIndex:20,margin:'0 0 18px',padding:'10px 0',background:'#f5f8fc',borderBottom:'1px solid #dbe6f2'}}>
     {title && <h3 style={{margin:'0 0 10px',color:'#123b70',fontSize:16}}>{title}</h3>}
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(135px,1fr))',gap:10}}>
       {metrics.map((item,index)=><article key={item.label||index} style={{background:'#fff',border:'1px solid #dbe6f2',borderRadius:13,padding:'14px 13px',minWidth:0,boxShadow:'0 3px 12px rgba(15,40,80,.055)'}}>
