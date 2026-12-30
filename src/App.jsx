@@ -236,10 +236,10 @@ export default function App() {
         <p style={styles.subtitle}>La gestion scolaire simplifiée en RDC</p>
         <div style={styles.brand}><School size={17} /> MR-PEN</div>
         <form onSubmit={handleLogin}>
-          <label style={styles.label}>Adresse e-mail ou numéro de téléphone</label>
+          <label style={styles.label}>Compte institutionnel : adresse e-mail · Personnel : numéro de téléphone</label>
           <div style={styles.inputBox}>
             <Mail size={19} color="#64748b" />
-            <input type="text" placeholder="E-mail ou téléphone (ex. +243...)" value={loginIdentifier}
+            <input type="text" placeholder="E-mail institutionnel ou téléphone personnel" value={loginIdentifier}
               onChange={e => setLoginIdentifier(e.target.value)} required style={styles.input} />
           </div>
           <label style={styles.label}>Mot de passe</label>
@@ -2663,7 +2663,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
   const [planView, setPlanView] = useState('offers');
   const [schoolName, setSchoolName] = useState('');
   const canPay = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
-  const canViewSchoolFinance = ['chef_etablissement', 'prefet_etudes', 'comptable', 'percepteur', 'promoteur'].includes(profile.role);
+  const canViewSchoolFinance = ['chef_etablissement', 'prefet_etudes', 'comptable', 'percepteur', 'promoteur', 'institution_account'].includes(profile.role);
   const canViewSubscription = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
   const roleWorkspace = {
     enseignant: { title: 'Espace enseignant', description: 'Votre espace professionnel est réservé à vos cours, vos classes, votre emploi du temps et au suivi de vos prestations.' },
@@ -2675,7 +2675,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
     directeur_etudes: { title: 'Espace direction des études', description: 'Votre espace est consacré au suivi pédagogique et à l’organisation des enseignements.' },
     prefet_etudes: { title: 'Espace préfet des études', description: 'Vous supervisez la direction, la paie et les validations de votre établissement secondaire.' },
     chef_etablissement: { title: 'Espace chef d’établissement', description: 'Vous disposez des fonctions de direction et de supervision de votre établissement.' },
-    promoteur: { title: 'Espace du promoteur', description: 'Vous suivez les activités et les résultats de votre établissement en consultation, sans remplacer les responsables opérationnels.' }
+    promoteur: { title: 'Espace du promoteur', description: 'Vous suivez les activités et les résultats de votre établissement en consultation, sans remplacer les responsables opérationnels.' }, institution_account: { title: 'Compte institutionnel', description: 'Compte officiel de l’établissement : consultation des informations scolaires et financières, sans opérations de gestion.' }
   }[profile.role] || { title: 'Espace établissement', description: 'Accès limité aux fonctions autorisées pour votre compte.' };
   const canManageTeam = profile.role === 'chef_etablissement';
   const canViewPayroll = ['chef_etablissement','prefet_etudes','comptable'].includes(profile.role);
@@ -2685,7 +2685,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
   const canViewParents = ['chef_etablissement', 'prefet_etudes', 'directeur_etudes', 'charge_discipline'].includes(profile.role);
   const canViewDiscipline = ['chef_etablissement','prefet_etudes','directeur_etudes','charge_discipline','enseignant'].includes(profile.role);
   const schoolSections = [
-    ...(['promoteur','comptable','chef_etablissement','percepteur'].includes(profile.role) ? [{ id: 'promoter_overview', title: profile.role === 'promoteur' ? 'Vue générale de l’établissement' : 'Aperçu général des frais scolaires', description: profile.role === 'promoteur' ? 'Suivre les effectifs, le personnel, les classes et les indicateurs financiers' : 'Consulter les effectifs, les frais attendus, les paiements reçus et les soldes restant dus, sans enregistrer de versement depuis cet aperçu', icon: LayoutGrid }] : []),
+    ...(['promoteur','institution_account','comptable','chef_etablissement','percepteur'].includes(profile.role) ? [{ id: 'promoter_overview', title: ['promoteur','institution_account'].includes(profile.role) ? 'Vue générale de l’établissement' : 'Aperçu général des frais scolaires', description: ['promoteur','institution_account'].includes(profile.role) ? 'Consulter les effectifs, le personnel, les classes et les indicateurs financiers' : 'Consulter les effectifs, les frais attendus, les paiements reçus et les soldes restant dus, sans enregistrer de versement depuis cet aperçu', icon: LayoutGrid }] : []),
     ...(canViewParents ? [{ id: 'parents', title: 'Parents et responsables d’élèves', description: 'Consulter les parents et les enfants rattachés', icon: Users }] : []),
     ...(canViewDiscipline ? [{ id: 'discipline', title: profile.role === 'enseignant' ? 'Discipline de ma classe' : 'Discipline scolaire', description: profile.role === 'enseignant' ? 'Signaler et suivre les incidents de votre classe au primaire' : 'Enregistrer les incidents, suivre les dossiers et transmettre les cas graves à la direction', icon: ClipboardList }] : []),
     ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
@@ -5680,6 +5680,8 @@ function UserManagement({ profile }) {
     } catch (validationError) {
       setError(validationError.message); setSaving(false); return;
     }
+    const institutionalMode = ['create_school','create_institution_account'].includes(mode);
+    if (institutionalMode && identifierType !== 'email') { setError('Le compte institutionnel doit utiliser une adresse e-mail.'); setSaving(false); return; }
     const body = {
       mode, school_name: schoolName, school_type: schoolType, school_id: schoolId,
       full_name: fullName, identifier_type: identifierType, email, phone, password, role,
@@ -5783,11 +5785,12 @@ function UserManagement({ profile }) {
         {isSuper && <div style={styles.field}>
           <label style={styles.label}>Opération</label>
           <select style={styles.textInput} value={mode} onChange={e=>setMode(e.target.value)}>
-            <option value="create_school">Créer une école et son chef d’établissement</option>
-            <option value="create_staff">Créer un utilisateur dans une école existante</option>
+            <option value="create_school">Créer une école et son compte institutionnel</option>
+            <option value="create_institution_account">Créer le compte institutionnel d’une école existante</option>
+            <option value="create_staff">Créer un compte personnel dans une école existante</option>
           </select>
         </div>}
-        {mode === 'create_school' ? <div style={styles.field}>
+        {['create_school','create_institution_account'].includes(mode) ? <div style={styles.field}>
           <label style={styles.label}>Nom de l’établissement</label>
           <input style={styles.textInput} value={schoolName} onChange={e=>setSchoolName(e.target.value)} required placeholder="Nom de l’école" />
           <label style={styles.label}>Type d’établissement</label>
@@ -5799,16 +5802,12 @@ function UserManagement({ profile }) {
           </select>
         </div> : null}
         <div style={styles.formGrid}>
-          <div style={styles.field}><label style={styles.label}>{mode === 'create_school' ? 'Nom du chef d’établissement' : 'Nom complet'}</label>
+          <div style={styles.field}><label style={styles.label}>{['create_school','create_institution_account'].includes(mode) ? 'Nom du compte institutionnel' : 'Nom complet'}</label>
             <input style={styles.textInput} value={fullName} onChange={e=>setFullName(e.target.value)} required /></div>
           <div style={styles.field}><label style={styles.label}>Identifiant de connexion *</label>
-            <select style={styles.textInput} value={identifierType} onChange={e=>{setIdentifierType(e.target.value);setIdentifier('');}} required>
-              <option value="email">Utiliser une adresse e-mail</option>
-              <option value="phone">Utiliser un numéro de téléphone</option>
-            </select>
-            <input type={identifierType === 'email' ? 'email' : 'tel'} style={styles.textInput}
-              value={identifier} onChange={e=>setIdentifier(e.target.value)} required
-              placeholder={identifierType === 'email' ? 'exemple@domaine.com' : '+243833336000'} />
+            {['create_school','create_institution_account'].includes(mode)
+              ? <><input type="email" style={styles.textInput} value={identifier} onChange={e=>{setIdentifier(e.target.value);setIdentifierType('email');}} required placeholder="adresse@etablissement.cd" /><small>Compte institutionnel : connexion par e-mail uniquement.</small></>
+              : <><input type="tel" style={styles.textInput} value={identifier} onChange={e=>{setIdentifier(e.target.value);setIdentifierType('phone');}} required placeholder="+243833336000" /><small>Compte personnel : connexion par numéro de téléphone.</small></>}
           </div>
           <div style={styles.field}><label style={styles.label}>Mot de passe provisoire (8 caractères minimum)</label>
             <input type="password" minLength={8} style={styles.textInput} value={password} onChange={e=>setPassword(e.target.value)} required /></div>
