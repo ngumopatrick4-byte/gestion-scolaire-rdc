@@ -621,6 +621,7 @@ function TeacherClassesWorkspace({ profile }) {
 function TeacherDashboard({ profile, onLogout }) {
   const [schoolName, setSchoolName] = useState('');
   const [availableWorkspaces, setAvailableWorkspaces] = useState([]);
+  const [canTakeAttendance, setCanTakeAttendance] = useState(false);
   useEffect(() => {
     let cancelled = false;
     async function loadWorkspaces() {
@@ -659,17 +660,18 @@ function TeacherDashboard({ profile, onLogout }) {
       .select('id,class_id,subject_id,weekly_hours').eq('school_uuid', profile.school_id).eq('staff_id', person.id).eq('is_active', true);
     if (assignmentError) { setError('Chargement de vos affectations impossible : ' + assignmentError.message); setLoading(false); return; }
     const ids = (assignments || []).map(a => a.id);
-    if (!ids.length) { setLessons([]); setServices([]); setLoading(false); return; }
+    if (!ids.length) { setLessons([]); setServices([]); setCanTakeAttendance(false); setLoading(false); return; }
     const classIds = [...new Set(assignments.map(a => a.class_id))];
     const subjectIds = [...new Set(assignments.map(a => a.subject_id))];
     const [classesResult, subjectsResult, timetableResult, serviceResult] = await Promise.all([
-      supabase.from('classes').select('id,name,grade,section,option').eq('school_uuid', profile.school_id).in('id', classIds),
+      supabase.from('classes').select('id,name,grade,section,option,level_type').eq('school_uuid', profile.school_id).in('id', classIds),
       supabase.from('subjects').select('id,name').eq('school_uuid', profile.school_id).in('id', subjectIds),
       supabase.from('class_timetable_entries').select('id,assignment_id,weekday,period_no,start_time,end_time').eq('school_uuid', profile.school_id).in('assignment_id', ids).order('weekday').order('period_no'),
       supabase.from('teacher_daily_services').select('assignment_id,attendance_date,status,hours_worked,observation').eq('school_uuid', profile.school_id).in('assignment_id', ids).order('attendance_date', { ascending: false }).limit(30)
     ]);
     const failed = [classesResult, subjectsResult, timetableResult, serviceResult].find(x => x.error);
     if (failed) { setError('Chargement de votre espace enseignant impossible : ' + failed.error.message); setLoading(false); return; }
+    setCanTakeAttendance((classesResult.data || []).some(x => ['primaire','education_base'].includes(x.level_type)));
     const classMap = new Map((classesResult.data || []).map(x => [String(x.id), x]));
     const subjectMap = new Map((subjectsResult.data || []).map(x => [String(x.id), x]));
     const assignmentMap = new Map(assignments.map(x => [String(x.id), x]));
@@ -700,7 +702,7 @@ function TeacherDashboard({ profile, onLogout }) {
           <div style={styles.panelTitle}><div><h2>Mon travail scolaire</h2><p>Consultation limitée à vos propres affectations et prestations.</p></div><button type="button" onClick={loadTeacherData} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
           <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:16}}>
             <button type="button" onClick={()=>setActiveTab('classes')} style={activeTab==='classes'?styles.primaryButton:styles.secondaryButton}>Mes classes</button>
-            <button type="button" onClick={()=>setActiveTab('attendance')} style={activeTab==='attendance'?styles.primaryButton:styles.secondaryButton}>Appel de ma classe</button>
+            {canTakeAttendance && <button type="button" onClick={()=>setActiveTab('attendance')} style={activeTab==='attendance'?styles.primaryButton:styles.secondaryButton}>Appel de ma classe</button>}
             <button type="button" onClick={()=>setActiveTab('lessons')} style={activeTab==='lessons'?styles.primaryButton:styles.secondaryButton}>Mon emploi du temps</button>
             <button type="button" onClick={()=>setActiveTab('services')} style={activeTab==='services'?styles.primaryButton:styles.secondaryButton}>Mes prestations</button>
             <button type="button" onClick={()=>setActiveTab('grades')} style={activeTab==='grades'?styles.primaryButton:styles.secondaryButton}>Évaluations et notes</button>
