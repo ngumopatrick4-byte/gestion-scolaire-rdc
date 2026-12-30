@@ -1844,6 +1844,10 @@ function SchoolFinanceWorkspace({ profile }) {
             <p style={styles.planDescription}>Montant déclaré par le percepteur : <strong>{money(r.amount_declared)}</strong></p>
             <p style={styles.planDescription}>Fonds réellement reçus et confirmés par le comptable : <strong>{money(received.amount_received)}</strong></p>
             <p style={styles.planDescription}>Écart (montant reçu moins montant déclaré) : <strong style={{color:difference===0?'#15803d':'#b45309'}}>{money(difference)}</strong></p>
+            {difference!==0&&<p style={{margin:'8px 0',padding:10,borderRadius:8,background:'#fff7ed',color:'#9a3412',fontSize:13,lineHeight:1.5}}>
+              Attention : {difference<0?'le montant reçu est inférieur au montant déclaré.':'le montant reçu dépasse le montant déclaré.'} Le Chef d’établissement doit examiner et faire expliquer cet écart avant la clôture définitive.
+            </p>}
+            {difference===0&&<p style={{margin:'8px 0',padding:10,borderRadius:8,background:'#f0fdf4',color:'#166534',fontSize:13}}>Aucun écart entre le montant déclaré et les fonds confirmés.</p>}
             <p style={styles.planDescription}>Contrôle comptable effectué le : <strong>{new Date(received.created_at).toLocaleString('fr-FR')}</strong></p>
             {validated&&<p style={styles.planDescription}>Validation définitive du Chef d’établissement effectuée le : <strong>{new Date(validated.created_at).toLocaleString('fr-FR')}</strong></p>}
           </div>}
