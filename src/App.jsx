@@ -3828,7 +3828,9 @@ function TrialManagement() {
       </div>
       {error && <p style={styles.error}>{error}</p>}
       {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
-      <form onSubmit={grantOrExtend}>
+      <details style={{...styles.planCard,marginBottom:18}}>
+        <summary style={{cursor:'pointer',fontWeight:700,color:'#123b70'}}>＋ Accorder ou prolonger une période d’essai</summary>
+        <form onSubmit={grantOrExtend} style={{marginTop:14}}>
         <div style={styles.formGrid}>
           <div style={styles.field}>
             <label style={styles.label}>Établissement</label>
@@ -3853,7 +3855,8 @@ function TrialManagement() {
           {saving ? <LoaderCircle size={18} /> : <CheckCircle2 size={18} />}
           {saving ? 'Traitement...' : currentTrial ? 'Prolonger la période d’essai' : 'Accorder l’essai gratuit'}
         </button>
-      </form>
+        </form>
+      </details>
       <div style={{ ...styles.panelTitle, marginTop: 24 }}>
         <div><h2>État des établissements</h2><p>Dernière période d’essai ou abonnement enregistré pour chaque école.</p></div>
       </div>
@@ -5204,10 +5207,18 @@ function RecruitmentRequestReview({ profile }) {
       <div style={styles.panelTitle}><div><h2>Demandes de recrutement</h2><p>Décidez des propositions transmises par le Directeur des études.</p></div><button type="button" onClick={loadRequests} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
       {error && <p style={styles.error}>{error}</p>}{notice && <p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
       {loading ? <p style={styles.muted}>Chargement...</p> : requests.length===0 ? <div style={styles.empty}>Aucune demande reçue.</div> :
-        <div style={styles.planList}>{requests.map(r=><article key={r.id} style={styles.planCard}>
+        <div style={styles.planList}>{requests.map(r=><article key={r.id} style={{...styles.planCard,padding:0}}>
+          <details>
+          <summary style={{cursor:'pointer',padding:14}}>
+            <strong>{r.candidate_name}</strong>
+            <span style={{display:'block',fontSize:12,color:'#64748b',marginTop:5}}>{r.subject_or_specialty||'Spécialité non précisée'} · {r.status==='approved'?'Approuvée':r.status==='rejected'?'Refusée':'En attente'} · Ouvrir la demande</span>
+          </summary>
+          <div style={{padding:'0 14px 14px'}}>
           <div style={styles.planTop}><h3>{r.candidate_name}</h3><span style={r.status==='approved'?styles.activeBadge:r.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{r.status==='approved'?'Approuvée':r.status==='rejected'?'Refusée':'En attente'}</span></div>
           <p style={styles.planDescription}>Matière / spécialité : {r.subject_or_specialty || 'Non précisée'}</p><p style={styles.planDescription}>Motif : {r.reason}</p>
           {r.status==='pending' ? <><div style={styles.field}><label style={styles.label}>Observation (facultative)</label><input style={styles.textInput} value={notes[r.id] || ''} onChange={e=>setNotes(prev=>({...prev,[r.id]:e.target.value}))} placeholder="Motif de la décision"/></div><div style={styles.planActions}><button type="button" onClick={()=>decide(r.id,'approved')} style={styles.primaryButton}>Approuver la demande</button><button type="button" onClick={()=>decide(r.id,'rejected')} style={styles.secondaryButton}>Refuser</button></div></> : null}
+          </div>
+          </details>
         </article>)}</div>}
     </section>
   );
