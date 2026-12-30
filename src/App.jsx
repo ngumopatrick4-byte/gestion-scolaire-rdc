@@ -3295,7 +3295,11 @@ function AcademicManagement({ profile }) {
               <div style={styles.field}><label style={styles.label}>Classe / grade</label>
                 {levelType === 'education_base' ? <select style={styles.textInput} value={grade} onChange={e=>setGrade(e.target.value)} required><option value="7e éducation de base">7e éducation de base</option><option value="8e éducation de base">8e éducation de base</option></select>
                 : levelType === 'secondaire' ? <select style={styles.textInput} value={grade} onChange={e=>setGrade(e.target.value)} required><option value="1re secondaire">1re secondaire</option><option value="2e secondaire">2e secondaire</option><option value="3e secondaire">3e secondaire</option><option value="4e secondaire">4e secondaire</option></select>
-                : <input style={styles.textInput} value={grade} onChange={e=>setGrade(e.target.value)} placeholder="Ex. 1re primaire, 2e primaire..." required />}</div>
+                : <select style={styles.textInput} value={grade} onChange={e=>setGrade(e.target.value)} required>
+                    <option value="1re primaire">1re primaire</option><option value="2e primaire">2e primaire</option>
+                    <option value="3e primaire">3e primaire</option><option value="4e primaire">4e primaire</option>
+                    <option value="5e primaire">5e primaire</option><option value="6e primaire">6e primaire</option>
+                  </select>}</div>
               <div style={styles.field}><label style={styles.label}>Section (facultatif)</label>
                 <input style={styles.textInput} value={section} onChange={e=>setSection(e.target.value)} placeholder="A, B ou C" /></div>
               {levelType === 'secondaire' && <div style={styles.field}><label style={styles.label}>Option (facultatif)</label>
