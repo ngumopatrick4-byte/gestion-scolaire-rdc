@@ -2034,6 +2034,8 @@ function PayrollWorkspace({ profile }) {
   const [hours,setHours]=useState({});
   const [absenceCounts,setAbsenceCounts]=useState({});
   const [children,setChildren]=useState({});
+  const [dependents,setDependents]=useState([]);
+  const [newDependent,setNewDependent]=useState({staff_id:'',full_name:'',date_of_birth:''});
   const [newRule,setNewRule]=useState({label:'',rule_type:'fixed',amount:'',percentage:'',calculation_base:'gross'});
   const [newPrime,setNewPrime]=useState({staff_id:'',label:'Prime',amount:'',reason:''});
   const [loading,setLoading]=useState(true);
@@ -2083,24 +2085,13 @@ function PayrollWorkspace({ profile }) {
       setAbsenceCounts(abs);
     } else setAbsenceCounts({});
     setHours(h);
-    const profileIds=people.map(x=>x.profile_id).filter(Boolean);
-    let ch={};
-    if(profileIds.length){
-      const {data:links,error:le}=await supabase.from('student_guardians').select('profile_id,student_id')
-        .eq('school_uuid',profile.school_id).in('profile_id',profileIds);
-      if(le){setError('Lecture des enfants du personnel impossible : '+le.message);setLoading(false);return;}
-      const studentIds=[...new Set((links||[]).map(x=>x.student_id))];
-      let enrolledIds=new Set();
-      if(studentIds.length){
-        const {data:enrolled,error:ee}=await supabase.from('enrollments').select('student_id')
-          .eq('school_uuid',profile.school_id).eq('status','inscrit').in('student_id',studentIds);
-        if(ee){setError('Vérification des inscriptions des enfants impossible : '+ee.message);setLoading(false);return;}
-        enrolledIds=new Set((enrolled||[]).map(x=>String(x.student_id)));
-      }
-      (links||[]).filter(x=>enrolledIds.has(String(x.student_id)))
-        .forEach(x=>ch[String(x.profile_id)]=(ch[String(x.profile_id)]||0)+1);
-    }
-    const countByStaff={};people.forEach(x=>countByStaff[String(x.id)]=x.profile_id?(ch[String(x.profile_id)]||0):0);
+    const {data:dependentRows,error:dependentError}=await supabase.from('staff_dependents')
+      .select('id,school_uuid,staff_id,full_name,date_of_birth,is_active')
+      .eq('school_uuid',profile.school_id).eq('is_active',true).order('created_at');
+    if(dependentError){setError('Lecture des enfants en charge impossible : '+dependentError.message);setLoading(false);return;}
+    setDependents(dependentRows||[]);
+    const countByStaff={};people.forEach(x=>countByStaff[String(x.id)]=0);
+    (dependentRows||[]).forEach(x=>countByStaff[String(x.staff_id)]=(countByStaff[String(x.staff_id)]||0)+1);
     setChildren(countByStaff);
     setLoading(false);
   }
@@ -2122,7 +2113,7 @@ function PayrollWorkspace({ profile }) {
       rules.filter(x=>x.is_active).forEach(rule=>{
         let amount=0;
         if(rule.rule_type==='fixed')amount=Number(rule.amount||0);
-        if(rule.rule_type==='per_child')amount=Number(rule.amount||0)*count;
+        // Le nombre d’enfants en charge est informatif et ne modifie jamais la paie.
         if(rule.rule_type==='percent')amount=(Number(rule.percentage||0)/100)*(rule.calculation_base==='salary'?base.salary:base.gross);
         if(amount>0)details.push({label:rule.label,amount:Number(amount.toFixed(2))});
       });
@@ -2217,6 +2208,26 @@ function PayrollWorkspace({ profile }) {
     const {error:e}=await supabase.from('payroll_staff_deductions').delete().eq('id',item.id).eq('school_uuid',profile.school_id);
     if(e)setError('Suppression de la retenue impossible : '+e.message);else{setNotice('Retenue individuelle supprimée.');await load();}
   }
+  async function addStaffDependent(e, staffId){
+    e.preventDefault();if(!canManage)return;
+    const fullName=newDependent.full_name.trim();
+    const dob=newDependent.date_of_birth||null;
+    if(!fullName&&!dob){setError('Indiquez au moins le nom de l’enfant ou sa date de naissance.');return;}
+    setSaving(true);setError('');setNotice('');
+    const {error:e2}=await supabase.from('staff_dependents').insert({
+      school_uuid:profile.school_id,staff_id:Number(staffId),full_name:fullName||null,
+      date_of_birth:dob,created_by:profile.id
+    });
+    if(e2)setError('Enregistrement de l’enfant en charge impossible : '+e2.message);
+    else{setNewDependent({staff_id:'',full_name:'',date_of_birth:''});setNotice('Enfant ajouté au dossier familial. Aucun montant de salaire n’a été modifié.');}
+    setSaving(false);await load();
+  }
+  async function removeStaffDependent(item){
+    if(!canManage)return;
+    const {error:e}=await supabase.from('staff_dependents').delete().eq('id',item.id).eq('school_uuid',profile.school_id);
+    if(e)setError('Suppression de l’enfant impossible : '+e.message);
+    else{setNotice('Enfant retiré du dossier familial. Le salaire reste inchangé.');await load();}
+  }
   async function addPrime(e){
     e.preventDefault();if(!canManage)return;
     if(!newPrime.staff_id||Number(newPrime.amount)<=0){setError('Choisissez un bénéficiaire et un montant de prime valide.');return;}
@@ -2268,7 +2279,7 @@ function PayrollWorkspace({ profile }) {
   function payrollColumns(row,index){
     const d=deductionBreakdown(row);
     return [index+1,row.staff_name,row.qualification,row.staff_function,row.hours_worked,money(row.rate),money(row.salary),money(row.prime),money(row.gross),
-      money(d.advance),money(d.children),money(d.mutuality),money(d.party),row.absence_count||0,money(d.ipr),money(d.other),money(row.total_deductions),money(row.net_pay),'',''];
+      money(d.advance),row.children_count||0,money(d.mutuality),money(d.party),row.absence_count||0,money(d.ipr),money(d.other),money(row.total_deductions),money(row.net_pay),'',''];
   }
   function payrollHeaders(){return ['N°','Nom et post-nom','QUAL','FONCTION','H/MOIS','TAUX','SALAIRE','PRIME','TOT','AVANCE','EN CH','MUTUALITÉ','FÊTE','AB','IPR','AUTRES','TOT/RET','NET À PAYER','SIGN.','OBS.'];}
   function printPayroll(){
@@ -2305,6 +2316,30 @@ function PayrollWorkspace({ profile }) {
       </div><button type="submit" disabled={saving} style={styles.primaryButton}>Enregistrer le tarif du grade</button></form>}
       {gradeRates.length===0?<div style={styles.empty}>Aucun taux horaire configuré pour le moment.</div>:<div style={styles.planList}>{gradeRates.filter((rate,index,all)=>all.findIndex(x=>normalizeAcademicGrade(x.academic_grade)===normalizeAcademicGrade(rate.academic_grade))===index).map(rate=><article key={rate.id} style={styles.planCard}><div style={styles.planTop}><strong>{rate.academic_grade}</strong><strong>{money(rate.hourly_rate_cdf)} CDF / heure</strong></div>{canManage&&<button type="button" style={styles.secondaryButton} onClick={()=>{setRateGrade(rate.academic_grade);setRateAmount(String(rate.hourly_rate_cdf));}}>Modifier ce tarif</button>}</article>)}</div>}
       <div style={{borderTop:'1px solid #e2e8f0',margin:'22px 0'}}/>
+      <h3>Situation familiale — enfants en charge</h3>
+      <p style={styles.planDescription}>Enregistrez les enfants individuellement dans le dossier de chaque membre du personnel. Cette information est strictement informative : elle n’ajoute aucune allocation et ne modifie ni le salaire brut ni le net à payer.</p>
+      <div style={styles.planList}>{staff.map(p=>{
+        const personDependents=dependents.filter(d=>String(d.staff_id)===String(p.id));
+        return <article key={'dependents-'+p.id} style={styles.planCard}>
+          <strong>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</strong>
+          <p style={styles.planDescription}>Enfants en charge enregistrés : <strong>{personDependents.length}</strong></p>
+          {personDependents.length>0?<div style={{display:'grid',gap:6,margin:'8px 0'}}>
+            {personDependents.map(d=><div key={d.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,padding:'7px 9px',background:'#f8fafc',borderRadius:8}}>
+              <span style={{fontSize:13}}>{d.full_name||'Nom non renseigné'}{d.date_of_birth?' · Né(e) le '+new Date(d.date_of_birth+'T00:00:00').toLocaleDateString('fr-FR'):''}</span>
+              {canManage&&<button type="button" disabled={saving} onClick={()=>removeStaffDependent(d)} style={styles.secondaryButton}>Retirer</button>}
+            </div>)}
+          </div>:<p style={styles.planDescription}>Aucun enfant enregistré.</p>}
+          {canManage&&<form onSubmit={e=>addStaffDependent(e,p.id)} style={{display:'grid',gap:8,marginTop:10}}>
+            <input style={styles.textInput} value={newDependent.staff_id===String(p.id)?newDependent.full_name:''}
+              onChange={e=>setNewDependent({staff_id:String(p.id),full_name:e.target.value,date_of_birth:newDependent.staff_id===String(p.id)?newDependent.date_of_birth:''})}
+              placeholder="Nom et prénom de l’enfant (facultatif si date renseignée)"/>
+            <input type="date" style={styles.textInput} value={newDependent.staff_id===String(p.id)?newDependent.date_of_birth:''}
+              onChange={e=>setNewDependent({staff_id:String(p.id),full_name:newDependent.staff_id===String(p.id)?newDependent.full_name:'',date_of_birth:e.target.value})}/>
+            <button type="submit" disabled={saving} style={styles.secondaryButton}>Ajouter un enfant au dossier</button>
+          </form>}
+        </article>;
+      })}</div>
+      <div style={{borderTop:'1px solid #e2e8f0',margin:'22px 0'}}/>
       <h3>Rémunération du personnel</h3><p style={styles.planDescription}>Pour les paiements à l’heure, le taux est automatiquement repris du barème défini par l’établissement selon le grade académique. Le salaire mensuel fixe reste configurable agent par agent.</p>
       <div style={styles.planList}>{staff.map(p=>{const x=settings[String(p.id)]||{};return <article key={p.id} style={styles.planCard}>
         <strong>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</strong><p style={styles.planDescription}>{p.academic_grade||p.fonction||'Personnel'} · {money(hours[String(p.id)]||0)} heure(s) prestée(s) ce mois</p>
@@ -2317,7 +2352,7 @@ function PayrollWorkspace({ profile }) {
     {activeTab==='deductions'&&<div><h3>Rubriques de retenues propres à l’établissement</h3><p style={styles.planDescription}>Aucun montant ni taux n’est imposé par Mr-pen. Chaque école crée ses propres rubriques et leurs règles de calcul.</p>
       {canManage&&<form onSubmit={addRule} style={styles.planCard}><div style={styles.formGrid}>
         <div style={styles.field}><label style={styles.label}>Nom de la rubrique</label><input style={styles.textInput} value={newRule.label} onChange={e=>setNewRule(v=>({...v,label:e.target.value}))} placeholder="Ex. Mutualité, IPR, Fête..." required/></div>
-        <div style={styles.field}><label style={styles.label}>Mode de calcul</label><select style={styles.textInput} value={newRule.rule_type} onChange={e=>setNewRule(v=>({...v,rule_type:e.target.value}))}><option value="fixed">Montant fixe mensuel</option><option value="per_child">Montant par enfant</option><option value="percent">Pourcentage</option></select></div>
+        <div style={styles.field}><label style={styles.label}>Mode de calcul</label><select style={styles.textInput} value={newRule.rule_type} onChange={e=>setNewRule(v=>({...v,rule_type:e.target.value}))}><option value="fixed">Montant fixe mensuel</option><option value="percent">Pourcentage</option></select></div>
         {newRule.rule_type!=='percent'?<div style={styles.field}><label style={styles.label}>Montant (CDF)</label><input type="number" min="0" step="0.01" style={styles.textInput} value={newRule.amount} onChange={e=>setNewRule(v=>({...v,amount:e.target.value}))} required/></div>:<><div style={styles.field}><label style={styles.label}>Pourcentage (%)</label><input type="number" min="0" step="0.0001" style={styles.textInput} value={newRule.percentage} onChange={e=>setNewRule(v=>({...v,percentage:e.target.value}))} required/></div><div style={styles.field}><label style={styles.label}>Base de calcul</label><select style={styles.textInput} value={newRule.calculation_base} onChange={e=>setNewRule(v=>({...v,calculation_base:e.target.value}))}><option value="gross">Total brut</option><option value="salary">Salaire hors prime</option></select></div></>}
       </div><button disabled={saving} style={styles.primaryButton}>Ajouter cette retenue</button></form>}
       <h3 style={{marginTop:24}}>Prêts, avances et autres retenues individuelles</h3>
@@ -2332,7 +2367,7 @@ function PayrollWorkspace({ profile }) {
       {staffDeductions.length===0?<div style={styles.empty}>Aucun prêt, avance ou autre retenue individuelle pour ce mois.</div>:<div style={styles.planList}>{staffDeductions.map(d=><article key={d.id} style={styles.planCard}><strong>{staff.find(p=>String(p.id)===String(d.staff_id))?.nom||'Agent'} — {d.label}</strong><p style={styles.planDescription}>{d.category==='pret'?'Prêt':d.category==='avance'?'Avance':'Autre'} · {money(d.amount)} CDF · {d.note||'Sans observation'}</p>{canManage&&<button type="button" onClick={()=>removeStaffDeduction(d)} style={styles.secondaryButton}>Supprimer</button>}</article>)}</div>}
       <h3 style={{marginTop:24}}>Retenues générales de l’établissement</h3>
       <div style={styles.planList}>{rules.map(rule=><article key={rule.id} style={styles.planCard}><div style={styles.planTop}><strong>{rule.label}</strong><span style={rule.is_active?styles.activeBadge:styles.inactiveBadge}>{rule.is_active?'Active':'Désactivée'}</span></div>
-        <p style={styles.planDescription}>{rule.rule_type==='fixed'?'Montant fixe : '+money(rule.amount)+' CDF':rule.rule_type==='per_child'?'Par enfant : '+money(rule.amount)+' CDF':'Pourcentage : '+rule.percentage+' % sur '+(rule.calculation_base==='salary'?'le salaire':'le total brut')}</p>
+        <p style={styles.planDescription}>{rule.rule_type==='fixed'?'Montant fixe : '+money(rule.amount)+' CDF':rule.rule_type==='per_child'?'Ancienne règle par enfant — non appliquée':'Pourcentage : '+rule.percentage+' % sur '+(rule.calculation_base==='salary'?'le salaire':'le total brut')}</p>
         {canManage&&<button type="button" onClick={()=>toggleRule(rule)} style={styles.secondaryButton}>{rule.is_active?'Désactiver':'Réactiver'}</button>}</article>)}</div>
     </div>}
     {activeTab==='primes'&&<div><h3>Primes décidées par le chef d’établissement</h3><p style={styles.planDescription}>Les primes ne sont jamais attribuées automatiquement. Le chef d’établissement choisit le bénéficiaire, le montant et le motif pour le mois choisi.</p>
