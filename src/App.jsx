@@ -941,7 +941,7 @@ function ReportCardSummary({ marks=[] }) {
   </article>)}</div>;
 }
 
-function BulletinWorkspace({ profile, readOnly = false }) {
+function BulletinWorkspace({ profile }) {
   const [classes,setClasses]=useState([]);
   const [classId,setClassId]=useState('');
   const [students,setStudents]=useState([]);
@@ -960,7 +960,7 @@ function BulletinWorkspace({ profile, readOnly = false }) {
   async function loadClasses(){
     setLoading(true);setError('');
     const [classesResult,schoolResult]=await Promise.all([
-      supabase.from('classes').select('id,name,grade,section,option,school_year_id').eq('school_uuid',profile.school_id).order('name'),
+      supabase.from('classes').select('id,name,grade,section,option,school_year_id,level_type').eq('school_uuid',profile.school_id).order('name'),
       supabase.from('schools').select('name,logo_url,address').eq('school_uuid',profile.school_id).maybeSingle()
     ]);
     const err=classesResult.error;
@@ -1008,6 +1008,7 @@ function BulletinWorkspace({ profile, readOnly = false }) {
   const selectedClass=classes.find(x=>String(x.id)===classId);
   const selectedMarks=marks.filter(x=>(x.term||'Période non précisée')===term);
   const className=selectedClass?.name||'Classe';
+  const readOnly=(profile.role==='chef_etablissement'&&selectedClass?.level_type==='secondaire')||(profile.role==='directeur_etudes'&&selectedClass?.level_type!=='secondaire');
   const decisionFor=st=>decisions.find(x=>x.student_id===st.id&&x.term===term);
   const draftFor=st=>drafts[String(st.id)+'|'+term]||{
     decision:'',conduct:'',general_appreciation:'',head_comment:'',is_published:false
@@ -2735,7 +2736,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
     ...(canViewPersonnel ? [{ id: 'personnel', title: profile.role === 'directeur_etudes' ? 'Demande de recrutement' : 'Gestion des enseignants et du personnel', description: profile.role === 'directeur_etudes' ? 'Signaler un besoin de recrutement au Chef d’établissement' : 'Gérer le personnel et traiter les demandes de recrutement', icon: Users }] : []),
     ...(canManageAcademics ? [{ id: 'assignments', title: 'Affectation des enseignants', description: 'Affecter les enseignants aux classes et aux cours', icon: GraduationCap }] : []),
     ...(canManageAcademics ? [{ id: 'timetable', title: 'Emploi du temps', description: 'Construire les horaires par classe et éviter les conflits', icon: CalendarDays }] : []),
-    ...(profile.role === 'directeur_etudes' ? [{ id: 'grades', title: 'Évaluations et notes', description: 'Suivre les saisies, recevoir et corriger les résultats transmis par les enseignants', icon: BookOpen }] : []),
+    ...(['directeur_etudes','chef_etablissement'].includes(profile.role) ? [{ id: 'grades', title: 'Évaluations et notes', description: profile.role === 'directeur_etudes' ? 'Suivre les saisies et publier les résultats du secondaire' : 'Suivre les saisies et publier les résultats du primaire', icon: BookOpen }] : []),
     ...(['directeur_etudes','chef_etablissement'].includes(profile.role) ? [{ id: 'bulletins', title: 'Bulletins et moyennes', description: profile.role === 'directeur_etudes' ? 'Vérifier et publier les bulletins officiels par période' : 'Consulter les résultats officiels publiés par la direction', icon: ClipboardList }] : []),
     ...(canViewServiceBook ? [{ id: 'service_book', title: 'Cahier de suivi des prestations', description: 'Enregistrer les présences et les heures réellement prestées', icon: ClipboardList }] : []),
     ...(canViewSchoolFinance ? [{ id: 'school_finance', title: profile.role === 'percepteur' ? 'Espace perception' : profile.role === 'comptable' ? 'Comptabilité et contrôle des remises' : 'Comptabilité scolaire', description: profile.role === 'percepteur' ? 'Encaisser les frais, imprimer les reçus et transmettre les fonds au comptable' : profile.role === 'comptable' ? 'Contrôler les recettes, confirmer les remises et imprimer les rapports financiers' : 'Superviser les recettes, les validations et les rapports financiers', icon: Wallet }] : []),
@@ -2898,8 +2899,8 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
         {activeSection === 'personnel' && canViewPersonnel && (profile.role === 'directeur_etudes' ? <TeacherRecruitmentRequests profile={profile} /> : <><StaffManagement profile={profile} /><RecruitmentRequestReview profile={profile} /></>)}
         {activeSection === 'assignments' && canManageAcademics && <TeacherAssignments profile={profile} />}
         {activeSection === 'timetable' && canManageAcademics && <ClassTimetable profile={profile} />}
-        {activeSection === 'grades' && profile.role === 'directeur_etudes' && <AssessmentWorkspace profile={profile} />}
-        {activeSection === 'bulletins' && ['directeur_etudes','chef_etablissement'].includes(profile.role) && <BulletinWorkspace profile={profile} readOnly={profile.role === 'chef_etablissement'} />}
+        {activeSection === 'grades' && ['directeur_etudes','chef_etablissement'].includes(profile.role) && <AssessmentWorkspace profile={profile} />}
+        {activeSection === 'bulletins' && ['directeur_etudes','chef_etablissement'].includes(profile.role) && <BulletinWorkspace profile={profile} />}
         {activeSection === 'service_book' && canViewServiceBook && <TeacherServiceBook profile={profile} />}
         {activeSection === 'promoter_overview' && ['promoteur','chef_etablissement','percepteur','comptable','institution_account'].includes(profile.role) && <PromoterOverviewWorkspace profile={profile} />}
         {activeSection === 'school_finance' && canViewSchoolFinance && <SchoolFinanceWorkspace profile={profile} />}
