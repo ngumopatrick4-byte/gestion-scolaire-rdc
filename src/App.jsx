@@ -986,10 +986,7 @@ function calculateReportCards(marks=[]) {
     }));
     const total=rows.reduce((sum,row)=>sum+row.total,0);
     const maximum=rows.reduce((sum,row)=>sum+row.maximum,0);
-    const validPercentages=rows.map(row=>row.percentage).filter(value=>Number.isFinite(value));
-    const general=validPercentages.length
-      ?validPercentages.reduce((sum,value)=>sum+value,0)/validPercentages.length
-      :null;
+    const general=maximum>0?(total/maximum)*100:null;
     return {term,subjects:rows,total,maximum,general};
   }).sort((a,b)=>a.term.localeCompare(b.term,'fr'));
 }
@@ -1078,7 +1075,7 @@ function PublishedReportCards({ studentId, schoolUuid, studentName, marks=[] }) 
         <thead><tr><th style={{textAlign:'left',padding:7,borderBottom:'1px solid #dbe3ee'}}>Matière</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Total attendu</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Total obtenu</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Résultat (%)</th></tr></thead>
         <tbody>{calculated.subjects.map(row=><tr key={row.subject}><td style={{padding:7,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.maximum.toFixed(2)}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.total.toFixed(2)}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.percentage.toFixed(2)+' %'}</td></tr>)}
         <tr><td style={{padding:7,borderTop:'2px solid #cbd5e1'}}><strong>TOTAL GÉNÉRAL</strong></td><td style={{textAlign:'right',padding:7,borderTop:'2px solid #cbd5e1'}}><strong>{calculated.maximum.toFixed(2)}</strong></td><td style={{textAlign:'right',padding:7,borderTop:'2px solid #cbd5e1'}}><strong>{calculated.total.toFixed(2)}</strong></td><td style={{textAlign:'right',padding:7,borderTop:'2px solid #cbd5e1'}}>—</td></tr></tbody>
-      </table><p style={styles.planDescription}>Moyenne générale (moyenne simple des pourcentages des matières) : <strong>{calculated.general===null?'—':calculated.general.toFixed(2)+' %'}</strong></p>
+      </table><p style={styles.planDescription}>Moyenne générale (total obtenu ÷ total maximum) : <strong>{calculated.general===null?'—':calculated.general.toFixed(2)+' %'}</strong></p>
       <p style={styles.planDescription}><strong>Place en classe :</strong> {report.class_rank?`${report.class_rank}e / ${report.class_size||'—'}`:'Non enregistrée'}</p></div>:<p style={styles.planDescription}>Aucune note publiée pour cette période.</p>}
       <p style={styles.planDescription}><strong>Décision :</strong> {report.decision}</p>
       {report.conduct&&<p style={styles.planDescription}><strong>Conduite :</strong> {report.conduct}</p>}
@@ -1101,7 +1098,7 @@ function ReportCardSummary({ marks=[] }) {
       <tbody>{report.subjects.map(row=><tr key={row.subject}><td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'center',padding:8,borderBottom:'1px solid #edf1f6'}}>{row.count}</td><td style={{textAlign:'right',padding:8,borderBottom:'1px solid #edf1f6'}}>{row.total.toFixed(2)} / {row.maximum.toFixed(2)}</td><td style={{textAlign:'right',padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700}}>{row.percentage.toFixed(2)+' %'}</td></tr>)}</tbody>
     </table></div>
     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginTop:12,padding:12,background:'#eef4fb',borderRadius:10}}>
-      <strong>Moyenne générale des matières notées</strong><strong style={{fontSize:20,color:'#123b70'}}>{report.general===null?'—':report.general.toFixed(2)+' / 20'}</strong>
+      <strong>Moyenne générale (total obtenu ÷ total maximum)</strong><strong style={{fontSize:20,color:'#123b70'}}>{report.general===null?'—':report.general.toFixed(2)+' %'}</strong>
     </div>
     <p style={styles.planDescription}>Calcul provisoire à partir des évaluations publiées. Ce relevé ne remplace pas le bulletin officiel validé par la direction.</p>
   </article>)}</div>;
