@@ -2622,9 +2622,11 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
   const canManageAcademics = ['chef_etablissement', 'prefet_etudes', 'directeur_etudes'].includes(profile.role);
   const canViewServiceBook = ['chef_etablissement', 'prefet_etudes', 'directeur_etudes'].includes(profile.role);
   const canViewParents = ['chef_etablissement', 'prefet_etudes', 'directeur_etudes', 'charge_discipline'].includes(profile.role);
+  const canViewDiscipline = ['chef_etablissement','prefet_etudes','directeur_etudes','charge_discipline','enseignant'].includes(profile.role);
   const schoolSections = [
     ...(['promoteur','comptable','chef_etablissement','percepteur'].includes(profile.role) ? [{ id: 'promoter_overview', title: profile.role === 'promoteur' ? 'Vue générale de l’établissement' : 'Aperçu général des frais scolaires', description: profile.role === 'promoteur' ? 'Suivre les effectifs, le personnel, les classes et les indicateurs financiers' : 'Consulter les effectifs, les frais attendus, les paiements reçus et les soldes restant dus, sans enregistrer de versement depuis cet aperçu', icon: LayoutGrid }] : []),
     ...(canViewParents ? [{ id: 'parents', title: 'Parents et responsables d’élèves', description: 'Consulter les parents et les enfants rattachés', icon: Users }] : []),
+    ...(canViewDiscipline ? [{ id: 'discipline', title: profile.role === 'enseignant' ? 'Discipline de ma classe' : 'Discipline scolaire', description: profile.role === 'enseignant' ? 'Signaler et suivre les incidents de votre classe au primaire' : 'Enregistrer les incidents, suivre les dossiers et transmettre les cas graves à la direction', icon: ClipboardList }] : []),
     ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
     ...(canManageAcademics ? [{ id: 'students', title: 'Gestion des élèves', description: 'Inscrire, rechercher et suivre les élèves', icon: Users }] : []),
     ...(canViewPersonnel ? [{ id: 'personnel', title: profile.role === 'directeur_etudes' ? 'Demande de recrutement' : 'Gestion des enseignants et du personnel', description: profile.role === 'directeur_etudes' ? 'Signaler un besoin de recrutement au Chef d’établissement' : 'Gérer le personnel et traiter les demandes de recrutement', icon: Users }] : []),
@@ -2786,6 +2788,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
           <div style={styles.planList}>{payments.map(p=><article key={p.id} style={styles.planCard}><div style={styles.planTop}><h3>{Number(p.amount).toLocaleString('fr-FR')} {p.currency}</h3><span style={p.status==='confirmed'?styles.activeBadge:p.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{label(p.status)}</span></div><p style={styles.planDescription}>Mode : {p.payment_method} · Référence : {p.transaction_reference || 'Non fournie'}</p><p style={styles.planDescription}>Date : {new Date(p.created_at).toLocaleString('fr-FR')}</p></article>)}</div>}
         </section>}
         {activeSection === 'parents' && canViewParents && <ParentsManagement profile={profile} />}
+        {activeSection === 'discipline' && canViewDiscipline && <DisciplineWorkspace profile={profile} />}
         {activeSection === 'team' && canManageTeam && <UserManagement profile={profile} />}
         {activeSection === 'academics' && canManageAcademics && <AcademicManagement profile={profile} />}
         {activeSection === 'students' && canManageAcademics && <StudentManagement profile={profile} />}
@@ -5131,6 +5134,122 @@ function RecruitmentRequestReview({ profile }) {
         </article>)}</div>}
     </section>
   );
+}
+
+
+function DisciplineWorkspace({ profile }) {
+  const isTeacher = profile.role === 'enseignant';
+  const isCharge = profile.role === 'charge_discipline';
+  const canDecide = ['chef_etablissement','prefet_etudes'].includes(profile.role);
+  const [students, setStudents] = useState([]);
+  const [classes, setClasses] = useState([]);
+  const [incidents, setIncidents] = useState([]);
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [studentId, setStudentId] = useState('');
+  const [classId, setClassId] = useState('');
+  const [incidentDate, setIncidentDate] = useState(new Date().toISOString().slice(0,10));
+  const [description, setDescription] = useState('');
+  const [severity, setSeverity] = useState('ordinary');
+  const [measure, setMeasure] = useState('observation');
+  const [decision, setDecision] = useState({});
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const allowedClasses = classes.filter(c => isTeacher ? c.level_type === 'primaire' :
+    isCharge ? ['secondaire','education_base'].includes(c.level_type) : true);
+
+  async function loadData() {
+    setLoading(true); setError('');
+    const [s, cl, inc] = await Promise.all([
+      supabase.from('students').select('id,matricule,nom,post_nom,prenom,classe_id').eq('school_uuid',profile.school_id).order('nom'),
+      supabase.from('classes').select('id,name,level_type,grade,section,option').eq('school_uuid',profile.school_id).order('name'),
+      supabase.from('discipline_incidents').select('id,student_id,class_id,reported_by,incident_date,description,severity,measure,status,direction_decision,created_at').eq('school_uuid',profile.school_id).order('created_at',{ascending:false}).limit(200)
+    ]);
+    if (s.error || cl.error || inc.error) setError((s.error || cl.error || inc.error).message);
+    else { setStudents(s.data || []); setClasses(cl.data || []); setIncidents(inc.data || []); }
+    setLoading(false);
+  }
+  useEffect(() => { loadData(); }, [profile.school_id]);
+
+  const studentName = id => {
+    const s = students.find(x => String(x.id) === String(id));
+    return s ? [s.nom,s.post_nom,s.prenom].filter(Boolean).join(' ') : 'Élève';
+  };
+  const className = id => classes.find(x => String(x.id) === String(id))?.name || 'Classe non précisée';
+  const visibleIncidents = incidents.filter(x => {
+    if (isTeacher || isCharge) return x.reported_by === profile.id;
+    return true;
+  }).filter(x => !search || (studentName(x.student_id)+' '+x.description+' '+className(x.class_id)).toLowerCase().includes(search.toLowerCase()));
+  const ordinaryCount = visibleIncidents.filter(x => x.severity === 'ordinary').length;
+  const seriousCount = visibleIncidents.filter(x => x.severity === 'serious' || x.status === 'referred').length;
+  const pendingCount = visibleIncidents.filter(x => x.status === 'referred').length;
+
+  async function saveIncident(e) {
+    e.preventDefault();
+    if (!studentId || !classId || !description.trim()) { setError('Sélectionnez l’élève, la classe et décrivez les faits.'); return; }
+    setSaving(true); setError(''); setNotice('');
+    const payload = { school_uuid:profile.school_id, student_id:Number(studentId), class_id:Number(classId), reported_by:profile.id,
+      incident_date:incidentDate, description:description.trim(), severity,
+      measure:severity === 'serious' ? 'referred_to_direction' : measure,
+      status:severity === 'serious' ? 'referred' : 'recorded' };
+    const { error: saveError } = await supabase.from('discipline_incidents').insert(payload);
+    if (saveError) setError(saveError.message);
+    else { setNotice(severity === 'serious' ? 'Incident enregistré et transmis à la direction.' : 'Incident enregistré.'); setStudentId(''); setClassId(''); setDescription(''); setSeverity('ordinary'); setMeasure('observation'); await loadData(); }
+    setSaving(false);
+  }
+  async function saveDecision(item) {
+    const value = decision[item.id];
+    if (!value?.trim()) { setError('Saisissez la décision de la direction.'); return; }
+    const { error: updateError } = await supabase.from('discipline_incidents').update({direction_decision:value.trim(),direction_decided_by:profile.id,direction_decided_at:new Date().toISOString(),status:'decided'}).eq('id',item.id);
+    if (updateError) setError(updateError.message);
+    else { setNotice('Décision de la direction enregistrée.'); await loadData(); }
+  }
+  const tabs = [
+    ['dashboard','Tableau de bord'],
+    ['new','Enregistrer un incident'],
+    ['files','Dossiers disciplinaires'],
+    ['measures','Mesures disciplinaires'],
+    ['direction','Cas transmis à la direction'],
+    ['reports','Rapports']
+  ];
+  return <section style={styles.panel}>
+    <div style={styles.panelHeader}><div><h2>Discipline scolaire</h2><p style={styles.planDescription}>{isTeacher ? 'Primaire : gestion des incidents dans votre classe.' : isCharge ? 'Secondaire : suivi disciplinaire et transmission des cas graves.' : 'Suivi et décisions disciplinaires de l’établissement.'}</p></div></div>
+    <div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'12px 0 18px'}}>
+      {tabs.filter(([id]) => !isTeacher || ['dashboard','new','files','measures'].includes(id)).map(([id,label])=><button key={id} type="button" onClick={()=>setActiveTab(id)} style={activeTab===id?styles.primaryButton:styles.secondaryButton}>{label}</button>)}
+    </div>
+    {error && <p style={{color:'#b42318'}}>{error}</p>}{notice && <p style={{color:'#087653'}}>{notice}</p>}
+    {loading ? <p>Chargement des dossiers...</p> : <>
+      {activeTab === 'dashboard' && <div style={styles.planList}>
+        <article style={styles.planCard}><h3>{visibleIncidents.length}</h3><p style={styles.planDescription}>Incidents enregistrés</p></article>
+        <article style={styles.planCard}><h3>{ordinaryCount}</h3><p style={styles.planDescription}>Incidents ordinaires</p></article>
+        <article style={styles.planCard}><h3>{seriousCount}</h3><p style={styles.planDescription}>Cas graves / transmis</p></article>
+        <article style={styles.planCard}><h3>{pendingCount}</h3><p style={styles.planDescription}>En attente de décision</p></article>
+      </div>}
+      {activeTab === 'new' && <form onSubmit={saveIncident} style={styles.form}>
+        <div style={styles.field}><label style={styles.label}>Classe</label><select style={styles.textInput} value={classId} onChange={e=>{setClassId(e.target.value);setStudentId('');}} required><option value="">Choisir une classe</option>{allowedClasses.map(c=><option key={c.id} value={c.id}>{c.name} · {c.level_type}</option>)}</select></div>
+        <div style={styles.field}><label style={styles.label}>Élève</label><select style={styles.textInput} value={studentId} onChange={e=>setStudentId(e.target.value)} required><option value="">Choisir un élève</option>{students.filter(s=>!classId || String(s.classe_id)===String(classId)).map(s=><option key={s.id} value={s.id}>{[s.nom,s.post_nom,s.prenom].filter(Boolean).join(' ')} · {s.matricule || 'Sans matricule'}</option>)}</select></div>
+        <div style={styles.field}><label style={styles.label}>Date</label><input style={styles.textInput} type="date" value={incidentDate} onChange={e=>setIncidentDate(e.target.value)} required /></div>
+        <div style={styles.field}><label style={styles.label}>Description des faits</label><textarea style={styles.textInput} rows="4" value={description} onChange={e=>setDescription(e.target.value)} placeholder="Décrivez objectivement les faits..." required /></div>
+        <div style={styles.field}><label style={styles.label}>Gravité</label><select style={styles.textInput} value={severity} onChange={e=>setSeverity(e.target.value)}><option value="ordinary">Incident ordinaire</option><option value="serious">Cas grave — transmettre à la direction</option></select></div>
+        {severity === 'ordinary' && <div style={styles.field}><label style={styles.label}>Mesure prise</label><select style={styles.textInput} value={measure} onChange={e=>setMeasure(e.target.value)}><option value="observation">Observation</option><option value="verbal_warning">Avertissement verbal</option><option value="written_warning">Avertissement écrit</option><option value="parent_meeting">Convocation du parent</option></select></div>}
+        <button type="submit" disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer l’incident'}</button>
+      </form>}
+      {['files','measures','direction','reports'].includes(activeTab) && <div style={styles.field}><label style={styles.label}>Rechercher un élève ou un incident</label><input style={styles.textInput} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nom, classe ou description..." /></div>}
+      {['files','measures','direction','reports'].includes(activeTab) && <div style={styles.planList}>
+        {visibleIncidents.filter(x=>activeTab==='direction'?x.status==='referred':activeTab==='measures'?!!x.measure:activeTab==='reports'?true:true).map(item=><article key={item.id} style={styles.planCard}>
+          <div style={styles.planTop}><strong>{studentName(item.student_id)}</strong><span style={item.severity==='serious'?styles.pendingBadge:styles.activeBadge}>{item.severity==='serious'?'Cas grave':'Ordinaire'}</span></div>
+          <p style={styles.planDescription}>{className(item.class_id)} · {new Date(item.incident_date+'T00:00:00').toLocaleDateString('fr-FR')}</p>
+          <p>{item.description}</p><p style={styles.planDescription}>Mesure : {item.measure || 'À déterminer'} · Statut : {item.status}</p>
+          {item.direction_decision && <p><strong>Décision :</strong> {item.direction_decision}</p>}
+          {canDecide && item.status==='referred' && <><textarea style={styles.textInput} rows="2" value={decision[item.id]||''} onChange={e=>setDecision(v=>({...v,[item.id]:e.target.value}))} placeholder="Décision du Chef / Préfet..." /><button type="button" style={styles.primaryButton} onClick={()=>saveDecision(item)}>Enregistrer la décision</button></>}
+        </article>)}
+        {visibleIncidents.filter(x=>activeTab==='direction'?x.status==='referred':activeTab==='measures'?!!x.measure:true).length===0 && <div style={styles.empty}>Aucun dossier pour le moment.</div>}
+      </div>}
+    </>}
+  </section>;
 }
 
 
