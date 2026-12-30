@@ -697,14 +697,42 @@ function PedagogicalDocumentsWorkspace({ profile }) {
       .eq('school_uuid',profile.school_id).order('document_name');
     if(rowsError){setError('Chargement des documents impossible : '+rowsError.message);setLoading(false);return;}
     let names={};
-    if(!isTeacher && rows?.length){
-      const {data:people,error:peopleError}=await supabase.from('staff')
-        .select('id,nom,post_nom,prenom,matricule').eq('school_uuid',profile.school_id).ilike('fonction','enseignant');
-      if(peopleError){setError('Chargement des noms des enseignants impossible : '+peopleError.message);setLoading(false);return;}
-      (people||[]).forEach(person=>names[String(person.id)]=[person.nom,person.post_nom,person.prenom].filter(Boolean).join(' ')||person.matricule||'Enseignant');
+    let visibleRows=rows||[];
+    if(!isTeacher && visibleRows.length){
+      const [peopleResult,schoolResult]=await Promise.all([
+        supabase.from('staff').select('id,nom,post_nom,prenom,matricule')
+          .eq('school_uuid',profile.school_id).ilike('fonction','enseignant'),
+        supabase.from('schools').select('school_type').eq('school_uuid',profile.school_id).maybeSingle()
+      ]);
+      if(peopleResult.error||schoolResult.error){setError('Chargement des informations de contrôle impossible : '+(peopleResult.error||schoolResult.error).message);setLoading(false);return;}
+      const people=peopleResult.data||[];
+      people.forEach(person=>names[String(person.id)]=[person.nom,person.post_nom,person.prenom].filter(Boolean).join(' ')||person.matricule||'Enseignant');
+      const schoolType=schoolResult.data?.school_type||'complexe';
+      if(schoolType==='primaire' && profile.role!=='chef_etablissement') visibleRows=[];
+      else if(schoolType==='secondaire' && profile.role!=='directeur_etudes') visibleRows=[];
+      else if(schoolType==='complexe'){
+        const staffIds=people.map(person=>person.id);
+        if(staffIds.length){
+          const {data:assignments,error:assignmentError}=await supabase.from('teacher_assignments')
+            .select('staff_id,class_id').eq('school_uuid',profile.school_id).eq('is_active',true).in('staff_id',staffIds);
+          if(assignmentError){setError('Chargement des affectations pédagogiques impossible : '+assignmentError.message);setLoading(false);return;}
+          const classIds=[...new Set((assignments||[]).map(item=>item.class_id))];
+          const {data:classes,error:classError}=classIds.length
+            ?await supabase.from('classes').select('id,level_type').eq('school_uuid',profile.school_id).in('id',classIds)
+            :{data:[],error:null};
+          if(classError){setError('Chargement des niveaux de classe impossible : '+classError.message);setLoading(false);return;}
+          const levelByClass=new Map((classes||[]).map(item=>[String(item.id),item.level_type]));
+          const expectedLevel=profile.role==='chef_etablissement'?'primaire':'secondaire';
+          const eligibleStaff=new Set((assignments||[]).filter(item=>{
+            const level=levelByClass.get(String(item.class_id));
+            return expectedLevel==='primaire'?level==='primaire':level==='secondaire'||level==='education_base';
+          }).map(item=>String(item.staff_id)));
+          visibleRows=visibleRows.filter(row=>eligibleStaff.has(String(row.staff_id)));
+        }else visibleRows=[];
+      }
     }
     setStaffMap(names);
-    setDocuments(isTeacher?(rows||[]).filter(row=>String(row.staff_id)===String(ownStaffId)):(rows||[]));
+    setDocuments(isTeacher?visibleRows.filter(row=>String(row.staff_id)===String(ownStaffId)):visibleRows);
     const nextStatus={},nextObs={};
     (rows||[]).forEach(row=>{nextStatus[row.id]=row.validation_status;nextObs[row.id]=row.director_observation||'';});
     setStatuses(nextStatus);setObservations(nextObs);setLoading(false);
