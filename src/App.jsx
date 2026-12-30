@@ -608,7 +608,7 @@ function TeacherClassesWorkspace({ profile }) {
               <p style={styles.planDescription}>Matricule : {st.matricule||'Non attribué'} · {st.sexe||'Sexe non renseigné'}</p>
             </button>
             {opened && <div style={{marginTop:12,borderTop:'1px solid #e2e8f0',paddingTop:10}}>
-              <p style={styles.planDescription}><strong>Date de naissance :</strong> {st.date_naissance?formatDate(st.date_naissance):'Non renseignée'}</p>
+              <p style={styles.planDescription}><strong>Date de naissance :</strong> {st.date_naissance?formatPaymentDate(st.date_naissance):'Non renseignée'}</p>
               <p style={styles.planDescription}><strong>Lieu de naissance :</strong> {st.lieu_naissance||'Non renseigné'}</p>
               <p style={styles.planDescription}><strong>Adresse :</strong> {st.adresse||'Non renseignée'}</p>
               <p style={styles.planDescription}><strong>Téléphone :</strong> {st.telephone||'Non renseigné'}</p>
