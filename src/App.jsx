@@ -399,15 +399,19 @@ function TeacherGradingSheetWorkspace({ profile }) {
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const sheetRequest=useRef(0);
+  const assignmentRequest=useRef(0);
 
   async function loadAssignments(){
+    const requestId=++assignmentRequest.current;
     setLoading(true);setError('');
     const [peopleResult,schoolResult]=await Promise.all([
       teacherStaffQuery(profile, 'id'),
       supabase.from('schools').select('name,logo_url').eq('school_uuid',profile.school_id).maybeSingle()
     ]);
-    if(peopleResult.error||!peopleResult.data?.length||peopleResult.data.length!==1){
+    if(requestId!==assignmentRequest.current)return;
+    if(peopleResult.error||schoolResult.error||!peopleResult.data?.length||peopleResult.data.length!==1){
       setError(peopleResult.error?'Chargement du dossier enseignant impossible : '+peopleResult.error.message:
+        schoolResult.error?'Chargement de l’établissement impossible : '+schoolResult.error.message:
         peopleResult.data?.length>1?'Plusieurs fiches enseignant utilisent cette adresse.':
         'Aucun dossier enseignant actif ne correspond à votre compte.');
       setLoading(false);return;
@@ -419,6 +423,7 @@ function TeacherGradingSheetWorkspace({ profile }) {
       supabase.from('classes').select('id,name,school_year_id').eq('school_uuid',profile.school_id),
       supabase.from('subjects').select('id,name').eq('school_uuid',profile.school_id)
     ]);
+    if(requestId!==assignmentRequest.current)return;
     const failed=[ar,cr,sr].find(x=>x.error);
     if(failed){setError('Chargement des affectations impossible : '+failed.error.message);setLoading(false);return;}
     const classes=new Map((cr.data||[]).map(x=>[String(x.id),x]));
@@ -453,7 +458,7 @@ function TeacherGradingSheetWorkspace({ profile }) {
     const ids=(enrollmentResult.data||[]).map(x=>x.student_id);
     const [studentResult,markResult]=await Promise.all([
       ids.length?supabase.from('students').select('id,matricule,nom,post_nom,prenom')
-        .eq('school_uuid',profile.school_id).in('id',ids).order('nom'):{data:[],error:null},
+        .eq('school_uuid',profile.school_id).in('id',ids).order('nom').order('post_nom').order('prenom'):{data:[],error:null},
       assessmentResult.data?.length?supabase.from('student_marks')
         .select('assessment_id,student_id,score').eq('school_uuid',profile.school_id)
         .in('assessment_id',assessmentResult.data.map(x=>x.id)):{data:[],error:null}
