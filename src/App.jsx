@@ -2015,6 +2015,8 @@ function PayrollWorkspace({ profile }) {
   const [schoolIdentity,setSchoolIdentity]=useState({name:'Établissement scolaire',logo_url:''});
   const [settings,setSettings]=useState({});
   const [gradeRates,setGradeRates]=useState([]);
+  const [rateGrade,setRateGrade]=useState('');
+  const [rateAmount,setRateAmount]=useState('');
   const [rules,setRules]=useState([]);
   const [primes,setPrimes]=useState([]);
   const [staffDeductions,setStaffDeductions]=useState([]);
@@ -2139,6 +2141,19 @@ function PayrollWorkspace({ profile }) {
     else setNotice('Paramètres salariaux enregistrés pour cet établissement.');
     setSaving(false);await load();
   }
+  async function savePayrollGradeRate(e){
+    e.preventDefault();if(!canManage)return;
+    const grade=rateGrade.trim(),amount=Number(rateAmount);
+    if(!grade||!Number.isFinite(amount)||amount<=0){setError('Indiquez un grade académique et un tarif horaire positif.');return;}
+    setSaving(true);setError('');setNotice('');
+    const {error:e2}=await supabase.from('teacher_grade_rates').upsert({
+      school_uuid:profile.school_id,academic_grade:grade,hourly_rate_cdf:amount,is_active:true,updated_at:new Date().toISOString()
+    },{onConflict:'school_uuid,academic_grade'});
+    if(e2)setError('Enregistrement du tarif horaire impossible : '+e2.message);
+    else{setNotice('Tarif horaire enregistré pour le grade '+grade+'.');setRateGrade('');setRateAmount('');await load();}
+    setSaving(false);
+  }
+
   async function addRule(e){
     e.preventDefault();if(!canManage)return;
     if(!newRule.label.trim()){setError('Donnez un nom à la rubrique.');return;}
@@ -2255,7 +2270,15 @@ function PayrollWorkspace({ profile }) {
       <button type="button" onClick={()=>setActiveTab('primes')} style={activeTab==='primes'?styles.primaryButton:styles.secondaryButton}>Primes</button>
     </div>
     {loading?<p style={styles.muted}>Chargement des données de paie...</p>:<>
-    {activeTab==='settings'&&<div><h3>Rémunération du personnel</h3><p style={styles.planDescription}>Pour les paiements à l’heure, le taux est automatiquement repris du barème défini par l’établissement selon le grade académique. Le salaire mensuel fixe reste configurable agent par agent.</p>
+    {activeTab==='settings'&&<div><h3>Barème des taux horaires par grade académique</h3>
+      <p style={styles.planDescription}>Le chef d’établissement définit ici le tarif applicable dans son école pour chaque grade. Le barème est propre à cet établissement et sert au calcul des salaires horaires.</p>
+      {canManage&&<form onSubmit={savePayrollGradeRate} style={styles.planCard}><div style={styles.formGrid}>
+        <div style={styles.field}><label style={styles.label}>Grade académique</label><input style={styles.textInput} value={rateGrade} onChange={e=>setRateGrade(e.target.value)} placeholder="Ex. Licencié, Gradué, Diplômé d’État" required/></div>
+        <div style={styles.field}><label style={styles.label}>Tarif par heure (CDF)</label><input type="number" min="1" step="1" style={styles.textInput} value={rateAmount} onChange={e=>setRateAmount(e.target.value)} placeholder="Ex. 3400" required/></div>
+      </div><button type="submit" disabled={saving} style={styles.primaryButton}>Enregistrer le tarif du grade</button></form>}
+      {gradeRates.length===0?<div style={styles.empty}>Aucun taux horaire configuré pour le moment.</div>:<div style={styles.planList}>{gradeRates.map(rate=><article key={rate.id} style={styles.planCard}><div style={styles.planTop}><strong>{rate.academic_grade}</strong><strong>{money(rate.hourly_rate_cdf)} CDF / heure</strong></div>{canManage&&<button type="button" style={styles.secondaryButton} onClick={()=>{setRateGrade(rate.academic_grade);setRateAmount(String(rate.hourly_rate_cdf));}}>Modifier ce tarif</button>}</article>)}</div>}
+      <div style={{borderTop:'1px solid #e2e8f0',margin:'22px 0'}}/>
+      <h3>Rémunération du personnel</h3><p style={styles.planDescription}>Pour les paiements à l’heure, le taux est automatiquement repris du barème défini par l’établissement selon le grade académique. Le salaire mensuel fixe reste configurable agent par agent.</p>
       <div style={styles.planList}>{staff.map(p=>{const x=settings[String(p.id)]||{};return <article key={p.id} style={styles.planCard}>
         <strong>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</strong><p style={styles.planDescription}>{p.academic_grade||p.fonction||'Personnel'} · {money(hours[String(p.id)]||0)} heure(s) prestée(s) ce mois</p>
         <div style={styles.formGrid}><div style={styles.field}><label style={styles.label}>Mode de rémunération</label><select disabled={!canManage} style={styles.textInput} value={x.pay_type||'hourly'} onChange={e=>setSettings(v=>({...v,[String(p.id)]:{...v[String(p.id)],pay_type:e.target.value}}))}><option value="hourly">À l’heure</option><option value="fixed">Salaire mensuel fixe</option></select></div>
