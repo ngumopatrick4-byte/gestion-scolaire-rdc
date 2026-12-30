@@ -1051,14 +1051,14 @@ function PublishedReportCards({ studentId, schoolUuid, studentName, marks=[] }) 
     const calculated=calculateReportCards(periodMarks)[0];
     const rows=(calculated?.subjects||[]).map(row=>{
       const app=report.appreciations.find(x=>subjects[String(x.subject_id)]===row.subject);
-      return [row.subject,row.count,row.total.toFixed(2)+' / '+row.maximum.toFixed(2),row.percentage.toFixed(2)+' %',app?.appreciation||'—'];
+      return [row.subject,row.count,row.maximum.toFixed(2),row.total.toFixed(2),row.percentage.toFixed(2)+' %',app?.appreciation||'—'];
     });
-    rows.push(['TOTAL GÉNÉRAL','',calculated?.maximum.toFixed(2)||'—',calculated?.total.toFixed(2)||'—','']);
-    rows.push(['Moyenne générale','','',calculated?.general==null?'—':calculated.general.toFixed(2)+' %',report.class_rank?`Place : ${report.class_rank}e / ${report.class_size||'—'}`:'Place non enregistrée']);
-    rows.push(['Décision de fin de période','','','',report.decision||'—']);
-    rows.push(['Conduite','','','',report.conduct||'—']);
-    rows.push(['Appréciation générale','','','',report.general_appreciation||'—']);
-    rows.push(['Observation de la direction','','','',report.head_comment||'—']);
+    rows.push(['TOTAL GÉNÉRAL','',calculated?.maximum.toFixed(2)||'—',calculated?.total.toFixed(2)||'—','', '']);
+    rows.push(['Moyenne générale','','','',calculated?.general==null?'—':calculated.general.toFixed(2)+' %',report.class_rank?`Place : ${report.class_rank}e / ${report.class_size||'—'}`:'Place non enregistrée']);
+    rows.push(['Décision de fin de période','','','','',report.decision||'—']);
+    rows.push(['Conduite','','','','',report.conduct||'—']);
+    rows.push(['Appréciation générale','','','','',report.general_appreciation||'—']);
+    rows.push(['Observation de la direction','','','','',report.head_comment||'—']);
     printWorkspaceReport({schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',
       title:'Bulletin scolaire officiel',
       subtitle:[studentName,classes[String(report.class_id)],years[String(report.school_year_id)],report.term].filter(Boolean).join(' · '),
