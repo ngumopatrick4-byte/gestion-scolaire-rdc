@@ -115,6 +115,7 @@ export default function App() {
   const [message, setMessage] = useState('');
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [workspaceSchoolId, setWorkspaceSchoolId] = useState(null);
 
   async function handleLogin(e) {
     e.preventDefault();
@@ -198,7 +199,7 @@ export default function App() {
     if (profile.role === 'eleve') {
       return <StudentDashboard profile={profile} onLogout={handleLogout} />;
     }
-    return <SchoolDashboard profile={profile} onLogout={handleLogout} />;
+    return <SchoolDashboard profile={workspaceSchoolId ? { ...profile, school_id: workspaceSchoolId } : profile} onLogout={handleLogout} onSwitchSchool={setWorkspaceSchoolId} />;
   }
 
   return (
@@ -499,6 +500,25 @@ function TeacherGradingSheetWorkspace({ profile }) {
 
 function TeacherDashboard({ profile, onLogout }) {
   const [schoolName, setSchoolName] = useState('');
+  const [availableWorkspaces, setAvailableWorkspaces] = useState([]);
+  useEffect(() => {
+    let cancelled = false;
+    async function loadWorkspaces() {
+      if (!supabase || profile.role !== 'promoteur') return;
+      const { data: memberships, error: membershipError } = await supabase
+        .from('school_memberships').select('school_uuid,role')
+        .eq('user_id', profile.id).eq('is_active', true);
+      if (membershipError) { setError('Chargement des structures autorisées impossible : ' + membershipError.message); return; }
+      const ids = (memberships || []).map(item => item.school_uuid);
+      if (!ids.length) return;
+      const { data: schools, error: schoolsError } = await supabase
+        .from('schools').select('school_uuid,name,school_type').in('school_uuid', ids);
+      if (schoolsError) { setError('Chargement des établissements impossible : ' + schoolsError.message); return; }
+      if (!cancelled) setAvailableWorkspaces(schools || []);
+    }
+    loadWorkspaces();
+    return () => { cancelled = true; };
+  }, [profile.id, profile.role]);
   const [staff, setStaff] = useState(null);
   const [lessons, setLessons] = useState([]);
   const [services, setServices] = useState([]);
@@ -2161,7 +2181,7 @@ function PayrollWorkspace({ profile }) {
   </section>;
 }
 
-function SchoolDashboard({ profile, onLogout }) {
+function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
   const [plans, setPlans] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
   const [payments, setPayments] = useState([]);
@@ -2288,6 +2308,7 @@ function SchoolDashboard({ profile, onLogout }) {
             <p style={styles.eyebrow}>ESPACE DE L’ÉTABLISSEMENT</p>
             <h1 style={styles.pageHeading}>{currentSectionTitle}</h1>
             <p style={styles.welcomeMeta}>{schoolName || 'Votre établissement'} <span style={styles.metaDot}>•</span> Bienvenue {profile.full_name || profile.email}</p>
+            {profile.role === 'promoteur' && availableWorkspaces.length > 1 && <label style={{display:'block',marginTop:10,fontSize:13,fontWeight:700}}>Structure active<select value={profile.school_id} onChange={event => { onSwitchSchool(event.target.value); setActiveSection('menu'); setError(''); setNotice('Espace de travail changé.'); }} style={{display:'block',marginTop:5,padding:'9px 12px',borderRadius:8,border:'1px solid #cbd5e1',background:'#fff',maxWidth:'100%'}}>{availableWorkspaces.map(item => <option key={item.school_uuid} value={item.school_uuid}>{item.name} · {item.school_type}</option>)}</select></label>}
           </div>
           <div style={styles.welcomeIcon}><School size={30} /></div>
         </section>
