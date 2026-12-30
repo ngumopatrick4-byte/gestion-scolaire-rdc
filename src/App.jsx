@@ -64,15 +64,13 @@ function accountRoleLabel(role) {
 }
 
 function teacherStaffQuery(profile, columns = 'id') {
-  let query = supabase.from('staff').select(columns)
-    .eq('school_uuid', profile.school_id).ilike('fonction', 'enseignant').eq('statut', 'actif');
-  if (profile.email) query = query.ilike('email', profile.email);
-  else if (profile.phone) {
-    const variants = [profile.phone];
-    if (profile.phone.startsWith('+243')) variants.push('0' + profile.phone.slice(4));
-    query = query.in('telephone', variants);
-  }
-  return query;
+  // Le compte personnel de l’enseignant est relié à sa fiche du personnel
+  // par staff.profile_id ; ne pas faire de rapprochement par e-mail/téléphone.
+  return supabase.from('staff').select(columns)
+    .eq('school_uuid', profile.school_id)
+    .eq('profile_id', profile.id)
+    .ilike('fonction', 'enseignant')
+    .eq('statut', 'actif');
 }
 
 // Emblème original inspiré des couleurs nationales et du livre scolaire.
