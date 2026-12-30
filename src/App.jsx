@@ -2960,15 +2960,6 @@ function SchoolTypeSettings({ profile }) {
     setPhotoSaving(false);
   }
 
-  async function saveSchoolType(e) {
-    e.preventDefault(); setSaving(true); setError(''); setNotice('');
-    const { error: updateError } = await supabase.from('schools')
-      .update({ school_type: schoolType }).eq('school_uuid', profile.school_id);
-    if (updateError) setError('Modification du type impossible : ' + updateError.message);
-    else { setNotice('Type d’établissement mis à jour.'); await loadSchool(); }
-    setSaving(false);
-  }
-
   const tabButton = (id, label) => (
     <button type="button" onClick={() => { setActiveTab(id); setError(''); setNotice(''); }}
       style={{...styles.secondaryButton, minHeight:42, padding:'9px 13px',
