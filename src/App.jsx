@@ -669,18 +669,23 @@ function TeacherDashboard({ profile, onLogout }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('classes');
+  const teacherLoadRequest = useRef(0);
 
   async function loadTeacherData() {
+    const requestId = ++teacherLoadRequest.current;
     setLoading(true); setError('');
     const { data: school } = await supabase.from('schools').select('name').eq('school_uuid', profile.school_id).maybeSingle();
+    if (requestId !== teacherLoadRequest.current) return;
     if (school?.name) setSchoolName(school.name);
     const { data: people, error: staffError } = await teacherStaffQuery(profile, 'id,matricule,nom,post_nom,prenom,email,telephone,academic_grade');
+    if (requestId !== teacherLoadRequest.current) return;
     if (staffError) { setError('Recherche de votre dossier enseignant impossible : ' + staffError.message); setLoading(false); return; }
     if (!people?.length) { setStaff(null); setLessons([]); setServices([]); setError('Aucun dossier enseignant actif n’est relié à votre compte. Demandez au chef d’établissement de vérifier le rattachement de votre compte à votre fiche du personnel.'); setLoading(false); return; }
     if (people.length > 1) { setError('Plusieurs fiches enseignant utilisent cette adresse. La direction doit corriger les doublons.'); setLoading(false); return; }
     const person = people[0]; setStaff(person);
     const { data: assignments, error: assignmentError } = await supabase.from('teacher_assignments')
       .select('id,class_id,subject_id,weekly_hours').eq('school_uuid', profile.school_id).eq('staff_id', person.id).eq('is_active', true);
+    if (requestId !== teacherLoadRequest.current) return;
     if (assignmentError) { setError('Chargement de vos affectations impossible : ' + assignmentError.message); setLoading(false); return; }
     const ids = (assignments || []).map(a => a.id);
     if (!ids.length) { setLessons([]); setServices([]); setCanTakeAttendance(false); setLoading(false); return; }
@@ -692,6 +697,7 @@ function TeacherDashboard({ profile, onLogout }) {
       supabase.from('class_timetable_entries').select('id,assignment_id,weekday,period_no,start_time,end_time').eq('school_uuid', profile.school_id).in('assignment_id', ids).order('weekday').order('period_no'),
       supabase.from('teacher_daily_services').select('assignment_id,attendance_date,status,hours_worked,observation').eq('school_uuid', profile.school_id).in('assignment_id', ids).order('attendance_date', { ascending: false }).limit(30)
     ]);
+    if (requestId !== teacherLoadRequest.current) return;
     const failed = [classesResult, subjectsResult, timetableResult, serviceResult].find(x => x.error);
     if (failed) { setError('Chargement de votre espace enseignant impossible : ' + failed.error.message); setLoading(false); return; }
     setCanTakeAttendance((classesResult.data || []).some(x => x.level_type === 'primaire'));
