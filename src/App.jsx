@@ -2405,7 +2405,7 @@ function PayrollWorkspace({ profile }) {
             {personDependents.map(d=>{
               const student=enrolledStudents.find(x=>String(x.id)===String(d.student_id));
               const annual=studentFeeCharges.filter(c=>String(c.student_id)===String(d.student_id)).reduce((sum,c)=>sum+Number(c.amount_due||0),0);
-              const paid=studentFeePayments.filter(payment=>studentFeeCharges.some(c=>String(c.id)===String(payment.charge_id)&&String(c.student_id)===String(d.student_id))).reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);
+              const paid=studentFeePayments.filter(payment=>payment.status==='confirmed'&&studentFeeCharges.some(c=>String(c.id)===String(payment.charge_id)&&String(c.student_id)===String(d.student_id))).reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);
               const monthly=Number(d.monthly_amount_cdf||0)>0?Number(d.monthly_amount_cdf):annual/10;
               return <div key={d.id} style={{padding:9,background:'#f8fafc',borderRadius:8}}>
                 <div style={styles.planTop}><strong>{student?.display_name||'Élève non trouvé'}</strong>{canManage&&<button type="button" disabled={saving} onClick={()=>removeStaffDependent(d)} style={styles.secondaryButton}>Retirer</button>}</div>
