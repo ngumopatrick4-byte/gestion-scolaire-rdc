@@ -57,7 +57,7 @@ function formatPaymentDate(value) {
 }
 
 function accountRoleLabel(role) {
-  return ({chef_etablissement:'Directeur d’établissement / Chef d’établissement',directeur_etudes:'Directeur des études',
+  return ({chef_etablissement:'Directeur d’établissement / Chef d’établissement',prefet_etudes:'Préfet des études',directeur_etudes:'Directeur des études',
     comptable:'Comptable',percepteur:'Percepteur',enseignant:'Enseignant',secretaire:'Secrétaire',
     eleve:'Élève',charge_discipline:'Chargé de discipline',parent:'Parent / responsable',
     promoteur:'Promoteur / propriétaire',super_admin:'Super administrateur'})[role] || role || 'Fonction non précisée';
@@ -1391,7 +1391,7 @@ function SchoolFinanceWorkspace({ profile }) {
   const canCreateCharges = profile.role === 'chef_etablissement';
   const canProposeInstallments = profile.role === 'comptable';
   const canRecordPayments = profile.role === 'percepteur';
-  const canApprove = ['chef_etablissement','comptable'].includes(profile.role);
+  const canApprove = ['chef_etablissement','prefet_etudes','comptable'].includes(profile.role);
   const [school,setSchool]=useState(null);
   const [years,setYears]=useState([]);
   const [classes,setClasses]=useState([]);
@@ -1656,7 +1656,7 @@ function SchoolFinanceWorkspace({ profile }) {
   async function approvePayment(payment){
     if(!canApprove||payment.status!=='pending')return;
     if(payment.received_by===profile.id){setError('La personne qui a encaissé ce versement ne peut pas le valider.');return;}
-    const field=profile.role==='chef_etablissement'?'head_approved_by':'accountant_approved_by';
+    const field=profile.role==='comptable'?'accountant_approved_by':'head_approved_by';
     setSaving(true);setError('');setNotice('');
     const {error:approvalError}=await supabase.from('student_fee_payments').update({[field]:profile.id}).eq('id',payment.id).eq('school_uuid',profile.school_id);
     if(approvalError)setError('Validation impossible : '+approvalError.message);
@@ -1845,7 +1845,7 @@ function SchoolFinanceWorkspace({ profile }) {
         <div style={{padding:14}}><article style={styles.planCard}>
         
         {!canApprove?<p style={styles.planDescription}>La validation est réservée au chef d’établissement et au comptable.</p>:pendingPayments.length===0?<div style={styles.empty}>Aucun versement en attente pour les filtres choisis.</div>:
-          <div style={styles.planList}>{pendingPayments.map(p=>{const s=studentById(p.student_id);const ch=charges.find(c=>c.id===p.charge_id);const mine=profile.role==='chef_etablissement'?p.head_approved_by:p.accountant_approved_by;const other=profile.role==='chef_etablissement'?p.accountant_approved_by:p.head_approved_by;return <article key={p.id} style={styles.planCard}>
+          <div style={styles.planList}>{pendingPayments.map(p=>{const s=studentById(p.student_id);const ch=charges.find(c=>c.id===p.charge_id);const isDirection=['chef_etablissement','prefet_etudes'].includes(profile.role);const mine=isDirection?p.head_approved_by:p.accountant_approved_by;const other=isDirection?p.accountant_approved_by:p.head_approved_by;return <article key={p.id} style={styles.planCard}>
             <div style={styles.planTop}><strong>{fullName(s)} — {ch?.fee_title||'Frais scolaires'}</strong><span style={styles.pendingBadge}>En attente</span></div>
             <p style={styles.planDescription}>{money(p.amount_paid)} · {new Date(p.payment_date).toLocaleString('fr-FR')} · {p.payment_method} · Réf. {p.transaction_reference||'—'}</p>
             <p style={styles.planDescription}>Chef : {p.head_approved_by?'Validé':'En attente'} · Comptable : {p.accountant_approved_by?'Validé':'En attente'}</p>
@@ -2019,7 +2019,7 @@ function PromoterOverviewWorkspace({ profile }) {
 
 
 function PayrollWorkspace({ profile }) {
-  const canManage = profile.role === 'chef_etablissement';
+  const canManage = ['chef_etablissement','prefet_etudes'].includes(profile.role);
   const [month,setMonth]=useState(new Date().toISOString().slice(0,7)+'-01');
   const [staff,setStaff]=useState([]);
   const [schoolIdentity,setSchoolIdentity]=useState({name:'Établissement scolaire',logo_url:''});
@@ -2341,7 +2341,7 @@ function PayrollWorkspace({ profile }) {
     return run.id;
   }
   async function validatePayroll(){
-    if(!canManage){setError('Seul le chef d’établissement peut valider la paie.');return;}
+    if(!canManage){setError('Seul le préfet ou le chef d’établissement peut valider la paie.');return;}
     const runId=await savePayroll();
     if(!runId)return;
     const deductions=preview.flatMap(row=>(row.child_deductions||[]).flatMap(child=>(child.allocations||[]).map(allocation=>({
@@ -2516,7 +2516,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
   const [planView, setPlanView] = useState('offers');
   const [schoolName, setSchoolName] = useState('');
   const canPay = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
-  const canViewSchoolFinance = ['chef_etablissement', 'comptable', 'percepteur', 'promoteur'].includes(profile.role);
+  const canViewSchoolFinance = ['chef_etablissement', 'prefet_etudes', 'comptable', 'percepteur', 'promoteur'].includes(profile.role);
   const canViewSubscription = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
   const roleWorkspace = {
     enseignant: { title: 'Espace enseignant', description: 'Votre espace professionnel est réservé à vos cours, vos classes, votre emploi du temps et au suivi de vos prestations.' },
@@ -2526,15 +2526,16 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
     comptable: { title: 'Espace comptabilité', description: 'Votre espace est consacré au suivi comptable et aux opérations financières autorisées.' },
     charge_discipline: { title: 'Espace discipline', description: 'Votre espace est consacré au suivi de la discipline et aux dossiers autorisés par la direction.' },
     directeur_etudes: { title: 'Espace direction des études', description: 'Votre espace est consacré au suivi pédagogique et à l’organisation des enseignements.' },
+    prefet_etudes: { title: 'Espace préfet des études', description: 'Vous supervisez la direction, la paie et les validations de votre établissement secondaire.' },
     chef_etablissement: { title: 'Espace chef d’établissement', description: 'Vous disposez des fonctions de direction et de supervision de votre établissement.' },
     promoteur: { title: 'Espace du promoteur', description: 'Vous suivez les activités et les résultats de votre établissement en consultation, sans remplacer les responsables opérationnels.' }
   }[profile.role] || { title: 'Espace établissement', description: 'Accès limité aux fonctions autorisées pour votre compte.' };
   const canManageTeam = profile.role === 'chef_etablissement';
-  const canViewPayroll = ['chef_etablissement','comptable'].includes(profile.role);
-  const canViewPersonnel = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
-  const canManageAcademics = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
-  const canViewServiceBook = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
-  const canViewParents = ['chef_etablissement', 'directeur_etudes', 'charge_discipline'].includes(profile.role);
+  const canViewPayroll = ['chef_etablissement','prefet_etudes','comptable'].includes(profile.role);
+  const canViewPersonnel = ['chef_etablissement', 'prefet_etudes', 'directeur_etudes'].includes(profile.role);
+  const canManageAcademics = ['chef_etablissement', 'prefet_etudes', 'directeur_etudes'].includes(profile.role);
+  const canViewServiceBook = ['chef_etablissement', 'prefet_etudes', 'directeur_etudes'].includes(profile.role);
+  const canViewParents = ['chef_etablissement', 'prefet_etudes', 'directeur_etudes', 'charge_discipline'].includes(profile.role);
   const schoolSections = [
     ...(['promoteur','comptable','chef_etablissement','percepteur'].includes(profile.role) ? [{ id: 'promoter_overview', title: profile.role === 'promoteur' ? 'Vue générale de l’établissement' : 'Aperçu général des frais scolaires', description: profile.role === 'promoteur' ? 'Suivre les effectifs, le personnel, les classes et les indicateurs financiers' : 'Consulter les effectifs, les frais attendus, les paiements reçus et les soldes restant dus, sans enregistrer de versement depuis cet aperçu', icon: LayoutGrid }] : []),
     ...(canViewParents ? [{ id: 'parents', title: 'Parents et responsables d’élèves', description: 'Consulter les parents et les enfants rattachés', icon: Users }] : []),
@@ -5502,6 +5503,7 @@ function UserManagement({ profile }) {
           {mode === 'create_staff' && <div style={styles.field}><label style={styles.label}>Fonction au sein de l’établissement *</label>
             <select style={styles.textInput} value={role} onChange={e=>setRole(e.target.value)} required>
               {isSuper && <option value="promoteur">Promoteur / propriétaire de l’établissement</option>}
+              <option value="prefet_etudes">Préfet des études</option>
               <option value="directeur_etudes">Directeur des études</option>
               <option value="comptable">Comptable</option>
               <option value="percepteur">Percepteur</option>
