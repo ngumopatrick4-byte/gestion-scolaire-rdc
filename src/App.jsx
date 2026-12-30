@@ -2049,6 +2049,7 @@ function PayrollWorkspace({ profile }) {
   const [notice,setNotice]=useState('');
   const [preview,setPreview]=useState([]);
   const [activeTab,setActiveTab]=useState('pay');
+  const [settingsSection,setSettingsSection]=useState('');
 
   const money=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
   const monthEnd=()=>{
@@ -2401,15 +2402,32 @@ function PayrollWorkspace({ profile }) {
       <button type="button" onClick={()=>setActiveTab('primes')} style={activeTab==='primes'?styles.primaryButton:styles.secondaryButton}>Primes</button>
     </div>
     {loading?<p style={styles.muted}>Chargement des données de paie...</p>:<>
-    {activeTab==='settings'&&<div><h3>Barème des taux horaires par grade académique</h3>
+    {activeTab==='settings'&&<div>
+      {!settingsSection?<div>
+        <p style={styles.planDescription}>Choisissez une rubrique pour ouvrir ses paramètres. Les autres rubriques restent fermées afin de garder une page courte.</p>
+        <div style={styles.schoolMenuGrid}>
+          {[
+            ['rates','Barème des taux horaires','Définir le tarif par grade académique'],
+            ['dependents','Enfants en charge','Rattacher les élèves inscrits et régler la retenue mensuelle'],
+            ['remuneration','Rémunération du personnel','Choisir le mode horaire ou le salaire mensuel fixe']
+          ].map(([key,label,description])=><button key={key} type="button" onClick={()=>setSettingsSection(key)}
+            style={{...styles.schoolMenuCard,minHeight:88,flexDirection:'column',alignItems:'flex-start',gap:5,padding:13}}>
+            <strong>{label}</strong><span style={{fontSize:12,color:'#64748b',lineHeight:1.35}}>{description}</span>
+          </button>)}
+        </div>
+      </div>:<>
+        <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:15,flexWrap:'wrap'}}>
+          <button type="button" style={styles.secondaryButton} onClick={()=>setSettingsSection('')}><ArrowLeft size={16}/> Retour aux rubriques</button>
+          <strong>{settingsSection==='rates'?'Barème des taux horaires':settingsSection==='dependents'?'Enfants en charge': 'Rémunération du personnel'}</strong>
+        </div>
+        {settingsSection==='rates'&&<div><h3>Barème des taux horaires par grade académique</h3>
       <p style={styles.planDescription}>Le chef d’établissement définit ici le tarif applicable dans son école pour chaque grade. Le barème est propre à cet établissement et sert au calcul des salaires horaires.</p>
       {canManage&&<form onSubmit={savePayrollGradeRate} style={styles.planCard}><div style={styles.formGrid}>
         <div style={styles.field}><label style={styles.label}>Grade académique</label><input style={styles.textInput} value={rateGrade} onChange={e=>setRateGrade(e.target.value)} placeholder="Ex. Licencié, Gradué, Diplômé d’État" required/></div>
         <div style={styles.field}><label style={styles.label}>Tarif par heure (CDF)</label><input type="number" min="1" step="1" style={styles.textInput} value={rateAmount} onChange={e=>setRateAmount(e.target.value)} placeholder="Ex. 3400" required/></div>
       </div><button type="submit" disabled={saving} style={styles.primaryButton}>Enregistrer le tarif du grade</button></form>}
       {gradeRates.length===0?<div style={styles.empty}>Aucun taux horaire configuré pour le moment.</div>:<div style={styles.planList}>{gradeRates.filter((rate,index,all)=>all.findIndex(x=>normalizeAcademicGrade(x.academic_grade)===normalizeAcademicGrade(rate.academic_grade))===index).map(rate=><article key={rate.id} style={styles.planCard}><div style={styles.planTop}><strong>{rate.academic_grade}</strong><strong>{money(rate.hourly_rate_cdf)} CDF / heure</strong></div>{canManage&&<button type="button" style={styles.secondaryButton} onClick={()=>{setRateGrade(rate.academic_grade);setRateAmount(String(rate.hourly_rate_cdf));}}>Modifier ce tarif</button>}</article>)}</div>}
-      <div style={{borderTop:'1px solid #e2e8f0',margin:'22px 0'}}/>
-      <h3>Enfants en charge scolarisés dans l’établissement</h3>
+        {settingsSection==='dependents'&&<div><h3>Enfants en charge scolarisés dans l’établissement</h3>
       <p style={styles.planDescription}>Sélectionnez uniquement un élève actuellement inscrit. La retenue mensuelle est calculée automatiquement à 1/10 des frais annuels, sauf si le chef/préfet fixe un montant mensuel particulier. Elle est plafonnée au solde restant dû.</p>
       <div style={styles.planList}>{staff.map(p=>{
         const personDependents=dependents.filter(d=>String(d.staff_id)===String(p.id));
@@ -2448,8 +2466,7 @@ function PayrollWorkspace({ profile }) {
           </form>}
         </article>;
       })}</div>
-      <div style={{borderTop:'1px solid #e2e8f0',margin:'22px 0'}}/>
-      <h3>Rémunération du personnel</h3><p style={styles.planDescription}>Pour les paiements à l’heure, le taux est automatiquement repris du barème défini par l’établissement selon le grade académique. Le salaire mensuel fixe reste configurable agent par agent.</p>
+        {settingsSection==='remuneration'&&<div><h3>Rémunération du personnel</h3><p style={styles.planDescription}>Pour les paiements à l’heure, le taux est automatiquement repris du barème défini par l’établissement selon le grade académique. Le salaire mensuel fixe reste configurable agent par agent.</p>
       <div style={styles.planList}>{staff.map(p=>{const x=settings[String(p.id)]||{};return <article key={p.id} style={styles.planCard}>
         <strong>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</strong><p style={styles.planDescription}>{p.academic_grade||p.fonction||'Personnel'} · {money(hours[String(p.id)]||0)} heure(s) prestée(s) ce mois</p>
         <div style={styles.formGrid}><div style={styles.field}><label style={styles.label}>Mode de rémunération</label><select disabled={!canManage} style={styles.textInput} value={x.pay_type||'hourly'} onChange={e=>setSettings(v=>({...v,[String(p.id)]:{...v[String(p.id)],pay_type:e.target.value}}))}><option value="hourly">À l’heure</option><option value="fixed">Salaire mensuel fixe</option></select></div>
@@ -2457,8 +2474,8 @@ function PayrollWorkspace({ profile }) {
       </article>;})}</div>
       {canManage&&<button type="button" disabled={saving} onClick={saveSettings} style={styles.primaryButton}>Enregistrer les rémunérations</button>}
       {!canManage&&<p style={styles.note}>Consultation uniquement. Seul le chef d’établissement modifie les paramètres salariaux.</p>}
-    </div>}
-    {activeTab==='deductions'&&<div><h3>Rubriques de retenues propres à l’établissement</h3><p style={styles.planDescription}>Aucun montant ni taux n’est imposé par Mr-pen. Chaque école crée ses propres rubriques et leurs règles de calcul.</p>
+      </>}
+    </div>}{activeTab==='deductions'&&<div><h3>Rubriques de retenues propres à l’établissement</h3><p style={styles.planDescription}>Aucun montant ni taux n’est imposé par Mr-pen. Chaque école crée ses propres rubriques et leurs règles de calcul.</p>
       {canManage&&<form onSubmit={addRule} style={styles.planCard}><div style={styles.formGrid}>
         <div style={styles.field}><label style={styles.label}>Nom de la rubrique</label><input style={styles.textInput} value={newRule.label} onChange={e=>setNewRule(v=>({...v,label:e.target.value}))} placeholder="Ex. Mutualité, IPR, Fête..." required/></div>
         <div style={styles.field}><label style={styles.label}>Mode de calcul</label><select style={styles.textInput} value={newRule.rule_type} onChange={e=>setNewRule(v=>({...v,rule_type:e.target.value}))}><option value="fixed">Montant fixe mensuel</option><option value="percent">Pourcentage</option></select></div>
