@@ -1839,7 +1839,7 @@ function SchoolFinanceWorkspace({ profile }) {
                   <p style={styles.planDescription}>Échéance : {c.due_date?new Date(c.due_date+'T00:00:00').toLocaleDateString('fr-FR'):'—'} · Dû : {money(c.amount_due)} · Payé : {money(paid)} · Solde : <strong>{money(balance)}</strong></p>
                   <p style={styles.planDescription}>Historique des versements confirmés :</p>
                   {!history.length?<p style={styles.planDescription}>Aucun versement confirmé.</p>:
-                    history.map(p=><p key={p.id} style={styles.planDescription}>• {new Date(p.payment_date+'T00:00:00').toLocaleDateString('fr-FR')} — {money(p.amount_paid)} — {p.payment_method||'Mode non précisé'}{p.transaction_reference?' · Réf. '+p.transaction_reference:''}</p>)}
+                    history.map(p=><p key={p.id} style={styles.planDescription}>• {formatPaymentDate(p.payment_date)} — {money(p.amount_paid)} — {p.payment_method||'Mode non précisé'}{p.transaction_reference?' · Réf. '+p.transaction_reference:''}</p>)}
                 </div>;
               })}</div>}
             </article>;
