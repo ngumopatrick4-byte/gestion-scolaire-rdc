@@ -5870,7 +5870,7 @@ function DisciplineWorkspace({ profile }) {
         {label:'Incidents ordinaires',value:ordinaryCount},
         {label:'Cas graves / transmis',value:seriousCount},
         {label:'En attente de décision',value:pendingCount}
-      ]}/>
+      ]}/>}
       {activeTab === 'new' && <form onSubmit={saveIncident} style={styles.form}>
         <div style={styles.field}><label style={styles.label}>Classe</label><select style={styles.textInput} value={classId} onChange={e=>{setClassId(e.target.value);setStudentId('');setStudentSearch('');}} required><option value="">Choisir une classe</option>{allowedClasses.map(c=><option key={c.id} value={c.id}>{c.name} · {c.level_type}</option>)}</select></div>
         <div style={{...styles.field,background:'#eff6ff',border:'2px solid #2563eb',borderRadius:12,padding:12,marginTop:12}}>
