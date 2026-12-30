@@ -2427,6 +2427,7 @@ function PayrollWorkspace({ profile }) {
         <div style={styles.field}><label style={styles.label}>Tarif par heure (CDF)</label><input type="number" min="1" step="1" style={styles.textInput} value={rateAmount} onChange={e=>setRateAmount(e.target.value)} placeholder="Ex. 3400" required/></div>
       </div><button type="submit" disabled={saving} style={styles.primaryButton}>Enregistrer le tarif du grade</button></form>}
       {gradeRates.length===0?<div style={styles.empty}>Aucun taux horaire configuré pour le moment.</div>:<div style={styles.planList}>{gradeRates.filter((rate,index,all)=>all.findIndex(x=>normalizeAcademicGrade(x.academic_grade)===normalizeAcademicGrade(rate.academic_grade))===index).map(rate=><article key={rate.id} style={styles.planCard}><div style={styles.planTop}><strong>{rate.academic_grade}</strong><strong>{money(rate.hourly_rate_cdf)} CDF / heure</strong></div>{canManage&&<button type="button" style={styles.secondaryButton} onClick={()=>{setRateGrade(rate.academic_grade);setRateAmount(String(rate.hourly_rate_cdf));}}>Modifier ce tarif</button>}</article>)}</div>}
+      </div>}
         {settingsSection==='dependents'&&<div><h3>Enfants en charge scolarisés dans l’établissement</h3>
       <p style={styles.planDescription}>Sélectionnez uniquement un élève actuellement inscrit. La retenue mensuelle est calculée automatiquement à 1/10 des frais annuels, sauf si le chef/préfet fixe un montant mensuel particulier. Elle est plafonnée au solde restant dû.</p>
       <div style={styles.planList}>{staff.map(p=>{
@@ -2466,6 +2467,7 @@ function PayrollWorkspace({ profile }) {
           </form>}
         </article>;
       })}</div>
+      </div>}
         {settingsSection==='remuneration'&&<div><h3>Rémunération du personnel</h3><p style={styles.planDescription}>Pour les paiements à l’heure, le taux est automatiquement repris du barème défini par l’établissement selon le grade académique. Le salaire mensuel fixe reste configurable agent par agent.</p>
       <div style={styles.planList}>{staff.map(p=>{const x=settings[String(p.id)]||{};return <article key={p.id} style={styles.planCard}>
         <strong>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</strong><p style={styles.planDescription}>{p.academic_grade||p.fonction||'Personnel'} · {money(hours[String(p.id)]||0)} heure(s) prestée(s) ce mois</p>
@@ -2474,6 +2476,7 @@ function PayrollWorkspace({ profile }) {
       </article>;})}</div>
       {canManage&&<button type="button" disabled={saving} onClick={saveSettings} style={styles.primaryButton}>Enregistrer les rémunérations</button>}
       {!canManage&&<p style={styles.note}>Consultation uniquement. Seul le chef d’établissement modifie les paramètres salariaux.</p>}
+      </div>}
       </>}
     </div>}{activeTab==='deductions'&&<div><h3>Rubriques de retenues propres à l’établissement</h3><p style={styles.planDescription}>Aucun montant ni taux n’est imposé par Mr-pen. Chaque école crée ses propres rubriques et leurs règles de calcul.</p>
       {canManage&&<form onSubmit={addRule} style={styles.planCard}><div style={styles.formGrid}>
