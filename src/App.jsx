@@ -2095,7 +2095,7 @@ function PayrollWorkspace({ profile }) {
     if(dependentError){setError('Lecture des enfants en charge impossible : '+dependentError.message);setLoading(false);return;}
     setDependents(dependentRows||[]);
     const countByStaff={};people.forEach(x=>countByStaff[String(x.id)]=0);
-    (dependentRows||[]).forEach(x=>countByStaff[String(x.staff_id)]=(countByStaff[String(x.staff_id)]||0)+1);
+    (dependentRows||[]).filter(x=>x.student_id!==null).forEach(x=>countByStaff[String(x.staff_id)]=(countByStaff[String(x.staff_id)]||0)+1);
     setChildren(countByStaff);
     const {data:currentYear,error:yearError}=await supabase.from('school_years').select('id').eq('school_uuid',profile.school_id).eq('is_current',true).maybeSingle();
     if(yearError){setError('Lecture de l’année scolaire courante impossible : '+yearError.message);setLoading(false);return;}
@@ -2118,7 +2118,7 @@ function PayrollWorkspace({ profile }) {
         enrolled=(studentRows||[]).map(x=>({...x,display_name:[x.nom,x.post_nom,x.prenom].filter(Boolean).join(' '),class_name:enrollmentMap.get(String(x.id))||'Classe non précisée'}));
         const {data:chargeRows,error:chargesError}=await supabase.from('student_fee_charges')
           .select('id,student_id,school_year_id,fee_title,amount_due,currency,created_at')
-          .eq('school_uuid',profile.school_id).in('student_id',studentIds);
+          .eq('school_uuid',profile.school_id).in('student_id',studentIds).order('created_at',{ascending:true});
         if(chargesError){setError('Lecture des frais annuels des élèves impossible : '+chargesError.message);setLoading(false);return;}
         const applicableCharges=(chargeRows||[]).filter(x=>x.school_year_id===null||String(x.school_year_id)===String(currentYear.id));
         setStudentFeeCharges(applicableCharges);
@@ -2126,7 +2126,7 @@ function PayrollWorkspace({ profile }) {
         if(chargeIds.length){
           const {data:paymentRows,error:paymentsError}=await supabase.from('student_fee_payments')
             .select('id,charge_id,amount_paid,status,payment_method')
-            .eq('school_uuid',profile.school_id).eq('status','confirmed').in('charge_id',chargeIds);
+            .eq('school_uuid',profile.school_id).in('status',['confirmed','pending']).in('charge_id',chargeIds);
           if(paymentsError){setError('Lecture des paiements scolaires confirmés impossible : '+paymentsError.message);setLoading(false);return;}
           setStudentFeePayments(paymentRows||[]);
         } else setStudentFeePayments([]);
@@ -2178,7 +2178,7 @@ function PayrollWorkspace({ profile }) {
         });
         const retained=allocations.reduce((sum,x)=>sum+x.amount,0);
         if(retained>0){
-          const label='Frais scolaires — '+student.display_name;
+          const label='Frais scolaires enfant — '+student.display_name;
           details.push({label,amount:retained});
           childDeductions.push({student_id:student.id,student_name:student.display_name,monthly_amount:retained,allocations});
         }
