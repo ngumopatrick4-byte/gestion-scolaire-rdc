@@ -750,7 +750,9 @@ function AssessmentWorkspace({ profile }) {
     <div style={styles.panelTitle}><div><h2>Évaluations et saisie des notes</h2><p>Les résultats sont isolés par établissement et par dossier d’élève.</p></div><button type="button" onClick={loadWorkspace} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
     {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
     {loading?<p style={styles.muted}>Chargement...</p>:assignments.length===0?<div style={styles.empty}>Aucune affectation active n’est disponible. Demandez à la direction de vérifier les affectations.</div>:<>
-      <form onSubmit={createAssessment} style={{...styles.planCard,marginBottom:16}}>
+      <details style={{...styles.planCard,marginBottom:16}}>
+        <summary style={{cursor:'pointer',fontWeight:700,color:'#123b70'}}>＋ Créer une nouvelle évaluation</summary>
+        <form onSubmit={createAssessment} style={{marginTop:14}}>
         <h3 style={{marginTop:0,color:'#123b70'}}>Créer une évaluation</h3>
         <div style={styles.field}><label style={styles.label}>Classe et matière</label><select style={styles.textInput} value={selectedAssignment} onChange={e=>setSelectedAssignment(e.target.value)} required>{assignments.map(a=><option key={a.id} value={a.id}>{a.className} — {a.subjectName}</option>)}</select></div>
         <div style={styles.formGrid}>
@@ -760,7 +762,8 @@ function AssessmentWorkspace({ profile }) {
           <div style={styles.field}><label style={styles.label}>Maximum des points</label><input type="number" min="1" max="1000" step="0.5" style={styles.textInput} value={maxScore} onChange={e=>setMaxScore(e.target.value)} required/></div>
         </div>
         <button type="submit" disabled={saving} style={styles.primaryButton}>{saving?'Création...':'Créer l’évaluation'}</button>
-      </form>
+        </form>
+      </details>
       <div style={styles.field}><label style={styles.label}>Évaluations enregistrées</label><select style={styles.textInput} value={selectedAssessment} onChange={e=>setSelectedAssessment(e.target.value)}><option value="">Choisir une évaluation</option>{assessments.map(a=><option key={a.id} value={a.id}>{a.title} — {a.className} / {a.subjectName} ({a.term})</option>)}</select></div>
       {current&&<div style={{...styles.planCard,marginTop:14}}><div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}><button type="button" style={styles.secondaryButton} onClick={()=>printWorkspaceReport({title:'Rapport d’évaluation et de notes',subtitle:current.className+' · '+current.subjectName+' · '+current.term+' · '+current.title,headers:['N°','Matricule','Nom complet','Note / '+current.max_score],rows:roster.map((st,i)=>[i+1,st.matricule,[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' '),scores[String(st.id)]??'Non saisi'])})}>Imprimer le rapport</button></div>
         <div style={styles.planTop}><div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>{current.title}</h3><p style={styles.planDescription}>{current.className} · {current.subjectName} · {current.term}</p></div><span style={current.status==='published'?styles.activeBadge:styles.pendingBadge}>{current.status==='published'?'Publié':'Brouillon'}</span></div>
@@ -1072,7 +1075,13 @@ function BulletinWorkspace({ profile }) {
         const apps=appreciationFor(st);
         const existing=decisionFor(st);
         const draft=draftFor(st);
-        return <article key={st.id} style={styles.planCard}>
+        return <article key={st.id} style={{...styles.planCard,padding:0}}>
+          <details>
+          <summary style={{cursor:'pointer',padding:14,color:'#123b70',fontWeight:700}}>
+            <span>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</span>
+            <span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Matricule : {st.matricule||'—'} · Moyenne : {report?.general==null?'—':report.general.toFixed(2)+' /20'} · Ouvrir le bulletin</span>
+          </summary>
+          <div style={{padding:'0 14px 14px'}}>
           <div style={styles.planTop}><div><h3 style={{margin:'0 0 4px',color:'#123b70'}}>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</h3>
             <span style={styles.duration}>Matricule : {st.matricule||'—'}</span></div>
             <strong style={{fontSize:19,color:'#123b70'}}>{report?.general==null?'—':report.general.toFixed(2)+' /20'}</strong></div>
@@ -1100,6 +1109,8 @@ function BulletinWorkspace({ profile }) {
             {existing?.is_published&&<button type="button" onClick={()=>printStudentBulletin(st)} style={styles.secondaryButton}>Imprimer le bulletin officiel</button>}
           </div>
           {existing?.is_published&&<p style={{...styles.planDescription,marginTop:8}}>Bulletin publié le {new Date(existing.published_at).toLocaleString('fr-FR')}.</p>}
+          </div>
+          </details>
         </article>;
       })}</div>
     </>}
