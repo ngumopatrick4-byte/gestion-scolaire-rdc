@@ -567,7 +567,7 @@ function TeacherClassesWorkspace({ profile }) {
     const studentIds = [...new Set((enrollments || []).map(e => e.student_id))];
     if (!studentIds.length) { setStudents([]); return; }
     const { data: people, error: studentsError } = await supabase.from('students')
-      .select('id,matricule,nom,post_nom,prenom,sexe,date_naissance,lieu_naissance,adresse,telephone,responsable_nom,responsable_telephone')
+      .select('id,matricule,nom,post_nom,prenom,sexe,date_naissance,lieu_naissance')
       .eq('school_uuid', profile.school_id).in('id', studentIds)
       .order('nom').order('post_nom').order('prenom');
     if (studentsError) { setError(studentsError.message); setStudents([]); return; }
@@ -610,10 +610,6 @@ function TeacherClassesWorkspace({ profile }) {
             {opened && <div style={{marginTop:12,borderTop:'1px solid #e2e8f0',paddingTop:10}}>
               <p style={styles.planDescription}><strong>Date de naissance :</strong> {st.date_naissance?formatPaymentDate(st.date_naissance):'Non renseignée'}</p>
               <p style={styles.planDescription}><strong>Lieu de naissance :</strong> {st.lieu_naissance||'Non renseigné'}</p>
-              <p style={styles.planDescription}><strong>Adresse :</strong> {st.adresse||'Non renseignée'}</p>
-              <p style={styles.planDescription}><strong>Téléphone :</strong> {st.telephone||'Non renseigné'}</p>
-              <p style={styles.planDescription}><strong>Responsable :</strong> {st.responsable_nom||'Non renseigné'}</p>
-              <p style={styles.planDescription}><strong>Téléphone du responsable :</strong> {st.responsable_telephone||'Non renseigné'}</p>
               <p style={styles.note}>Les notes et appréciations de votre matière se consultent dans « Évaluations et notes » et « Appréciations des élèves ». Les résultats officiels restent publiés par la direction.</p>
             </div>}
           </article>;
