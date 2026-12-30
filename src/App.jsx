@@ -1137,10 +1137,16 @@ function BulletinWorkspace({ profile }) {
     if(enrollmentError){setError('Chargement des inscriptions impossible : '+enrollmentError.message);setLoading(false);return;}
     const ids=(enrollments||[]).map(x=>x.student_id);
     if(!ids.length){setStudents([]);setMarks([]);setAppreciations([]);setDecisions([]);setLoading(false);return;}
+    const {data:periodAssessments,error:assessmentError}=await supabase.from('class_assessments')
+      .select('id').eq('school_uuid',profile.school_id).eq('class_id',Number(classId)).eq('term',term.trim());
+    if(assessmentError){setError('Chargement des évaluations de la période impossible : '+assessmentError.message);setLoading(false);return;}
+    const assessmentIds=(periodAssessments||[]).map(x=>x.id);
     const [sr,mr,ar,dr,subr]=await Promise.all([
       supabase.from('students').select('id,matricule,nom,post_nom,prenom').eq('school_uuid',profile.school_id).in('id',ids).order('nom'),
-      supabase.from('student_marks').select('id,student_id,term,subject_name,score,max_score_snapshot')
-        .eq('school_uuid',profile.school_id).in('student_id',ids),
+      assessmentIds.length
+        ? supabase.from('student_marks').select('id,student_id,term,subject_name,score,max_score_snapshot')
+            .eq('school_uuid',profile.school_id).in('student_id',ids).in('assessment_id',assessmentIds)
+        : Promise.resolve({data:[],error:null}),
       supabase.from('student_subject_appreciations').select('id,student_id,subject_id,teacher_assignment_id,term,appreciation')
         .eq('school_uuid',profile.school_id).eq('class_id',Number(classId)).eq('school_year_id',selectedClass.school_year_id).in('student_id',ids),
       supabase.from('student_term_decisions').select('id,student_id,term,decision,conduct,general_appreciation,head_comment,is_published,published_at,published_by')
