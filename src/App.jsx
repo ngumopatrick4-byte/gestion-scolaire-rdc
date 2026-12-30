@@ -5733,8 +5733,9 @@ function UserManagement({ profile }) {
     <section style={styles.panel}>
       <div style={styles.panelTitle}>
         <div><h2>{isSuper ? 'Gestion des écoles et des utilisateurs' : 'Gestion de votre équipe'}</h2>
-          <p>{isSuper ? 'Ouvrez une rubrique pour consulter les écoles ou gérer les comptes.' : 'Créez les accès directement depuis l’application.'}</p></div>
+          <p>{isSuper ? 'Ouvrez une rubrique pour consulter les écoles ou gérer les comptes.' : 'Choisissez une rubrique pour gérer les accès de votre équipe.'}</p></div>
       </div>
+      {!isSuper && <div style={{...styles.adminMenuGrid,marginBottom:16}}><button type="button" onClick={() => setActivePanel(current => current === 'create' ? '' : 'create')} style={styles.adminMenuCard}><span style={styles.adminMenuIcon}><Plus size={21}/></span><strong>Créer un compte personnel</strong><span>Ouvrir le formulaire de création d’un membre de l’équipe</span></button></div>}
       {isSuper && <div style={{...styles.adminMenuGrid,marginBottom:16}}>
         <button type="button" onClick={() => setActivePanel(current => current === 'schools' ? '' : 'schools')} style={styles.adminMenuCard}><span style={styles.adminMenuIcon}><Building2 size={21}/></span><strong>Établissements enregistrés</strong><span>Consulter les écoles et leurs comptes</span></button>
         <button type="button" onClick={() => setActivePanel(current => current === 'create' ? '' : 'create')} style={styles.adminMenuCard}><span style={styles.adminMenuIcon}><Plus size={21}/></span><strong>Créer un compte</strong><span>Établissement ou utilisateur</span></button>
@@ -5817,7 +5818,7 @@ function UserManagement({ profile }) {
           })}</div>}
         <div style={styles.note}>La suspension bloque l’accès aux données côté serveur sans supprimer les dossiers scolaires, élèves, classes, bulletins ou paiements. La réactivation rétablit l’accès selon le statut de l’établissement et du compte.</div>
       </section>}
-      {(!isSuper || activePanel === 'create') && <form onSubmit={submit}>
+      {activePanel === 'create' && <form onSubmit={submit}>
         {isSuper && <div style={styles.field}>
           <label style={styles.label}>Opération</label>
           <select style={styles.textInput} value={mode} onChange={e=>setMode(e.target.value)}>
@@ -5882,7 +5883,7 @@ function UserManagement({ profile }) {
           {saving ? 'Création en cours...' : mode === 'create_school' ? 'Créer l’école et son compte institutionnel' : 'Créer le compte utilisateur'}
         </button>
       </form>}
-      {(!isSuper || activePanel === 'create') && <div style={styles.note}>Le mot de passe provisoire doit être communiqué à l’utilisateur de manière confidentielle. Les comptes sont créés côté serveur avec vérification des autorisations.</div>}
+      {activePanel === 'create' && <div style={styles.note}>Le mot de passe provisoire doit être communiqué à l’utilisateur de manière confidentielle. Les comptes sont créés côté serveur avec vérification des autorisations.</div>}
     </section>
   );
 }
