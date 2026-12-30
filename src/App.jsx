@@ -1360,6 +1360,8 @@ function SchoolFinanceWorkspace({ profile }) {
   const [remittances,setRemittances]=useState([]);
   const [remittanceActions,setRemittanceActions]=useState([]);
   const [remittanceAmount,setRemittanceAmount]=useState('');
+  const [remittancePeriodFrom,setRemittancePeriodFrom]=useState(new Date().toISOString().slice(0,10));
+  const [remittancePeriodTo,setRemittancePeriodTo]=useState(new Date().toISOString().slice(0,10));
   const [remittanceNote,setRemittanceNote]=useState('');
   const [receivedAmounts,setReceivedAmounts]=useState({});
   const [selectedYear,setSelectedYear]=useState('');
@@ -1521,24 +1523,24 @@ function SchoolFinanceWorkspace({ profile }) {
     const balance=Number(charge.amount_due)-(paidByCharge.get(charge.id)||0);
     if(amount>balance){setError('Le versement dépasse le solde restant ('+money(balance)+').');return;}
     setSaving(true);setError('');setNotice('');
-    const {error:saveError}=await supabase.from('student_fee_payments').insert({
+    const {data:savedPayment,error:saveError}=await supabase.from('student_fee_payments').insert({
       school_uuid:profile.school_id,charge_id:charge.id,student_id:charge.student_id,amount_paid:amount,currency:'CDF',
       payment_method:paymentMethod,transaction_reference:paymentReference.trim()||null,status:profile.role==='percepteur'?'confirmed':'pending',
       received_by:profile.id,note:paymentNote.trim()||null
-    });
+    }).select('id,charge_id,student_id,amount_paid,currency,payment_method,transaction_reference,payment_date,status,received_by').single();
     if(saveError)setError('Enregistrement du versement impossible : '+saveError.message);
-    else{setNotice(profile.role==='percepteur'?'Paiement reçu et validé. Le compte de l’élève a été actualisé.':'Versement enregistré en attente des validations du comptable et du préfet.');setPaymentAmount('');setPaymentReference('');setPaymentNote('');await loadFinance();}
+    else{setNotice(profile.role==='percepteur'?'Paiement reçu et validé. Le reçu va être imprimé.':'Versement enregistré en attente des validations du comptable et du préfet.');if(profile.role==='percepteur'&&savedPayment)printReceipt(savedPayment);setPaymentAmount('');setPaymentReference('');setPaymentNote('');await loadFinance();}
     setSaving(false);
   }
 
   async function submitCashRemittance(e){
     e.preventDefault();
     const amount=Number(remittanceAmount);
-    if(profile.role!=='percepteur'||!Number.isFinite(amount)||amount<=0){setError('Saisissez un montant valide à remettre.');return;}
+    if(profile.role!=='percepteur'||!Number.isFinite(amount)||amount<=0||!remittancePeriodFrom||!remittancePeriodTo||remittancePeriodTo<remittancePeriodFrom){setError('Saisissez un montant valide et une période de remise cohérente.');return;}
     setSaving(true);setError('');setNotice('');
-    const {error:saveError}=await supabase.from('cash_remittances').insert({school_uuid:profile.school_id,submitted_by:profile.id,amount_declared:amount,currency:'CDF',note:remittanceNote.trim()||null});
+    const {error:saveError}=await supabase.from('cash_remittances').insert({school_uuid:profile.school_id,submitted_by:profile.id,amount_declared:amount,currency:'CDF',period_from:remittancePeriodFrom,period_to:remittancePeriodTo,note:remittanceNote.trim()||null});
     if(saveError)setError('Création du bordereau impossible : '+saveError.message);
-    else{setNotice('Bordereau de remise transmis au comptable.');setRemittanceAmount('');setRemittanceNote('');await loadFinance();}
+    else{setNotice('Bordereau de remise transmis au comptable pour la période du '+new Date(remittancePeriodFrom+'T00:00:00').toLocaleDateString('fr-FR')+' au '+new Date(remittancePeriodTo+'T00:00:00').toLocaleDateString('fr-FR')+'.');setRemittanceAmount('');setRemittanceNote('');await loadFinance();}
     setSaving(false);
   }
 
@@ -1641,8 +1643,8 @@ function SchoolFinanceWorkspace({ profile }) {
       </details>
       <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>2. Enregistrer les frais d’un élève <span style={{float:'right'}}>⌄</span></summary>
-        <div style={{padding:14}}>{canCreateCharges&&<article style={styles.planCard}>
-        
+        <div style={{padding:14}}>{canCreateCharges?<article style={styles.planCard}>
+        <p style={styles.planDescription}>La création ou la modification des frais est réservée au comptable et au préfet. Le percepteur consulte uniquement les frais approuvés et encaisse les montants réellement versés.</p>
         <form onSubmit={createCharge}>
           <div style={styles.field}><label style={styles.label}>Élève</label><select required style={styles.textInput} value={selectedStudent} onChange={e=>setSelectedStudent(e.target.value)}><option value="">Choisir un élève</option>{classStudents.map(s=><option key={s.id} value={s.id}>{fullName(s)} — {s.matricule||'Sans matricule'}{classById(s.class_id)?.name?' · '+classById(s.class_id).name:''}</option>)}</select></div>
           <div style={styles.formGrid}>
@@ -1654,7 +1656,7 @@ function SchoolFinanceWorkspace({ profile }) {
           <div style={styles.field}><label style={styles.label}>Observation</label><input style={styles.textInput} value={feeNote} onChange={e=>setFeeNote(e.target.value)} placeholder="Précision facultative"/></div>
           <button type="submit" disabled={saving||!selectedStudent} style={styles.primaryButton}><Plus size={16}/> Enregistrer les frais</button>
         </form>
-      </article>}</div>
+      </article>:<p style={styles.planDescription}>Cette opération est réservée au comptable et au préfet. Le percepteur ne fixe pas les frais : il encaisse les frais approuvés dans la rubrique « Enregistrer un versement ».</p>}</div>
       </details>
       <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>3. Enregistrer un versement <span style={{float:'right'}}>⌄</span></summary>
@@ -1738,9 +1740,10 @@ function SchoolFinanceWorkspace({ profile }) {
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>5. Bordereau de remise des fonds <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}>{profile.role==='percepteur'&&<article style={styles.planCard}>
         
-        <p style={styles.planDescription}>Déclarez le montant encaissé que vous remettez au comptable. La réception sera confirmée par le comptable puis contrôlée par le chef d’établissement.</p>
+        <p style={styles.planDescription}>Déclarez la totalité des fonds encaissés et indiquez la période concernée : fin de journée, après 2 ou 3 jours, ou fin de semaine selon l’organisation de l’école. Le comptable confirme le montant réellement reçu, puis le préfet supervise et valide la remise.</p>
         <form onSubmit={submitCashRemittance}>
-          <div style={styles.field}><label style={styles.label}>Montant à remettre (CDF)</label><input type="number" min="1" step="0.01" required style={styles.textInput} value={remittanceAmount} onChange={e=>setRemittanceAmount(e.target.value)}/></div>
+          <div style={styles.formGrid}><div style={styles.field}><label style={styles.label}>Période des encaissements — du</label><input type="date" required style={styles.textInput} value={remittancePeriodFrom} onChange={e=>setRemittancePeriodFrom(e.target.value)}/></div><div style={styles.field}><label style={styles.label}>Au</label><input type="date" required min={remittancePeriodFrom} style={styles.textInput} value={remittancePeriodTo} onChange={e=>setRemittancePeriodTo(e.target.value)}/></div></div>
+          <div style={styles.field}><label style={styles.label}>Montant total à remettre (CDF)</label><input type="number" min="1" step="0.01" required style={styles.textInput} value={remittanceAmount} onChange={e=>setRemittanceAmount(e.target.value)}/></div>
           <div style={styles.field}><label style={styles.label}>Observation</label><input style={styles.textInput} value={remittanceNote} onChange={e=>setRemittanceNote(e.target.value)} placeholder="Référence ou précision facultative"/></div>
           <button type="submit" disabled={saving||!remittanceAmount} style={styles.primaryButton}>Transmettre le bordereau</button>
         </form>
@@ -1752,8 +1755,8 @@ function SchoolFinanceWorkspace({ profile }) {
         
         {!remittances.length?<div style={styles.empty}>Aucun bordereau de remise enregistré.</div>:<div style={styles.planList}>{remittances.map(r=>{const received=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='received');const validated=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='validated');return <article key={r.id} style={styles.planCard}>
           <div style={styles.planTop}><strong>{money(r.amount_declared)} · {new Date(r.created_at).toLocaleString('fr-FR')}</strong><span style={validated?styles.activeBadge:styles.pendingBadge}>{validated?'Validée':received?'Réception confirmée':'À réceptionner'}</span></div>
-          <p style={styles.planDescription}>Bordereau : {r.id.slice(0,8)} · {r.note||'Sans observation'}</p>
-          {received&&<p style={styles.planDescription}>Montant reçu par le comptable : {money(received.amount_received)}</p>}
+          <p style={styles.planDescription}>Bordereau : {r.id.slice(0,8)} · Période : {r.period_from?new Date(r.period_from+'T00:00:00').toLocaleDateString('fr-FR'):'—'} au {r.period_to?new Date(r.period_to+'T00:00:00').toLocaleDateString('fr-FR'):'—'} · {r.note||'Sans observation'}</p>
+          {received&&<p style={styles.planDescription}>Montant déclaré : {money(r.amount_declared)} · Montant reçu par le comptable : {money(received.amount_received)} · Écart : <strong>{money(Number(received.amount_received)-Number(r.amount_declared))}</strong></p>}
           {profile.role==='comptable'&&!received&&<><div style={styles.field}><label style={styles.label}>Montant réellement reçu (CDF)</label><input type="number" min="0" step="0.01" style={styles.textInput} value={receivedAmounts[r.id]??String(r.amount_declared)} onChange={e=>setReceivedAmounts(v=>({...v,[r.id]:e.target.value}))}/></div><button type="button" disabled={saving} onClick={()=>recordRemittanceAction(r,'received')} style={styles.primaryButton}>Confirmer la réception</button></>}
           {profile.role==='chef_etablissement'&&received&&!validated&&<button type="button" disabled={saving} onClick={()=>recordRemittanceAction(r,'validated')} style={styles.primaryButton}>Valider la remise</button>}
           {profile.role==='percepteur'&&<p style={styles.planDescription}>{received?'Le comptable a confirmé la réception.':'En attente de confirmation du comptable.'} {validated?'Le chef d’établissement a validé la remise.':''}</p>}
