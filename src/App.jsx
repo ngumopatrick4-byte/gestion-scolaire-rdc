@@ -1566,11 +1566,11 @@ function StudentDashboard({ profile, onLogout }) {
         <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>Mon dossier scolaire</h2><p>Informations de votre propre dossier uniquement.</p></div><button type="button" onClick={loadStudentData} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
           {loading?<p style={styles.muted}>Chargement de votre dossier...</p>:student&&<>
-            <div style={styles.formGrid}>
-              <article style={styles.planCard}><strong>{student.matricule||'Non attribué'}</strong><p style={styles.planDescription}>Matricule</p></article>
-              <article style={styles.planCard}><strong>{className||'Non renseignée'}</strong><p style={styles.planDescription}>Classe actuelle</p></article>
-              <article style={styles.planCard}><strong>{student.annee_scolaire||'En cours'}</strong><p style={styles.planDescription}>Année scolaire du dossier</p></article>
-            </div>
+            <DashboardMetricGrid title="Mon dossier scolaire" metrics={[
+              {label:'Matricule',value:student.matricule||'Non attribué'},
+              {label:'Classe actuelle',value:className||'Non renseignée'},
+              {label:'Année scolaire',value:student.annee_scolaire||'En cours'}
+            ]}/>
             <div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'18px 0'}}>
               <button type="button" onClick={()=>setTab('overview')} style={tab==='overview'?styles.primaryButton:styles.secondaryButton}>Mon dossier</button>
               <button type="button" onClick={()=>setTab('timetable')} style={tab==='timetable'?styles.primaryButton:styles.secondaryButton}>Mon emploi du temps</button>
@@ -2390,6 +2390,19 @@ function SchoolFinanceWorkspace({ profile }) {
   </section>;
 }
 
+function DashboardMetricGrid({ title, metrics }) {
+  return <section style={{margin:'14px 0 18px'}}>
+    {title && <h3 style={{margin:'0 0 10px',color:'#123b70',fontSize:16}}>{title}</h3>}
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(135px,1fr))',gap:10}}>
+      {metrics.map((item,index)=><article key={item.label||index} style={{background:'#fff',border:'1px solid #dbe6f2',borderRadius:13,padding:'14px 13px',minWidth:0,boxShadow:'0 3px 12px rgba(15,40,80,.055)'}}>
+        <span style={{display:'block',fontSize:12,color:'#64748b',fontWeight:650,lineHeight:1.35}}>{item.label}</span>
+        <strong style={{display:'block',fontSize:23,lineHeight:1.2,color:'#123b70',marginTop:8,overflowWrap:'anywhere'}}>{item.value}</strong>
+        {item.description&&<span style={{display:'block',fontSize:11,color:'#64748b',marginTop:5}}>{item.description}</span>}
+      </article>)}
+    </div>
+  </section>;
+}
+
 function PromoterOverviewWorkspace({ profile }) {
   const [school,setSchool]=useState(null);
   const [stats,setStats]=useState({students:0,staff:0,classes:0,enrolled:0,due:0,paid:0,balance:0,pending:0});
@@ -2450,15 +2463,14 @@ function PromoterOverviewWorkspace({ profile }) {
     {error&&<p style={styles.error}>{error}</p>}
     {loading?<p style={styles.muted}>Chargement des indicateurs...</p>:<>
       <h3 style={{marginTop:0,color:'#123b70'}}>{school?.name||'Votre établissement'}</h3>
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10}}>
-        {[
-          ['Élèves inscrits',stats.enrolled],['Dossiers élèves',stats.students],['Personnel',stats.staff],
-          ['Classes',stats.classes],['Frais attendus',money(stats.due)],['Total déjà payé',money(stats.paid)],
-          ['Reste à payer',money(stats.balance)],['Versements en attente',stats.pending]
-        ].map(([label,value])=><article key={label} style={{...styles.planCard,background:'#101827',color:'#fff'}}>
-          <span style={{fontSize:12,opacity:.8}}>{label}</span><strong style={{display:'block',fontSize:20,marginTop:7}}>{value}</strong>
-        </article>)}
-      </div>
+      <DashboardMetricGrid title="Situation scolaire" metrics={[
+        {label:'Élèves inscrits',value:stats.enrolled},{label:'Dossiers élèves',value:stats.students},
+        {label:'Personnel',value:stats.staff},{label:'Classes',value:stats.classes}
+      ]}/>
+      <DashboardMetricGrid title="Situation financière" metrics={[
+        {label:'Frais attendus',value:money(stats.due)},{label:'Total déjà payé',value:money(stats.paid)},
+        {label:'Reste à payer',value:money(stats.balance)},{label:'Versements en attente',value:stats.pending}
+      ]}/>
       <p style={styles.planDescription}>Les recettes affichées correspondent uniquement aux versements confirmés. Le reste à payer est calculé sur les frais enregistrés moins les paiements confirmés. Les versements en attente ne sont pas comptabilisés comme argent reçu. Cet aperçu ne permet pas d’enregistrer les encaissements.</p>
       <button type="button" onClick={loadOverview} style={styles.secondaryButton}>Actualiser les indicateurs</button>
     </>}
