@@ -1672,7 +1672,15 @@ function SchoolFinanceWorkspace({ profile }) {
           </div>
           {paymentSearchMode==='individual'?<>
             <div style={styles.field}><label style={styles.label}>Nom, post-nom, prénom ou matricule</label>
-              <input style={styles.textInput} value={paymentStudentSearch} onChange={e=>{setPaymentStudentSearch(e.target.value);setPaymentStudentId('');setSelectedCharge('');setPaymentAmount('');}}
+              <input style={styles.textInput} value={paymentStudentSearch} onChange={e=>{
+                const query=e.target.value;
+                const normalizedQuery=query.trim().toLocaleLowerCase('fr');
+                const matches=students.filter(st=>String(st.school_year_id)===String(selectedYear)&&normalizedQuery&&[fullName(st),st.matricule].filter(Boolean).some(v=>String(v).toLocaleLowerCase('fr').includes(normalizedQuery)));
+                setPaymentStudentSearch(query);
+                setPaymentStudentId(matches.length===1?String(matches[0].id):'');
+                setSelectedCharge('');
+                setPaymentAmount('');
+              }}
                 placeholder="Saisir le nom ou le matricule de l’élève"/></div>
             {paymentStudentSearch.trim()&&<div style={styles.field}><label style={styles.label}>Résultats de recherche</label>
               <select style={styles.textInput} value={paymentStudentId} onChange={e=>{setPaymentStudentId(e.target.value);setSelectedCharge('');setPaymentAmount('');}}>
