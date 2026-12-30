@@ -4982,7 +4982,7 @@ function StaffManagement({ profile }) {
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(null);
   const [selectedStaff, setSelectedStaff] = useState(null);
-  const [activeSection, setActiveSection] = useState('register');
+  const [activeSection, setActiveSection] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
