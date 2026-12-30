@@ -917,6 +917,11 @@ function TeacherDashboard({ profile, onLogout }) {
         {error && <p style={styles.error}>{error}</p>}
         <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>Mon travail scolaire</h2><p>Consultation limitée à vos propres affectations et prestations.</p></div><button type="button" onClick={loadTeacherData} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+          {!loading && staff && <DashboardMetricGrid title="Mes indicateurs" metrics={[
+            {label:'Classes suivies',value:new Set(lessons.map(x=>x.className)).size},
+            {label:'Cours programmés',value:lessons.length},
+            {label:'Prestations enregistrées',value:services.length}
+          ]}/>}
           <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:16}}>
             <button type="button" onClick={()=>setActiveTab('classes')} style={activeTab==='classes'?styles.primaryButton:styles.secondaryButton}>Mes classes</button>
             {canTakeAttendance && <button type="button" onClick={()=>setActiveTab('attendance')} style={activeTab==='attendance'?styles.primaryButton:styles.secondaryButton}>Appel de ma classe</button>}
@@ -5860,12 +5865,12 @@ function DisciplineWorkspace({ profile }) {
     {error && <p style={{color:'#b42318'}}>{error}</p>}{notice && <p style={{color:'#087653'}}>{notice}</p>}
     {loading ? <p>Chargement des dossiers...</p> : <>
       {activeTab === 'attendance' && isCharge && <StudentAttendanceWorkspace profile={profile}/>}
-      {activeTab === 'dashboard' && <div style={styles.planList}>
-        <article style={styles.planCard}><h3>{visibleIncidents.length}</h3><p style={styles.planDescription}>Incidents enregistrés</p></article>
-        <article style={styles.planCard}><h3>{ordinaryCount}</h3><p style={styles.planDescription}>Incidents ordinaires</p></article>
-        <article style={styles.planCard}><h3>{seriousCount}</h3><p style={styles.planDescription}>Cas graves / transmis</p></article>
-        <article style={styles.planCard}><h3>{pendingCount}</h3><p style={styles.planDescription}>En attente de décision</p></article>
-      </div>}
+      {activeTab === 'dashboard' && <DashboardMetricGrid title="Indicateurs de discipline" metrics={[
+        {label:'Incidents enregistrés',value:visibleIncidents.length},
+        {label:'Incidents ordinaires',value:ordinaryCount},
+        {label:'Cas graves / transmis',value:seriousCount},
+        {label:'En attente de décision',value:pendingCount}
+      ]}/>
       {activeTab === 'new' && <form onSubmit={saveIncident} style={styles.form}>
         <div style={styles.field}><label style={styles.label}>Classe</label><select style={styles.textInput} value={classId} onChange={e=>{setClassId(e.target.value);setStudentId('');setStudentSearch('');}} required><option value="">Choisir une classe</option>{allowedClasses.map(c=><option key={c.id} value={c.id}>{c.name} · {c.level_type}</option>)}</select></div>
         <div style={{...styles.field,background:'#eff6ff',border:'2px solid #2563eb',borderRadius:12,padding:12,marginTop:12}}>
