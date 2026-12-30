@@ -1851,7 +1851,7 @@ function SchoolFinanceWorkspace({ profile }) {
 
 function PromoterOverviewWorkspace({ profile }) {
   const [school,setSchool]=useState(null);
-  const [stats,setStats]=useState({students:0,staff:0,classes:0,enrolled:0,due:0,paid:0,pending:0});
+  const [stats,setStats]=useState({students:0,staff:0,classes:0,enrolled:0,due:0,paid:0,balance:0,pending:0});
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
 
@@ -1876,6 +1876,7 @@ function PromoterOverviewWorkspace({ profile }) {
       enrolled:enrollmentResult.count||0,
       due:(chargeResult.data||[]).reduce((sum,x)=>sum+Number(x.amount_due||0),0),
       paid:payments.filter(x=>x.status==='confirmed').reduce((sum,x)=>sum+Number(x.amount_paid||0),0),
+      balance:Math.max(0,(chargeResult.data||[]).reduce((sum,x)=>sum+Number(x.amount_due||0),0)-payments.filter(x=>x.status==='confirmed').reduce((sum,x)=>sum+Number(x.amount_paid||0),0)),
       pending:payments.filter(x=>x.status==='pending').length
     });
     setLoading(false);
@@ -1885,7 +1886,7 @@ function PromoterOverviewWorkspace({ profile }) {
   function printPromoterReport(){
     printWorkspaceReport({
       schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',
-      title:'RAPPORT DE SUPERVISION DU PROMOTEUR',
+      title:profile.role==='comptable'?'APERÇU GÉNÉRAL DES FRAIS SCOLAIRES':'RAPPORT DE SUPERVISION DU PROMOTEUR',
       subtitle:'Édité le '+new Date().toLocaleString('fr-FR')+' · Document de consultation',
       headers:['Indicateur','Situation'],
       rows:[
@@ -1893,14 +1894,14 @@ function PromoterOverviewWorkspace({ profile }) {
         ['Personnel enregistré',stats.staff],['Classes enregistrées',stats.classes],
         ['Frais scolaires enregistrés',money(stats.due)],
         ['Recettes confirmées',money(stats.paid)],
-        ['Solde théorique des frais',money(Math.max(0,stats.due-stats.paid))],
+        ['Reste total à payer',money(stats.balance)],
         ['Versements en attente de validation',stats.pending]
       ],
-      signatureBlocks:['Le Promoteur / Propriétaire']
+      signatureBlocks:[profile.role==='comptable'?'Le Comptable':'Le Promoteur / Propriétaire']
     });
   }
   return <section style={styles.panel}>
-    <div style={styles.panelTitle}><div><h2>Vue générale de votre établissement</h2><p>Indicateurs scolaires et financiers en consultation uniquement.</p></div>
+    <div style={styles.panelTitle}><div><h2>{profile.role==='comptable'?'Aperçu général des frais scolaires':'Vue générale de votre établissement'}</h2><p>Effectifs et situation financière globale en consultation uniquement.</p></div>
       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
         <button type="button" onClick={printPromoterReport} disabled={loading||!school} style={styles.secondaryButton}><ClipboardList size={16}/> Imprimer le rapport</button>
         <button type="button" onClick={loadOverview} disabled={loading} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
@@ -1911,13 +1912,13 @@ function PromoterOverviewWorkspace({ profile }) {
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10}}>
         {[
           ['Élèves inscrits',stats.enrolled],['Dossiers élèves',stats.students],['Personnel',stats.staff],
-          ['Classes',stats.classes],['Frais enregistrés',money(stats.due)],['Recettes confirmées',money(stats.paid)],
-          ['Versements en attente',stats.pending]
+          ['Classes',stats.classes],['Frais attendus',money(stats.due)],['Total déjà payé',money(stats.paid)],
+          ['Reste à payer',money(stats.balance)],['Versements en attente',stats.pending]
         ].map(([label,value])=><article key={label} style={{...styles.planCard,background:'#101827',color:'#fff'}}>
           <span style={{fontSize:12,opacity:.8}}>{label}</span><strong style={{display:'block',fontSize:20,marginTop:7}}>{value}</strong>
         </article>)}
       </div>
-      <p style={styles.planDescription}>Les recettes affichées correspondent uniquement aux versements confirmés. Les versements en attente ne sont pas comptabilisés comme argent reçu par la comptabilité.</p>
+      <p style={styles.planDescription}>Les recettes affichées correspondent uniquement aux versements confirmés. Le reste à payer est calculé sur les frais enregistrés moins les paiements confirmés. Les versements en attente ne sont pas comptabilisés comme argent reçu. Cet aperçu ne permet pas d’enregistrer les encaissements.</p>
       <button type="button" onClick={loadOverview} style={styles.secondaryButton}>Actualiser les indicateurs</button>
     </>}
   </section>;
@@ -2258,7 +2259,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
   const canViewServiceBook = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
   const canViewParents = ['chef_etablissement', 'directeur_etudes', 'charge_discipline'].includes(profile.role);
   const schoolSections = [
-    ...(profile.role === 'promoteur' ? [{ id: 'promoter_overview', title: 'Vue générale de l’établissement', description: 'Suivre les effectifs, le personnel, les classes et les indicateurs financiers', icon: LayoutGrid }] : []),
+    ...(['promoteur','comptable'].includes(profile.role) ? [{ id: 'promoter_overview', title: profile.role === 'comptable' ? 'Aperçu général des frais scolaires' : 'Vue générale de l’établissement', description: profile.role === 'comptable' ? 'Consulter les effectifs, les frais attendus, les paiements reçus et les soldes restant dus' : 'Suivre les effectifs, le personnel, les classes et les indicateurs financiers', icon: LayoutGrid }] : []),
     ...(canViewParents ? [{ id: 'parents', title: 'Parents et responsables d’élèves', description: 'Consulter les parents et les enfants rattachés', icon: Users }] : []),
     ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
     ...(canManageAcademics ? [{ id: 'students', title: 'Gestion des élèves', description: 'Inscrire, rechercher et suivre les élèves', icon: Users }] : []),
@@ -2430,7 +2431,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
         {activeSection === 'grades' && canManageAcademics && <AssessmentWorkspace profile={profile} />}
         {activeSection === 'bulletins' && canManageAcademics && <BulletinWorkspace profile={profile} />}
         {activeSection === 'service_book' && canViewServiceBook && <TeacherServiceBook profile={profile} />}
-        {activeSection === 'promoter_overview' && profile.role === 'promoteur' && <PromoterOverviewWorkspace profile={profile} />}
+        {activeSection === 'promoter_overview' && ['promoteur','comptable'].includes(profile.role) && <PromoterOverviewWorkspace profile={profile} />}
         {activeSection === 'school_finance' && canViewSchoolFinance && <SchoolFinanceWorkspace profile={profile} />}
         {activeSection === 'payroll' && canViewPayroll && <PayrollWorkspace profile={profile} />}
         {activeSection === 'school_settings' && canManageTeam && <SchoolTypeSettings profile={profile} />}
