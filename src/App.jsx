@@ -986,7 +986,10 @@ function calculateReportCards(marks=[]) {
     }));
     const total=rows.reduce((sum,row)=>sum+row.total,0);
     const maximum=rows.reduce((sum,row)=>sum+row.maximum,0);
-    const general=maximum>0?(total/maximum)*100:null;
+    const validPercentages=rows.map(row=>row.percentage).filter(value=>Number.isFinite(value));
+    const general=validPercentages.length
+      ?validPercentages.reduce((sum,value)=>sum+value,0)/validPercentages.length
+      :null;
     return {term,subjects:rows,total,maximum,general};
   }).sort((a,b)=>a.term.localeCompare(b.term,'fr'));
 }
