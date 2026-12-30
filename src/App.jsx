@@ -1820,7 +1820,7 @@ function SchoolFinanceWorkspace({ profile }) {
             <div style={styles.field}><label style={styles.label}>Date limite</label><input required type="date" style={styles.textInput} value={scheduleDueDate} onChange={e=>setScheduleDueDate(e.target.value)}/></div>
           </div>
           <button type="submit" disabled={saving||!!(annualFeeProposals.find(p=>String(p.school_year_id)===String(selectedYear))&&annualFeeProposals.find(p=>String(p.school_year_id)===String(selectedYear)).status!=='pending')} style={styles.primaryButton}>{installmentSchedules.some(x=>String(x.school_year_id)===String(selectedYear))?'Ajouter / modifier dans le dossier annuel':'Créer le dossier annuel et ajouter la tranche'}</button>
-        </form> : null}
+        </form>}
         {['chef_etablissement','prefet_etudes'].includes(profile.role)&&annualFeeProposals.some(p=>String(p.school_year_id)===String(selectedYear)&&p.status==='pending')&&<button type="button" disabled={saving} onClick={approveAnnualFeeProposal} style={styles.primaryButton}>Valider et appliquer le dossier annuel aux élèves</button>}
         {installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)).length>0&&<div style={styles.planList}>{installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)&&(profile.role!=='percepteur'||x.status==='approved')).map(schedule=>{const cl=classById(schedule.class_id);return <article key={schedule.id} style={styles.planCard}>
           <div style={styles.planTop}><strong>{cl?.name||'Classe'}{cl?.option?' · '+cl.option:''} — {schedule.title}</strong><span style={schedule.status==='approved'?styles.activeBadge:styles.pendingBadge}>{schedule.status==='approved'?'Approuvée':schedule.status==='rejected'?'Rejetée':'En attente du préfet'}</span></div>
@@ -2991,7 +2991,7 @@ function SchoolTypeSettings({ profile }) {
         {tabButton('identity','Identité de l’établissement')}
         {tabButton('organization','Organisation pédagogique')}
       </div>
-      {activeTab === 'identity' ? <form onSubmit={saveIdentity}>
+      {activeTab === 'identity' && <form onSubmit={saveIdentity}>
         <div style={{...styles.planCard,marginBottom:14}}>
           <div style={{marginBottom:18}}>
             <label style={styles.label}>Photo réelle de votre établissement</label>
@@ -3021,7 +3021,7 @@ function SchoolTypeSettings({ profile }) {
         <div style={styles.note}>La modification du nom sera appliquée à l’espace de cet établissement. Elle ne supprime ni les élèves, ni les classes, ni les matières, ni les paiements.</div>
         <button type="submit" disabled={saving || !schoolName.trim() || schoolName.trim()===school?.name}
           style={styles.primaryButton}>{saving ? 'Enregistrement...' : 'Enregistrer le nouveau nom'}</button>
-      </form> : activeTab === 'organization' ? <form onSubmit={saveSchoolType}>
+      </form>}{activeTab === 'organization' && <form onSubmit={saveSchoolType}>
         <div style={styles.field}>
           <label style={styles.label}>Type d’établissement</label>
           <select style={styles.textInput} value={schoolType} onChange={e=>setSchoolType(e.target.value)}>
