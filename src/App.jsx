@@ -5563,6 +5563,7 @@ function UserManagement({ profile }) {
   const [accountIdentifier, setAccountIdentifier] = useState('');
   const [accountNewPassword, setAccountNewPassword] = useState('');
   const [accountActionSaving, setAccountActionSaving] = useState(false);
+  const [activePanel, setActivePanel] = useState('');
 
   async function loadSchools() {
     if (!isSuper) return;
@@ -5701,9 +5702,13 @@ function UserManagement({ profile }) {
     <section style={styles.panel}>
       <div style={styles.panelTitle}>
         <div><h2>{isSuper ? 'Gestion des écoles et des utilisateurs' : 'Gestion de votre équipe'}</h2>
-          <p>Créez les accès directement depuis l’application.</p></div>
+          <p>{isSuper ? 'Ouvrez une rubrique pour consulter les écoles ou gérer les comptes.' : 'Créez les accès directement depuis l’application.'}</p></div>
       </div>
-      {isSuper && <section style={{...styles.planCard,marginBottom:20}}>
+      {isSuper && <div style={{...styles.adminMenuGrid,marginBottom:16}}>
+        <button type="button" onClick={() => setActivePanel(current => current === 'schools' ? '' : 'schools')} style={styles.adminMenuCard}><span style={styles.adminMenuIcon}><Building2 size={21}/></span><strong>Établissements enregistrés</strong><span>Consulter les écoles et leurs comptes</span></button>
+        <button type="button" onClick={() => setActivePanel(current => current === 'create' ? '' : 'create')} style={styles.adminMenuCard}><span style={styles.adminMenuIcon}><Plus size={21}/></span><strong>Créer un compte</strong><span>Établissement ou utilisateur</span></button>
+      </div>}
+      {isSuper && activePanel === 'schools' && <section style={{...styles.planCard,marginBottom:20}}>
         <div style={styles.panelTitle}>
           <div><h3>Établissements enregistrés ({customerSchools.length})</h3><p>Consultez les écoles, leurs responsables et leur situation d’abonnement.</p></div>
           <button type="button" onClick={loadSchools} disabled={loadingSchools} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
@@ -5776,12 +5781,12 @@ function UserManagement({ profile }) {
                   </div>)}
               </div>}
               {subscription && <p style={styles.planDescription}>Fin de l’accès : {subscription.ends_at || subscription.trial_ends_at ? new Date(subscription.ends_at || subscription.trial_ends_at).toLocaleDateString('fr-FR') : 'Non définie'}</p>}
-              <button type="button" onClick={() => {setMode('create_staff');setSchoolId(school.school_uuid);setError('');setNotice('');}} style={styles.secondaryButton}>Créer un compte dans cette école</button>
+              <button type="button" onClick={() => {setMode('create_staff');setSchoolId(school.school_uuid);setActivePanel('create');setError('');setNotice('');}} style={styles.secondaryButton}>Créer un compte dans cette école</button>
             </article>;
           })}</div>}
         <div style={styles.note}>La suspension bloque l’accès aux données côté serveur sans supprimer les dossiers scolaires, élèves, classes, bulletins ou paiements. La réactivation rétablit l’accès selon le statut de l’établissement et du compte.</div>
       </section>}
-      <form onSubmit={submit}>
+      {(!isSuper || activePanel === 'create') && <form onSubmit={submit}>
         {isSuper && <div style={styles.field}>
           <label style={styles.label}>Opération</label>
           <select style={styles.textInput} value={mode} onChange={e=>setMode(e.target.value)}>
@@ -5846,8 +5851,8 @@ function UserManagement({ profile }) {
           {saving ? <LoaderCircle size={18}/> : <Plus size={18}/>}
           {saving ? 'Création en cours...' : mode === 'create_school' ? 'Créer l’école et son compte institutionnel' : 'Créer le compte utilisateur'}
         </button>
-      </form>
-      <div style={styles.note}>Le mot de passe provisoire doit être communiqué à l’utilisateur de manière confidentielle. Les comptes sont créés côté serveur avec vérification des autorisations.</div>
+      </form>}
+      {(!isSuper || activePanel === 'create') && <div style={styles.note}>Le mot de passe provisoire doit être communiqué à l’utilisateur de manière confidentielle. Les comptes sont créés côté serveur avec vérification des autorisations.</div>}
     </section>
   );
 }
