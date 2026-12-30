@@ -2096,6 +2096,7 @@ function PromoterOverviewWorkspace({ profile }) {
 
 function PayrollWorkspace({ profile }) {
   const canManage = ['chef_etablissement','prefet_etudes'].includes(profile.role);
+  const canApprovePayroll = ['chef_etablissement','comptable'].includes(profile.role);
   const [month,setMonth]=useState(new Date().toISOString().slice(0,7)+'-01');
   const [staff,setStaff]=useState([]);
   const [schoolIdentity,setSchoolIdentity]=useState({name:'Établissement scolaire',logo_url:''});
@@ -2129,6 +2130,7 @@ function PayrollWorkspace({ profile }) {
   const [preview,setPreview]=useState([]);
   const [activeTab,setActiveTab]=useState('pay');
   const [settingsSection,setSettingsSection]=useState('');
+  const [payrollRun,setPayrollRun]=useState(null);
 
   const money=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
   const monthEnd=()=>{
@@ -2215,6 +2217,11 @@ function PayrollWorkspace({ profile }) {
       } else {setStudentFeeCharges([]);setStudentFeePayments([]);}
     } else {setStudentFeeCharges([]);setStudentFeePayments([]);}
     setEnrolledStudents(enrolled);
+    const {data:runRow,error:runError}=await supabase.from('payroll_runs')
+      .select('id,status,accountant_approved_by,accountant_approved_at,head_approved_by,head_approved_at')
+      .eq('school_uuid',profile.school_id).eq('payroll_month',month).maybeSingle();
+    if(runError){setError('Lecture de l’état des approbations de paie impossible : '+runError.message);setLoading(false);return;}
+    setPayrollRun(runRow||null);
     setLoading(false);
   }
   useEffect(()=>{load();},[month,profile.school_id]);
@@ -2404,7 +2411,8 @@ function PayrollWorkspace({ profile }) {
     const {data:existingRun,error:checkError}=await supabase.from('payroll_runs').select('id,status')
       .eq('school_uuid',profile.school_id).eq('payroll_month',month).maybeSingle();
     if(checkError){setError('Vérification de la paie existante impossible : '+checkError.message);setSaving(false);return null;}
-    if(existingRun?.status==='validated'){setError('Cette paie est déjà validée et ne peut plus être remplacée.');setSaving(false);return null;}
+    if(existingRun?.status==='validated'){setError('Cette paie a déjà reçu les deux approbations et ne peut plus être remplacée.');setSaving(false);return null;}
+    if(existingRun?.status && !['draft','pending_approval'].includes(existingRun.status)){setError('État de paie non reconnu : modification bloquée par sécurité.');setSaving(false);return null;}
     let run=existingRun;
     if(!run){
       const {data:created,error:createError}=await supabase.from('payroll_runs').insert({
@@ -2413,15 +2421,17 @@ function PayrollWorkspace({ profile }) {
       if(createError){setError('Création de la paie impossible : '+createError.message);setSaving(false);return null;}
       run=created;
     }
-    const rows=preview.map(x=>({...x,school_uuid:profile.school_id,payroll_run_id:run.id}));
-    const {error:itemError}=await supabase.from('payroll_items').upsert(rows,{onConflict:'payroll_run_id,staff_id'});
-    if(itemError){setError('Enregistrement des fiches de paie impossible : '+itemError.message);setSaving(false);return null;}
+    if(run.status!=='pending_approval'){
+      const rows=preview.map(x=>({...x,school_uuid:profile.school_id,payroll_run_id:run.id}));
+      const {error:itemError}=await supabase.from('payroll_items').upsert(rows,{onConflict:'payroll_run_id,staff_id'});
+      if(itemError){setError('Enregistrement des fiches de paie impossible : '+itemError.message);setSaving(false);return null;}
+    }
     setNotice('Brouillon de paie enregistré. Les montants sont conservés pour ce mois.');
     setSaving(false);
     return run.id;
   }
   async function validatePayroll(){
-    if(!canManage){setError('Seul le préfet ou le chef d’établissement peut valider la paie.');return;}
+    if(!canApprovePayroll){setError('Seuls le comptable et le chef d’établissement peuvent approuver la paie.');return;}
     const runId=await savePayroll();
     if(!runId)return;
     const deductions=preview.flatMap(row=>(row.child_deductions||[]).flatMap(child=>(child.allocations||[]).map(allocation=>({
@@ -2431,8 +2441,17 @@ function PayrollWorkspace({ profile }) {
     const {error:validationError}=await supabase.rpc('validate_payroll_with_student_deductions',{
       p_payroll_run_id:runId,p_deductions:deductions
     });
-    if(validationError)setError('Validation de la paie ou génération des retenues scolaires impossible : '+validationError.message);
-    else{await load();setNotice('Paie validée. Les retenues scolaires ont été transmises comme paiements en attente de double validation comptable et direction.');}
+    if(validationError)setError('Approbation de la paie impossible : '+validationError.message);
+    else{
+      await load();
+      const {data:updatedRun}=await supabase.from('payroll_runs')
+        .select('id,status,accountant_approved_by,accountant_approved_at,head_approved_by,head_approved_at')
+        .eq('id',runId).maybeSingle();
+      setPayrollRun(updatedRun||null);
+      setNotice(updatedRun?.status==='validated'
+        ? 'Paie définitivement approuvée par le comptable et le chef d’établissement. Les retenues scolaires sont enregistrées en attente de leur validation comptable et directionnelle.'
+        : 'Votre approbation est enregistrée. La paie reste en attente de l’approbation de l’autre responsable. Les retenues scolaires ne sont pas encore comptabilisées.');
+    }
     setSaving(false);
   }
   function deductionBreakdown(row){
@@ -2651,8 +2670,8 @@ function PayrollWorkspace({ profile }) {
       {primes.length===0?<div style={styles.empty}>Aucune prime enregistrée pour ce mois.</div>:<div style={styles.planList}>{primes.map(p=><article key={p.id} style={styles.planCard}><strong>{staff.find(x=>String(x.id)===String(p.staff_id))?.nom||'Agent'} — {p.label}</strong><p style={styles.planDescription}>{money(p.amount)} CDF · {p.reason||'Sans motif précisé'}</p></article>)}</div>}
       {!canManage&&<p style={styles.note}>Consultation uniquement : seul le chef d’établissement décide des primes.</p>}
     </div>}
-    {activeTab==='pay'&&<div><div style={styles.formGrid}><article style={styles.planCard}><strong>{staff.length}</strong><p style={styles.planDescription}>Personnel actif</p></article><article style={styles.planCard}><strong>{money(Object.values(hours).reduce((a,b)=>a+b,0))} h</strong><p style={styles.planDescription}>Heures prestées</p></article><article style={styles.planCard}><strong>{money(preview.reduce((s,x)=>s+x.gross,0))} CDF</strong><p style={styles.planDescription}>Total brut calculé</p></article><article style={styles.planCard}><strong>{money(preview.reduce((s,x)=>s+x.net_pay,0))} CDF</strong><p style={styles.planDescription}>Net total à payer</p></article></div>
-      <div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'12px 0'}}><button type="button" onClick={compute} style={styles.primaryButton}>Calculer la paie</button><button type="button" disabled={!preview.length||saving} onClick={savePayroll} style={styles.secondaryButton}>Enregistrer le brouillon</button>{canManage&&<button type="button" disabled={!preview.length||saving} onClick={validatePayroll} style={styles.primaryButton}>Valider la paie et générer les retenues scolaires</button>}<button type="button" disabled={!preview.length} onClick={printPayroll} style={styles.secondaryButton}>Imprimer la fiche collective</button></div>
+    {activeTab==='pay'&&<div>{payrollRun&&<div style={{...styles.planCard,marginBottom:12}}><strong>État de validation : {payrollRun.status==='validated'?'Validée par les deux responsables':payrollRun.status==='pending_approval'?'En attente de la deuxième approbation':'Brouillon'}</strong><p style={styles.planDescription}>Comptable : {payrollRun.accountant_approved_at?'Approbation enregistrée':'En attente'} · Chef d’établissement : {payrollRun.head_approved_at?'Approbation enregistrée':'En attente'}</p></div>}<div style={styles.formGrid}><article style={styles.planCard}><strong>{staff.length}</strong><p style={styles.planDescription}>Personnel actif</p></article><article style={styles.planCard}><strong>{money(Object.values(hours).reduce((a,b)=>a+b,0))} h</strong><p style={styles.planDescription}>Heures prestées</p></article><article style={styles.planCard}><strong>{money(preview.reduce((s,x)=>s+x.gross,0))} CDF</strong><p style={styles.planDescription}>Total brut calculé</p></article><article style={styles.planCard}><strong>{money(preview.reduce((s,x)=>s+x.net_pay,0))} CDF</strong><p style={styles.planDescription}>Net total à payer</p></article></div>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'12px 0'}}><button type="button" onClick={compute} style={styles.primaryButton}>Calculer la paie</button><button type="button" disabled={!preview.length||saving} onClick={savePayroll} style={styles.secondaryButton}>Enregistrer le brouillon</button>{canApprovePayroll&&<button type="button" disabled={!preview.length||saving||payrollRun?.status==='validated'} onClick={validatePayroll} style={styles.primaryButton}>Approuver la paie</button>}<button type="button" disabled={!preview.length} onClick={printPayroll} style={styles.secondaryButton}>Imprimer la fiche collective</button></div>
       {preview.length>0&&<div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:11,minWidth:1450}}><thead><tr>{payrollHeaders().map(x=><th key={x} style={{padding:7,borderBottom:'2px solid #cbd5e1',textAlign:'left',whiteSpace:'nowrap'}}>{x}</th>)}<th style={{padding:7,borderBottom:'2px solid #cbd5e1'}}>FICHE</th></tr></thead><tbody>{preview.map((x,i)=><tr key={x.staff_id}>{payrollColumns(x,i).map((v,j)=><td key={j} style={{padding:7,borderBottom:'1px solid #e2e8f0',whiteSpace:j===1?'nowrap':'normal'}}>{v}</td>)}<td style={{padding:7,borderBottom:'1px solid #e2e8f0'}}><button type='button' onClick={()=>printIndividualPayroll(x)} style={styles.secondaryButton}>Imprimer</button></td></tr>)}</tbody></table></div>}
       <p style={styles.note}>EN CH = nombre d’enfants officiellement rattachés et inscrits. AB = nombre de prestations marquées « Absent » dans le cahier mensuel. Les retenues pour frais scolaires des enfants rattachés sont incluses dans EN CH et attendent la double validation comptable et direction avant d’être comptabilisées comme paiements confirmés. Les prêts et autres retenues sont regroupés dans AUTRES, sauf les avances. Les montants sont en CDF. Vérifiez les libellés de vos rubriques pour leur classement automatique.</p>
     </div>}
