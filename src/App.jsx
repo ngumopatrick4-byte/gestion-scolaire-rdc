@@ -671,7 +671,7 @@ function TeacherDashboard({ profile, onLogout }) {
     ]);
     const failed = [classesResult, subjectsResult, timetableResult, serviceResult].find(x => x.error);
     if (failed) { setError('Chargement de votre espace enseignant impossible : ' + failed.error.message); setLoading(false); return; }
-    setCanTakeAttendance((classesResult.data || []).some(x => ['primaire','education_base'].includes(x.level_type)));
+    setCanTakeAttendance((classesResult.data || []).some(x => x.level_type === 'primaire'));
     const classMap = new Map((classesResult.data || []).map(x => [String(x.id), x]));
     const subjectMap = new Map((subjectsResult.data || []).map(x => [String(x.id), x]));
     const assignmentMap = new Map(assignments.map(x => [String(x.id), x]));
@@ -5361,7 +5361,7 @@ function StudentAttendanceWorkspace({ profile }) {
     if (profile.role === 'charge_discipline') {
       const {data,error:classError} = await supabase.from('classes')
         .select('id,name,level_type,grade,section,option').eq('school_uuid',profile.school_id)
-        .eq('level_type','secondaire').order('name');
+        .in('level_type',['secondaire','education_base']).order('name');
       if (classError) {setError(classError.message);setLoading(false);return;}
       const rows=data||[]; setClasses(rows);
       const next=rows.some(x=>String(x.id)===String(classId))?String(classId):(rows[0]?String(rows[0].id):'');
@@ -5381,7 +5381,7 @@ function StudentAttendanceWorkspace({ profile }) {
     ids=[...new Set((assignments||[]).map(x=>x.class_id))];
     if(!ids.length){setClasses([]);setStudents([]);setMarks({});setClassId('');setLoading(false);return;}
     const {data:rows,error:classError}=await supabase.from('classes').select('id,name,level_type,grade,section,option')
-      .eq('school_uuid',profile.school_id).in('id',ids).in('level_type',['primaire','education_base']).order('name');
+      .eq('school_uuid',profile.school_id).in('id',ids).eq('level_type','primaire').order('name');
     if(classError){setError(classError.message);setLoading(false);return;}
     const available=rows||[];setClasses(available);
     const next=available.some(x=>String(x.id)===String(classId))?String(classId):(available[0]?String(available[0].id):'');
@@ -5428,7 +5428,7 @@ function StudentAttendanceWorkspace({ profile }) {
 
   return <div>
     <div className={styles.panelTitle}><div><h2>Appel et présence des élèves</h2>
-      <p>{profile.role==='charge_discipline'?'Appel des classes du secondaire.':'Appel de votre classe au primaire et en éducation de base.'}</p></div>
+      <p>{profile.role==='charge_discipline'?'Appel des classes du secondaire, y compris la 7e et la 8e année de l’éducation de base.':'Appel réservé à l’enseignant responsable de sa classe au primaire.'}</p></div>
       <button type="button" style={styles.secondaryButton} onClick={()=>{if(classId)loadRoster(classId);}}>Actualiser</button>
     </div>
     {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}>{notice}</p>}
