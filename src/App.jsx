@@ -5575,6 +5575,7 @@ function UserManagement({ profile }) {
   const [loadingSchools, setLoadingSchools] = useState(false);
   const [mode, setMode] = useState(isSuper ? 'create_school' : 'create_staff');
   const [schoolId, setSchoolId] = useState(profile.school_id || '');
+  const [ownSchoolType, setOwnSchoolType] = useState('complexe');
   const [studentsForParent, setStudentsForParent] = useState([]);
   const [studentId, setStudentId] = useState('');
   const [relationship, setRelationship] = useState('Parent / responsable');
@@ -5601,7 +5602,7 @@ function UserManagement({ profile }) {
     setLoadingSchools(true);
     setError('');
     const [schoolResult, profileResult, subscriptionResult] = await Promise.all([
-      supabase.from('schools').select('school_uuid,name,address,phone,email,created_at,is_active,suspended_at,suspension_reason').order('name'),
+      supabase.from('schools').select('school_uuid,name,school_type,address,phone,email,created_at,is_active,suspended_at,suspension_reason').order('name'),
       supabase.from('Profiles').select('id,school_id,full_name,email,role,phone,created_at,is_active,suspended_at,suspension_reason').not('school_id','is',null),
       supabase.from('school_subscriptions').select('school_uuid,status,starts_at,ends_at,trial_ends_at,created_at').order('created_at',{ascending:false})
     ]);
@@ -5675,6 +5676,20 @@ function UserManagement({ profile }) {
 
   useEffect(() => {
     let active = true;
+    async function loadOwnSchoolType() {
+      if (isSuper || !profile.school_id) return;
+      const { data, error: schoolTypeError } = await supabase.from('schools')
+        .select('school_type').eq('school_uuid', profile.school_id).maybeSingle();
+      if (!active) return;
+      if (schoolTypeError) setError('Type d’établissement inaccessible : ' + schoolTypeError.message);
+      else setOwnSchoolType(data?.school_type || 'complexe');
+    }
+    loadOwnSchoolType();
+    return () => { active = false; };
+  }, [isSuper, profile.school_id]);
+
+  useEffect(() => {
+    let active = true;
     async function loadStudentsForParent() {
       if (mode !== 'create_staff' || !['parent', 'eleve'].includes(role) || !schoolId) {
         setStudentsForParent([]); setStudentId(''); return;
@@ -5692,6 +5707,30 @@ function UserManagement({ profile }) {
     loadStudentsForParent();
     return () => { active = false; };
   }, [mode, role, schoolId]);
+
+  const selectedSchoolType = isSuper
+    ? (schools.find(school => school.school_uuid === schoolId)?.school_type || 'secondaire')
+    : ownSchoolType;
+  const staffRoleOptions = [
+    ...(isSuper ? [{ value: 'promoteur', label: 'Promoteur / propriétaire de l’établissement' }] : []),
+    ...(selectedSchoolType !== 'secondaire' && isSuper ? [{ value: 'chef_etablissement', label: 'Directeur / Chef d’établissement' }] : []),
+    ...(selectedSchoolType !== 'primaire' ? [
+      { value: 'prefet_etudes', label: 'Préfet des études' },
+      { value: 'directeur_etudes', label: 'Directeur des études' }
+    ] : []),
+    { value: 'comptable', label: 'Comptable' },
+    { value: 'percepteur', label: 'Percepteur' },
+    { value: 'enseignant', label: 'Enseignant' },
+    ...(selectedSchoolType !== 'primaire' ? [{ value: 'charge_discipline', label: 'Chargé de discipline' }] : []),
+    { value: 'eleve', label: 'Élève' },
+    { value: 'parent', label: 'Parent / responsable d’élève' }
+  ];
+
+  useEffect(() => {
+    if (mode === 'create_staff' && !staffRoleOptions.some(option => option.value === role)) {
+      setRole('enseignant');
+    }
+  }, [mode, selectedSchoolType, role, isSuper]);
 
   // L'école de démonstration portant le nom de la plateforme n'est pas une école cliente.
   const customerSchools = schools.filter(school =>
@@ -5851,15 +5890,7 @@ function UserManagement({ profile }) {
           
           {mode === 'create_staff' && <div style={styles.field}><label style={styles.label}>Fonction au sein de l’établissement *</label>
             <select style={styles.textInput} value={role} onChange={e=>setRole(e.target.value)} required>
-              {isSuper && <option value="promoteur">Promoteur / propriétaire de l’établissement</option>}
-              <option value="prefet_etudes">Préfet des études</option>
-              <option value="directeur_etudes">Directeur des études</option>
-              <option value="comptable">Comptable</option>
-              <option value="percepteur">Percepteur</option>
-              <option value="enseignant">Enseignant</option>
-              <option value="charge_discipline">Chargé de discipline</option>
-              <option value="eleve">Élève</option>
-              <option value="parent">Parent / responsable d’élève</option>
+              {staffRoleOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select></div>}
           {mode === 'create_staff' && ['parent', 'eleve'].includes(role) && <>
             <div style={styles.field}><label style={styles.label}>{role === 'eleve' ? 'Dossier de l’élève à rattacher *' : 'Enfant à rattacher *'}</label>
