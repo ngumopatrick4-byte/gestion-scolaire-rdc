@@ -4625,7 +4625,7 @@ function ClassTimetable({ profile }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [activeSection, setActiveSection] = useState('grid');
+  const [activeSection, setActiveSection] = useState('');
 
   const dayNames = {1:'Lundi',2:'Mardi',3:'Mercredi',4:'Jeudi',5:'Vendredi',6:'Samedi'};
   const slotsForDay = (day) => {
