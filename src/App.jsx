@@ -1388,7 +1388,7 @@ function ParentDashboard({ profile, onLogout }) {
 
 
 function SchoolFinanceWorkspace({ profile }) {
-  const canCreateCharges = profile.role === 'chef_etablissement';
+  const canCreateCharges = ['chef_etablissement','prefet_etudes'].includes(profile.role);
   const canProposeInstallments = profile.role === 'comptable';
   const canRecordPayments = profile.role === 'percepteur';
   const canApprove = ['chef_etablissement','prefet_etudes','comptable'].includes(profile.role);
@@ -1575,7 +1575,7 @@ function SchoolFinanceWorkspace({ profile }) {
   }
 
   async function approveAnnualFeeProposal(){
-    if(profile.role!=='chef_etablissement'||!selectedYear)return;
+    if(!['chef_etablissement','prefet_etudes'].includes(profile.role)||!selectedYear)return;
     setSaving(true);setError('');setNotice('');
     const {data:proposal,error:proposalError}=await supabase.from('school_fee_proposals').select('id,status').eq('school_uuid',profile.school_id).eq('school_year_id',Number(selectedYear)).maybeSingle();
     if(proposalError||!proposal||proposal.status!=='pending'){
@@ -1745,7 +1745,7 @@ function SchoolFinanceWorkspace({ profile }) {
           </div>
           <button type="submit" disabled={saving||!!(annualFeeProposals.find(p=>String(p.school_year_id)===String(selectedYear))&&annualFeeProposals.find(p=>String(p.school_year_id)===String(selectedYear)).status!=='pending')} style={styles.primaryButton}>{installmentSchedules.some(x=>String(x.school_year_id)===String(selectedYear))?'Ajouter / modifier dans le dossier annuel':'Créer le dossier annuel et ajouter la tranche'}</button>
         </form>}
-        {profile.role==='chef_etablissement'&&annualFeeProposals.some(p=>String(p.school_year_id)===String(selectedYear)&&p.status==='pending')&&<button type="button" disabled={saving} onClick={approveAnnualFeeProposal} style={styles.primaryButton}>Valider et appliquer le dossier annuel aux élèves</button>}
+        {['chef_etablissement','prefet_etudes'].includes(profile.role)&&annualFeeProposals.some(p=>String(p.school_year_id)===String(selectedYear)&&p.status==='pending')&&<button type="button" disabled={saving} onClick={approveAnnualFeeProposal} style={styles.primaryButton}>Valider et appliquer le dossier annuel aux élèves</button>}
         {installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)).length>0&&<div style={styles.planList}>{installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)&&(profile.role!=='percepteur'||x.status==='approved')).map(schedule=>{const cl=classById(schedule.class_id);return <article key={schedule.id} style={styles.planCard}>
           <div style={styles.planTop}><strong>{cl?.name||'Classe'}{cl?.option?' · '+cl.option:''} — {schedule.title}</strong><span style={schedule.status==='approved'?styles.activeBadge:styles.pendingBadge}>{schedule.status==='approved'?'Approuvée':schedule.status==='rejected'?'Rejetée':'En attente du préfet'}</span></div>
           <p style={styles.planDescription}>{schedule.installment_no}{schedule.installment_no===1?'re':'e'} tranche · {money(schedule.amount)} par élève · Échéance : {new Date(schedule.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</p>
@@ -1759,7 +1759,7 @@ function SchoolFinanceWorkspace({ profile }) {
           <div style={styles.planList}>{installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)&&x.status==='approved').map(schedule=>{const cl=classById(schedule.class_id);return <div key={schedule.id} style={styles.planCard}><strong>{cl?.name||'Classe'}{cl?.option?' · '+cl.option:''} — {schedule.title}</strong><p style={styles.planDescription}>{schedule.installment_no}{schedule.installment_no===1?'re':'e'} tranche · {money(schedule.amount)} par élève · Échéance : {new Date(schedule.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</p></div>;})}</div>}
         </article>}</div>
       </details>
-      {profile.role==='chef_etablissement'&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
+      {['chef_etablissement','prefet_etudes'].includes(profile.role)&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>2. Fixer des frais particuliers pour un élève <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}>{canCreateCharges?<article style={styles.planCard}>
         <p style={styles.planDescription}>Cet espace permet au Préfet des études ou au Chef d’établissement de fixer des frais particuliers pour un élève. Le comptable peut proposer les frais et contrôler les montants. Le percepteur consulte uniquement les frais approuvés et enregistre les paiements réellement reçus.</p>
