@@ -701,7 +701,7 @@ function AssessmentWorkspace({ profile }) {
     setSaving(true);setError('');setNotice('');
     const {data,error:err}=await supabase.from('class_assessments').insert({
       school_uuid:profile.school_id,class_id:a.class_id,subject_id:a.subject_id,teacher_assignment_id:a.id,
-      title:title.trim(),term:term.trim(),assessment_date:assessmentDate,max_score:Number(maxScore),created_by:profile.id
+      title:title.trim(),term:term.trim(),assessment_date:assessmentDate,max_score:Number(maxScore),status:'draft',created_by:profile.id
     }).select('id').single();
     if(err)setError('Création impossible : '+err.message);
     else{setTitle('');setSelectedAssessment(data.id);setNotice('Évaluation créée. Saisissez maintenant les notes.');await loadWorkspace();}
@@ -718,7 +718,7 @@ function AssessmentWorkspace({ profile }) {
       if(!Number.isFinite(score)||score<0||score>Number(a.max_score)){setError('Une note est invalide. Maximum : '+a.max_score+' points.');return false;}
       rows.push({school_uuid:profile.school_id,assessment_id:a.id,student_id:st.id,score,
         assessment_title:a.title,term:a.term,subject_name:a.subjectName,assessment_date:a.assessment_date,
-        max_score_snapshot:a.max_score,entered_by:profile.id,published_at:null});
+        max_score_snapshot:a.max_score,entered_by:profile.id});
     }
     if(!rows.length){if(!quiet)setError('Saisissez au moins une note.');return false;}
     setSaving(true);setError('');setNotice('');
@@ -729,19 +729,17 @@ function AssessmentWorkspace({ profile }) {
     await loadRoster();return true;
   }
 
-  async function publishResults(){
-    if(!roster.length||roster.some(st=>scores[String(st.id)]===undefined||scores[String(st.id)]==='')){
-      setError('Chaque élève inscrit doit avoir une note avant la publication.');return;
+  async function submitAssessment(){
+    const a=assessments.find(x=>x.id===selectedAssessment);
+    if(!a||!roster.length||roster.some(st=>scores[String(st.id)]===undefined||scores[String(st.id)]==='')){
+      setError('Chaque élève inscrit doit avoir une note avant de transmettre cette évaluation à la direction.');return;
     }
     if(!(await saveMarks(true)))return;
-    const a=assessments.find(x=>x.id===selectedAssessment);if(!a)return;
-    setSaving(true);const now=new Date().toISOString();
-    const [ar,mr]=await Promise.all([
-      supabase.from('class_assessments').update({status:'published'}).eq('id',a.id).eq('school_uuid',profile.school_id),
-      supabase.from('student_marks').update({published_at:now}).eq('assessment_id',a.id).eq('school_uuid',profile.school_id)
-    ]);
-    if(ar.error||mr.error)setError('Publication incomplète : '+(ar.error||mr.error).message);
-    else setNotice('Résultats publiés. Les élèves et leurs responsables peuvent les consulter.');
+    setSaving(true);setError('');setNotice('');
+    const {error:submitError}=await supabase.from('class_assessments')
+      .update({status:'submitted'}).eq('id',a.id).eq('school_uuid',profile.school_id).eq('status','draft');
+    if(submitError)setError('Transmission à la direction impossible : '+submitError.message);
+    else setNotice('Résultats transmis au Directeur des études. Vous ne pourrez plus les modifier après transmission.');
     setSaving(false);await loadWorkspace();await loadRoster();
   }
 
@@ -766,14 +764,14 @@ function AssessmentWorkspace({ profile }) {
       </details>
       <div style={styles.field}><label style={styles.label}>Évaluations enregistrées</label><select style={styles.textInput} value={selectedAssessment} onChange={e=>setSelectedAssessment(e.target.value)}><option value="">Choisir une évaluation</option>{assessments.map(a=><option key={a.id} value={a.id}>{a.title} — {a.className} / {a.subjectName} ({a.term})</option>)}</select></div>
       {current&&<div style={{...styles.planCard,marginTop:14}}><div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}><button type="button" style={styles.secondaryButton} onClick={()=>printWorkspaceReport({title:'Rapport d’évaluation et de notes',subtitle:current.className+' · '+current.subjectName+' · '+current.term+' · '+current.title,headers:['N°','Matricule','Nom complet','Note / '+current.max_score],rows:roster.map((st,i)=>[i+1,st.matricule,[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' '),scores[String(st.id)]??'Non saisi'])})}>Imprimer le rapport</button></div>
-        <div style={styles.planTop}><div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>{current.title}</h3><p style={styles.planDescription}>{current.className} · {current.subjectName} · {current.term}</p></div><span style={current.status==='published'?styles.activeBadge:styles.pendingBadge}>{current.status==='published'?'Publié':'Brouillon'}</span></div>
+        <div style={styles.planTop}><div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>{current.title}</h3><p style={styles.planDescription}>{current.className} · {current.subjectName} · {current.term}</p></div><span style={current.status==='published'?styles.activeBadge:styles.pendingBadge}>{current.status==='published'?'Publié':current.status==='submitted'?'Transmis à la direction':'Saisie en cours'}</span></div>
         <p style={styles.planDescription}>Barème : {current.max_score} points · Date : {new Date(current.assessment_date+'T12:00:00').toLocaleDateString('fr-FR')}</p>
         {!roster.length?<div style={styles.empty}>Aucun élève inscrit trouvé dans cette classe.</div>:<>
           <div style={styles.planList}>{roster.map(st=><div key={st.id} style={{...styles.planCard,display:'grid',gridTemplateColumns:'minmax(0,1fr) 100px',gap:10,alignItems:'center'}}>
             <div><strong>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</strong><p style={styles.planDescription}>Matricule : {st.matricule||'Non renseigné'}</p></div>
-            <div><label style={styles.label}>Note / {current.max_score}</label><input type="number" min="0" max={current.max_score} step="0.25" disabled={current.status==='published'} style={styles.textInput} value={scores[String(st.id)]??''} onChange={e=>setScores(v=>({...v,[String(st.id)]:e.target.value}))}/></div>
+            <div><label style={styles.label}>Note / {current.max_score}</label><input type="number" min="0" max={current.max_score} step="0.25" disabled={profile.role==='enseignant'&&current.status!=='draft'} style={styles.textInput} value={scores[String(st.id)]??''} onChange={e=>setScores(v=>({...v,[String(st.id)]:e.target.value}))}/></div>
           </div>)}</div>
-          {current.status!=='published'&&<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les notes'}</button><button type="button" onClick={publishResults} disabled={saving} style={styles.secondaryButton}>Publier les résultats</button></div>}
+          {profile.role==='enseignant'?(current.status==='draft'&&<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les notes'}</button><button type="button" onClick={submitAssessment} disabled={saving} style={styles.secondaryButton}>Transmettre à la direction</button></div>):<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les corrections'}</button></div>}
         </>}
       </div>}
       <div style={styles.note}>Les résultats restent privés pendant la saisie. Après publication, chaque élève et chaque responsable ne voit que les résultats de son propre dossier. Les bulletins périodiques et moyennes générales seront ajoutés ensuite.</div>
@@ -941,7 +939,7 @@ function ReportCardSummary({ marks=[] }) {
   </article>)}</div>;
 }
 
-function BulletinWorkspace({ profile }) {
+function BulletinWorkspace({ profile, readOnly = false }) {
   const [classes,setClasses]=useState([]);
   const [classId,setClassId]=useState('');
   const [students,setStudents]=useState([]);
@@ -985,7 +983,7 @@ function BulletinWorkspace({ profile }) {
     const [sr,mr,ar,dr,subr]=await Promise.all([
       supabase.from('students').select('id,matricule,nom,post_nom,prenom').eq('school_uuid',profile.school_id).in('id',ids).order('nom'),
       supabase.from('student_marks').select('id,student_id,term,subject_name,score,max_score_snapshot')
-        .eq('school_uuid',profile.school_id).in('student_id',ids).not('published_at','is',null),
+        .eq('school_uuid',profile.school_id).in('student_id',ids),
       supabase.from('student_subject_appreciations').select('id,student_id,subject_id,teacher_assignment_id,term,appreciation')
         .eq('school_uuid',profile.school_id).eq('class_id',Number(classId)).eq('school_year_id',selectedClass.school_year_id).in('student_id',ids),
       supabase.from('student_term_decisions').select('id,student_id,term,decision,conduct,general_appreciation,head_comment,is_published,published_at')
@@ -1019,25 +1017,28 @@ function BulletinWorkspace({ profile }) {
     setDrafts(v=>({...v,[key]:{...draftFor(st),[field]:value}}));
   }
   async function saveDecision(st,publish=false){
-    if(!selectedClass)return;
+    if(!selectedClass||readOnly)return;
     const draft=draftFor(st);
+    const existing=decisionFor(st);
     if(!draft.decision.trim()){setError('Veuillez saisir la décision de fin de période pour '+[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')+'.');return;}
     setSavingId(String(st.id));setError('');setNotice('');
+    const alreadyPublished=!!existing?.is_published;
     const {data:row,error:saveError}=await supabase.from('student_term_decisions').upsert({
       school_uuid:profile.school_id,school_year_id:selectedClass.school_year_id,class_id:selectedClass.id,
       student_id:st.id,term:term.trim(),decision:draft.decision.trim(),
       conduct:draft.conduct.trim()||null,general_appreciation:draft.general_appreciation.trim()||null,
-      head_comment:draft.head_comment.trim()||null,is_published:false,published_at:null,published_by:null,
+      head_comment:draft.head_comment.trim()||null,
+      is_published:alreadyPublished,published_at:existing?.published_at||null,published_by:existing?.published_by||null,
       created_by:profile.id
     },{onConflict:'school_uuid,school_year_id,class_id,student_id,term'}).select('id').single();
     if(saveError){setError('Enregistrement de la décision impossible : '+saveError.message);setSavingId('');return;}
-    if(publish){
+    if(publish&&!alreadyPublished){
       const {error:publishError}=await supabase.from('student_term_decisions').update({
         is_published:true,published_at:new Date().toISOString(),published_by:profile.id
       }).eq('id',row.id).eq('school_uuid',profile.school_id);
       if(publishError){setError('Publication impossible : '+publishError.message);setSavingId('');return;}
     }
-    setNotice(publish?'Bulletin officiel publié pour cet élève.':'Décision enregistrée en brouillon.');
+    setNotice(publish?'Bulletin officiel publié pour cet élève.':'Décision enregistrée'+(alreadyPublished?' sans retirer la publication existante.':' en brouillon.'));
     await loadClassBulletins();setSavingId('');
   }
   function printStudentBulletin(st){
@@ -1093,7 +1094,12 @@ function BulletinWorkspace({ profile }) {
             <strong>Appréciations des enseignants</strong>
             {apps.length?apps.map(app=><p key={app.id} style={{fontSize:13,margin:'7px 0'}}><strong>{subjectNames[String(app.subject_id)]||'Matière'} :</strong> {app.appreciation}</p>):<p style={styles.planDescription}>Aucune appréciation saisie pour cette période.</p>}
           </div>
-          <div style={{marginTop:14,display:'grid',gap:10}}>
+          {readOnly?<div style={{marginTop:14,padding:12,borderRadius:10,background:'#f3f6fa'}}>
+            <p style={styles.planDescription}><strong>Décision :</strong> {existing?.decision||'—'}</p>
+            <p style={styles.planDescription}><strong>Conduite :</strong> {existing?.conduct||'—'}</p>
+            <p style={styles.planDescription}><strong>Appréciation générale :</strong> {existing?.general_appreciation||'—'}</p>
+            <p style={styles.planDescription}><strong>Observation de la direction :</strong> {existing?.head_comment||'—'}</p>
+          </div>:<div style={{marginTop:14,display:'grid',gap:10}}>
             <div style={styles.field}><label style={styles.label}>Décision de fin de période</label><input style={styles.textInput} value={draft.decision}
               onChange={e=>updateDraft(st,'decision',e.target.value)} maxLength={80} placeholder="Saisir la décision validée par la direction"/></div>
             <div style={styles.field}><label style={styles.label}>Conduite</label><input style={styles.textInput} value={draft.conduct}
@@ -1102,10 +1108,10 @@ function BulletinWorkspace({ profile }) {
               onChange={e=>updateDraft(st,'general_appreciation',e.target.value)} maxLength={1200} placeholder="Appréciation globale du travail de l’élève"/></div>
             <div style={styles.field}><label style={styles.label}>Observation de la direction</label><textarea style={{...styles.textInput,minHeight:65}} value={draft.head_comment}
               onChange={e=>updateDraft(st,'head_comment',e.target.value)} maxLength={1200} placeholder="Conseil ou observation officielle"/></div>
-          </div>
+          </div>}
           <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
-            <button type="button" disabled={savingId===String(st.id)} onClick={()=>saveDecision(st,false)} style={styles.secondaryButton}>Enregistrer le brouillon</button>
-            <button type="button" disabled={savingId===String(st.id)} onClick={()=>saveDecision(st,true)} style={styles.primaryButton}>Publier le bulletin officiel</button>
+            {!readOnly&&<button type="button" disabled={savingId===String(st.id)} onClick={()=>saveDecision(st,false)} style={styles.secondaryButton}>Enregistrer le brouillon</button>}
+            {!readOnly&&<button type="button" disabled={savingId===String(st.id)} onClick={()=>saveDecision(st,true)} style={styles.primaryButton}>Publier le bulletin officiel</button>}
             {existing?.is_published&&<button type="button" onClick={()=>printStudentBulletin(st)} style={styles.secondaryButton}>Imprimer le bulletin officiel</button>}
           </div>
           {existing?.is_published&&<p style={{...styles.planDescription,marginTop:8}}>Bulletin publié le {new Date(existing.published_at).toLocaleString('fr-FR')}.</p>}
@@ -2727,8 +2733,8 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
     ...(canViewPersonnel ? [{ id: 'personnel', title: profile.role === 'directeur_etudes' ? 'Demande de recrutement' : 'Gestion des enseignants et du personnel', description: profile.role === 'directeur_etudes' ? 'Signaler un besoin de recrutement au Chef d’établissement' : 'Gérer le personnel et traiter les demandes de recrutement', icon: Users }] : []),
     ...(canManageAcademics ? [{ id: 'assignments', title: 'Affectation des enseignants', description: 'Affecter les enseignants aux classes et aux cours', icon: GraduationCap }] : []),
     ...(canManageAcademics ? [{ id: 'timetable', title: 'Emploi du temps', description: 'Construire les horaires par classe et éviter les conflits', icon: CalendarDays }] : []),
-    ...(canManageAcademics ? [{ id: 'grades', title: 'Évaluations et notes', description: 'Créer les évaluations, saisir et publier les résultats', icon: BookOpen }] : []),
-    ...(canManageAcademics ? [{ id: 'bulletins', title: 'Bulletins et moyennes', description: 'Consulter les moyennes périodiques par classe et par élève', icon: ClipboardList }] : []),
+    ...(profile.role === 'directeur_etudes' ? [{ id: 'grades', title: 'Évaluations et notes', description: 'Suivre les saisies, recevoir et corriger les résultats transmis par les enseignants', icon: BookOpen }] : []),
+    ...(['directeur_etudes','chef_etablissement'].includes(profile.role) ? [{ id: 'bulletins', title: 'Bulletins et moyennes', description: profile.role === 'directeur_etudes' ? 'Vérifier et publier les bulletins officiels par période' : 'Consulter les résultats officiels publiés par la direction', icon: ClipboardList }] : []),
     ...(canViewServiceBook ? [{ id: 'service_book', title: 'Cahier de suivi des prestations', description: 'Enregistrer les présences et les heures réellement prestées', icon: ClipboardList }] : []),
     ...(canViewSchoolFinance ? [{ id: 'school_finance', title: profile.role === 'percepteur' ? 'Espace perception' : profile.role === 'comptable' ? 'Comptabilité et contrôle des remises' : 'Comptabilité scolaire', description: profile.role === 'percepteur' ? 'Encaisser les frais, imprimer les reçus et transmettre les fonds au comptable' : profile.role === 'comptable' ? 'Contrôler les recettes, confirmer les remises et imprimer les rapports financiers' : 'Superviser les recettes, les validations et les rapports financiers', icon: Wallet }] : []),
     ...(canViewPayroll ? [{ id: 'payroll', title: 'Gestion de la paie', description: 'Calculer les salaires, configurer les retenues et gérer les primes', icon: Wallet }] : []),
@@ -2890,8 +2896,8 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
         {activeSection === 'personnel' && canViewPersonnel && (profile.role === 'directeur_etudes' ? <TeacherRecruitmentRequests profile={profile} /> : <><StaffManagement profile={profile} /><RecruitmentRequestReview profile={profile} /></>)}
         {activeSection === 'assignments' && canManageAcademics && <TeacherAssignments profile={profile} />}
         {activeSection === 'timetable' && canManageAcademics && <ClassTimetable profile={profile} />}
-        {activeSection === 'grades' && canManageAcademics && <AssessmentWorkspace profile={profile} />}
-        {activeSection === 'bulletins' && canManageAcademics && <BulletinWorkspace profile={profile} />}
+        {activeSection === 'grades' && profile.role === 'directeur_etudes' && <AssessmentWorkspace profile={profile} />}
+        {activeSection === 'bulletins' && ['directeur_etudes','chef_etablissement'].includes(profile.role) && <BulletinWorkspace profile={profile} readOnly={profile.role === 'chef_etablissement'} />}
         {activeSection === 'service_book' && canViewServiceBook && <TeacherServiceBook profile={profile} />}
         {activeSection === 'promoter_overview' && ['promoteur','chef_etablissement','percepteur','comptable','institution_account'].includes(profile.role) && <PromoterOverviewWorkspace profile={profile} />}
         {activeSection === 'school_finance' && canViewSchoolFinance && <SchoolFinanceWorkspace profile={profile} />}
