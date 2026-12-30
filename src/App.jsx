@@ -1682,7 +1682,7 @@ function SchoolFinanceWorkspace({ profile }) {
           <div style={styles.planList}>{installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)&&x.status==='approved').map(schedule=>{const cl=classById(schedule.class_id);return <div key={schedule.id} style={styles.planCard}><strong>{cl?.name||'Classe'}{cl?.option?' · '+cl.option:''} — {schedule.title}</strong><p style={styles.planDescription}>{schedule.installment_no}{schedule.installment_no===1?'re':'e'} tranche · {money(schedule.amount)} par élève · Échéance : {new Date(schedule.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</p></div>;})}</div>}
         </article>}</div>
       </details>
-      {profile.role!=='percepteur'&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
+      {profile.role==='chef_etablissement'&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>2. Enregistrer les frais d’un élève <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}>{canCreateCharges?<article style={styles.planCard}>
         <p style={styles.planDescription}>La création ou la modification des frais est réservée au comptable et au préfet. Le percepteur consulte uniquement les frais approuvés et encaisse les montants réellement versés.</p>
@@ -1816,7 +1816,7 @@ function SchoolFinanceWorkspace({ profile }) {
         <button type="button" onClick={printFinancialReport} style={styles.primaryButton}>Imprimer le rapport des recettes</button>
       </article></div>
       </details>
-      <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
+      {profile.role!=='comptable'&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>8. État des frais par élève <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}><article style={styles.planCard}>
           {!classStudents.length?<div style={styles.empty}>Aucun élève inscrit pour les filtres choisis.</div>:
@@ -1845,7 +1845,7 @@ function SchoolFinanceWorkspace({ profile }) {
             </article>;
           })}</div>}
         </article></div>
-      </details>    </>}
+      </details>}    </>}
   </section>;
 }
 
