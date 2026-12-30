@@ -757,6 +757,7 @@ function AssessmentWorkspace({ profile }) {
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const rosterRequest=useRef(0);
 
   async function loadWorkspace(){
     setLoading(true);setError('');
@@ -795,10 +796,12 @@ function AssessmentWorkspace({ profile }) {
   }
 
   async function loadRoster(){
+    const requestId=++rosterRequest.current;
     const a=assessments.find(x=>x.id===selectedAssessment);
     if(!a){setRoster([]);setScores({});return;}
     const {data:enrollments,error:ee}=await supabase.from('enrollments').select('student_id')
-      .eq('school_uuid',profile.school_id).eq('class_id',a.class_id).eq('status','inscrit');
+      .eq('school_uuid',profile.school_id).eq('class_id',a.class_id).eq('school_year_id',a.school_year_id).eq('status','inscrit');
+    if(requestId!==rosterRequest.current)return;
     if(ee){setError('Liste des élèves inaccessible : '+ee.message);return;}
     const ids=(enrollments||[]).map(x=>x.student_id);
     if(!ids.length){setRoster([]);setScores({});return;}
@@ -806,6 +809,7 @@ function AssessmentWorkspace({ profile }) {
       supabase.from('students').select('id,matricule,nom,post_nom,prenom').eq('school_uuid',profile.school_id).in('id',ids).order('nom'),
       supabase.from('student_marks').select('student_id,score').eq('assessment_id',a.id)
     ]);
+    if(requestId!==rosterRequest.current)return;
     if(st.error||mk.error){setError('Chargement de la classe impossible : '+(st.error||mk.error).message);return;}
     setRoster(st.data||[]);
     const values={};(mk.data||[]).forEach(x=>values[String(x.student_id)]=String(x.score));
@@ -831,6 +835,8 @@ function AssessmentWorkspace({ profile }) {
   async function saveMarks(quiet=false){
     const a=assessments.find(x=>x.id===selectedAssessment);
     if(!a||!roster.length){if(!quiet)setError('Aucun élève inscrit dans cette classe.');return false;}
+    if(a.status==='published'){if(!quiet)setError('Cette évaluation est déjà publiée : les notes sont verrouillées.');return false;}
+    if(profile.role==='enseignant'&&a.status!=='draft'){if(!quiet)setError('Évaluation déjà transmise : vous ne pouvez plus modifier les notes.');return false;}
     const rows=[];
     for(const st of roster){
       const raw=scores[String(st.id)];if(raw===undefined||raw==='')continue;
@@ -889,12 +895,12 @@ function AssessmentWorkspace({ profile }) {
         {!roster.length?<div style={styles.empty}>Aucun élève inscrit trouvé dans cette classe.</div>:<>
           <div style={styles.planList}>{roster.map(st=><div key={st.id} style={{...styles.planCard,display:'grid',gridTemplateColumns:'minmax(0,1fr) 100px',gap:10,alignItems:'center'}}>
             <div><strong>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</strong><p style={styles.planDescription}>Matricule : {st.matricule||'Non renseigné'}</p></div>
-            <div><label style={styles.label}>Note / {current.max_score}</label><input type="number" min="0" max={current.max_score} step="0.25" disabled={profile.role==='enseignant'&&current.status!=='draft'} style={styles.textInput} value={scores[String(st.id)]??''} onChange={e=>setScores(v=>({...v,[String(st.id)]:e.target.value}))}/></div>
+            <div><label style={styles.label}>Note / {current.max_score}</label><input type="number" min="0" max={current.max_score} step="0.25" disabled={current.status==='published'||(profile.role==='enseignant'&&current.status!=='draft')} style={styles.textInput} value={scores[String(st.id)]??''} onChange={e=>setScores(v=>({...v,[String(st.id)]:e.target.value}))}/></div>
           </div>)}</div>
-          {profile.role==='enseignant'?(current.status==='draft'&&<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les notes'}</button><button type="button" onClick={submitAssessment} disabled={saving} style={styles.secondaryButton}>Transmettre à la direction</button></div>):<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les corrections'}</button></div>}
+          {profile.role==='enseignant'?(current.status==='draft'&&<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les notes'}</button><button type="button" onClick={submitAssessment} disabled={saving} style={styles.secondaryButton}>Transmettre à la direction</button></div>):(current.status!=='published'&&<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les corrections'}</button></div>)}
         </>}
       </div>}
-      <div style={styles.note}>Les résultats restent privés pendant la saisie. Après publication, chaque élève et chaque responsable ne voit que les résultats de son propre dossier. Les bulletins officiels sont publiés par le Directeur des études après transmission et vérification des notes de la période.</div>
+      <div style={styles.note}>Les résultats restent privés pendant la saisie. L’enseignant transmet les notes au responsable de direction. Au secondaire, y compris en 7e et 8e éducation de base, le Directeur des études vérifie et publie ; au primaire, cette responsabilité revient au Chef d’établissement. Après publication, les notes sont verrouillées.</div>
     </>}
   </section>;
 }
