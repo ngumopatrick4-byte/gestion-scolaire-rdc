@@ -274,10 +274,13 @@ function TeacherAppreciationsWorkspace({ profile }) {
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const rosterRequest=useRef(0);
+  const assignmentsRequest=useRef(0);
 
   async function loadAssignments(){
+    const requestId=++assignmentsRequest.current;
     setLoading(true);setError('');
     const {data:people,error:staffError}=await teacherStaffQuery(profile, 'id');
+    if(requestId!==assignmentsRequest.current)return;
     if(staffError||!people?.length||people.length!==1){
       setError(staffError?'Dossier enseignant inaccessible : '+staffError.message:
         people?.length>1?'Plusieurs fiches enseignant utilisent cette adresse.':'Aucune fiche enseignant active ne correspond à votre compte.');
@@ -288,6 +291,7 @@ function TeacherAppreciationsWorkspace({ profile }) {
       supabase.from('classes').select('id,name,school_year_id').eq('school_uuid',profile.school_id),
       supabase.from('subjects').select('id,name').eq('school_uuid',profile.school_id)
     ]);
+    if(requestId!==assignmentsRequest.current)return;
     const failed=[ar,cr,sr].find(x=>x.error);
     if(failed){setError('Chargement des affectations impossible : '+failed.error.message);setLoading(false);return;}
     const cm=new Map((cr.data||[]).map(x=>[String(x.id),x]));
@@ -295,6 +299,7 @@ function TeacherAppreciationsWorkspace({ profile }) {
     const rows=(ar.data||[]).map(x=>({...x,className:cm.get(String(x.class_id))?.name||'Classe',
       school_year_id:cm.get(String(x.class_id))?.school_year_id,subjectName:sm.get(String(x.subject_id))||'Matière'}))
       .filter(x=>x.school_year_id);
+    rows.sort((a,b)=>a.className.localeCompare(b.className,'fr',{sensitivity:'base'})||a.subjectName.localeCompare(b.subjectName,'fr',{sensitivity:'base'}));
     setAssignments(rows);
     setSelected(v=>rows.some(x=>x.id===v)?v:(rows[0]?.id||''));
     setLoading(false);
@@ -330,6 +335,7 @@ function TeacherAppreciationsWorkspace({ profile }) {
   async function saveAppreciations(){
     const assignment=assignments.find(x=>x.id===selected);
     if(!assignment)return;
+    if(!term.trim()){setError('Indiquez la période scolaire avant l’enregistrement.');return;}
     const rows=students.filter(st=>(values[String(st.id)]||'').trim()).map(st=>({
       school_uuid:profile.school_id,school_year_id:assignment.school_year_id,class_id:assignment.class_id,
       student_id:st.id,subject_id:assignment.subject_id,teacher_assignment_id:assignment.id,
@@ -340,15 +346,16 @@ function TeacherAppreciationsWorkspace({ profile }) {
     const {error:saveError}=await supabase.from('student_subject_appreciations').upsert(rows,{
       onConflict:'school_uuid,school_year_id,class_id,student_id,subject_id,teacher_assignment_id,term'
     });
-    if(saveError)setError('Enregistrement impossible : '+saveError.message);
+    if(saveError)setError('Enregistrement impossible. Vérifiez que la période n’est pas déjà publiée et que votre affectation est toujours active : '+saveError.message);
     else setNotice(rows.length+' appréciation(s) enregistrée(s). La direction pourra les intégrer au bulletin officiel.');
     setSaving(false);
   }
 
   const current=assignments.find(x=>x.id===selected);
   return <section style={styles.panel}>
-    <div style={styles.panelTitle}><div><h2>Appréciations par matière</h2><p>Rédigez une appréciation personnelle pour chaque élève de vos classes.</p></div>
+    <div style={styles.panelTitle}><div><h2>Appréciations par matière</h2><p>Rédigez une appréciation personnelle pour chaque élève de vos classes. Les appréciations sont rattachées à votre matière et à la période choisie.</p></div>
       <button type="button" onClick={loadAssignments} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+    <p style={styles.note}>Au secondaire, y compris en 7e et 8e année de l’éducation de base, la direction des études assure le suivi des appréciations. Au primaire, cette responsabilité revient au chef d’établissement. Après publication officielle des résultats de la période, les appréciations sont verrouillées pour l’enseignant.</p>
     {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
     {loading&&!assignments.length?<p style={styles.muted}>Chargement des affectations...</p>:!assignments.length?<div style={styles.empty}>Aucune affectation active avec une année scolaire n’est disponible.</div>:<>
       <div style={styles.field}><label style={styles.label}>Classe et matière</label>
