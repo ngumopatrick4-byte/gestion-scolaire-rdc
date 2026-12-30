@@ -2041,6 +2041,7 @@ function PayrollWorkspace({ profile }) {
   const [studentFeePayments,setStudentFeePayments]=useState([]);
   const [currentSchoolYearId,setCurrentSchoolYearId]=useState(null);
   const [newDependent,setNewDependent]=useState({staff_id:'',student_id:'',monthly_amount_cdf:''});
+  const [dependentStudentSearch,setDependentStudentSearch]=useState({});
   const [newRule,setNewRule]=useState({label:'',rule_type:'fixed',amount:'',percentage:'',calculation_base:'gross'});
   const [newPrime,setNewPrime]=useState({staff_id:'',label:'Prime',amount:'',reason:''});
   const [loading,setLoading]=useState(true);
@@ -2454,11 +2455,44 @@ function PayrollWorkspace({ profile }) {
             })}
           </div>:<p style={styles.planDescription}>Aucun élève rattaché.</p>}
           {canManage&&<form onSubmit={e=>addStaffDependent(e,p.id)} style={{display:'grid',gap:8,marginTop:10}}>
-            <select required style={styles.textInput} value={newDependent.staff_id===String(p.id)?newDependent.student_id:''}
-              onChange={e=>setNewDependent({staff_id:String(p.id),student_id:e.target.value,monthly_amount_cdf:newDependent.staff_id===String(p.id)?newDependent.monthly_amount_cdf:''})}>
-              <option value="">Choisir un élève inscrit</option>
-              {enrolledStudents.filter(student=>!dependents.some(d=>String(d.student_id)===String(student.id))).map(student=><option key={student.id} value={student.id}>{student.display_name} · {student.matricule} · {student.class_name}</option>)}
-            </select>
+            <div style={{display:'grid',gap:7}}>
+              <label style={styles.label}>Rechercher l’élève par nom ou matricule</label>
+              <input type="search" autoComplete="off" style={styles.textInput}
+                value={dependentStudentSearch[String(p.id)]||''}
+                onChange={e=>{
+                  setDependentStudentSearch(v=>({...v,[String(p.id)]:e.target.value}));
+                  setNewDependent(v=>v.staff_id===String(p.id)?{...v,student_id:''}:v);
+                }}
+                placeholder="Tapez le nom, post-nom, prénom ou matricule…"/>
+              {newDependent.staff_id===String(p.id)&&newDependent.student_id&&(()=>{
+                const selected=enrolledStudents.find(student=>String(student.id)===String(newDependent.student_id));
+                return selected?<div style={{padding:10,borderRadius:8,background:'#eff6ff',border:'1px solid #bfdbfe'}}>
+                  <strong>Élève sélectionné : {selected.display_name}</strong>
+                  <p style={styles.planDescription}>{selected.matricule||'Sans matricule'} · {selected.class_name}</p>
+                  <button type="button" style={styles.secondaryButton} onClick={()=>setNewDependent(v=>({...v,student_id:''}))}>Changer d’élève</button>
+                </div>:null;
+              })()}
+              {(()=>{
+                const query=String(dependentStudentSearch[String(p.id)]||'').trim().toLocaleLowerCase('fr');
+                if(!query)return <p style={styles.planDescription}>Commencez à saisir un nom ou un matricule pour afficher les élèves inscrits.</p>;
+                const matches=enrolledStudents.filter(student=>
+                  !dependents.some(d=>String(d.student_id)===String(student.id)) &&
+                  [student.nom,student.post_nom,student.prenom,student.matricule,student.display_name]
+                    .filter(Boolean).some(value=>String(value).toLocaleLowerCase('fr').includes(query))
+                ).slice(0,10);
+                return <div style={{display:'grid',gap:5,maxHeight:260,overflowY:'auto'}}>
+                  <small style={styles.planDescription}>{matches.length} résultat(s) affiché(s) · maximum 10 à la fois</small>
+                  {matches.length?matches.map(student=><button key={student.id} type="button"
+                    onClick={()=>{
+                      setNewDependent(v=>({staff_id:String(p.id),student_id:String(student.id),monthly_amount_cdf:v.staff_id===String(p.id)?v.monthly_amount_cdf:''}));
+                      setDependentStudentSearch(v=>({...v,[String(p.id)]:student.display_name}));
+                    }}
+                    style={{...styles.secondaryButton,textAlign:'left',justifyContent:'flex-start',padding:10}}>
+                    <strong>{student.display_name}</strong><span style={{fontSize:12,opacity:.8}}>{student.matricule||'Sans matricule'} · {student.class_name}</span>
+                  </button>):<p style={styles.planDescription}>Aucun élève inscrit correspondant. Vérifiez l’orthographe ou le matricule.</p>}
+                </div>;
+              })()}
+            </div>
             <input type="number" min="1" step="1" style={styles.textInput}
               value={newDependent.staff_id===String(p.id)?newDependent.monthly_amount_cdf:''}
               onChange={e=>setNewDependent(v=>({...v,staff_id:String(p.id),monthly_amount_cdf:e.target.value}))}
