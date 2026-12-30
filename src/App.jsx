@@ -273,6 +273,7 @@ function TeacherAppreciationsWorkspace({ profile }) {
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const rosterRequest=useRef(0);
 
   async function loadAssignments(){
     setLoading(true);setError('');
@@ -300,11 +301,13 @@ function TeacherAppreciationsWorkspace({ profile }) {
   }
 
   async function loadRoster(){
+    const requestId=++rosterRequest.current;
     const assignment=assignments.find(x=>x.id===selected);
     if(!assignment){setStudents([]);setValues({});return;}
     setLoading(true);setError('');
     const {data:enrollments,error:ee}=await supabase.from('enrollments').select('student_id')
       .eq('school_uuid',profile.school_id).eq('class_id',assignment.class_id).eq('school_year_id',assignment.school_year_id).eq('status','inscrit');
+    if(requestId!==rosterRequest.current)return;
     if(ee){setError('Liste des élèves inaccessible : '+ee.message);setLoading(false);return;}
     const ids=(enrollments||[]).map(x=>x.student_id);
     if(!ids.length){setStudents([]);setValues({});setLoading(false);return;}
@@ -314,6 +317,7 @@ function TeacherAppreciationsWorkspace({ profile }) {
         .eq('school_uuid',profile.school_id).eq('teacher_assignment_id',assignment.id)
         .eq('school_year_id',assignment.school_year_id).eq('term',term)
     ]);
+    if(requestId!==rosterRequest.current)return;
     if(st.error||ap.error){setError('Chargement des appréciations impossible : '+(st.error||ap.error).message);setLoading(false);return;}
     setStudents(st.data||[]);
     const next={};(ap.data||[]).forEach(x=>next[String(x.student_id)]=x.appreciation);
@@ -387,6 +391,7 @@ function TeacherGradingSheetWorkspace({ profile }) {
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const sheetRequest=useRef(0);
 
   async function loadAssignments(){
     setLoading(true);setError('');
@@ -420,6 +425,7 @@ function TeacherGradingSheetWorkspace({ profile }) {
   }
 
   async function loadSheet(){
+    const requestId=++sheetRequest.current;
     const assignment=assignments.find(x=>x.id===selected);
     if(!assignment){setAssessments([]);setStudents([]);setMarks([]);return;}
     setLoading(true);setError('');setNotice('');
@@ -432,6 +438,7 @@ function TeacherGradingSheetWorkspace({ profile }) {
         .eq('school_uuid',profile.school_id).eq('class_id',assignment.class_id)
         .eq('school_year_id',assignment.school_year_id).eq('status','inscrit')
     ]);
+    if(requestId!==sheetRequest.current)return;
     if(assessmentResult.error||enrollmentResult.error){
       setError('Chargement de la fiche de cotation impossible : '+(assessmentResult.error||enrollmentResult.error).message);
       setLoading(false);return;
@@ -444,6 +451,7 @@ function TeacherGradingSheetWorkspace({ profile }) {
         .select('assessment_id,student_id,score').eq('school_uuid',profile.school_id)
         .in('assessment_id',assessmentResult.data.map(x=>x.id)):{data:[],error:null}
     ]);
+    if(requestId!==sheetRequest.current)return;
     if(studentResult.error||markResult.error){
       setError('Chargement des notes impossible : '+(studentResult.error||markResult.error).message);
       setLoading(false);return;
