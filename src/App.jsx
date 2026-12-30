@@ -357,14 +357,18 @@ function TeacherAppreciationsWorkspace({ profile }) {
         <input style={styles.textInput} value={term} onChange={e=>setTerm(e.target.value)} maxLength={40} placeholder="Ex. Trimestre 1"/></div>
       {loading?<p style={styles.muted}>Chargement des élèves...</p>:!students.length?<div style={styles.empty}>Aucun élève inscrit dans cette classe pour cette année scolaire.</div>:<>
         <p style={styles.planDescription}>{current?.className} · {current?.subjectName} · {students.length} élève(s)</p>
-        <div style={styles.planList}>{students.map(st=><article key={st.id} style={styles.planCard}>
-          <div style={styles.planTop}><div><h3 style={{margin:'0 0 4px',color:'#123b70'}}>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</h3>
-            <span style={styles.duration}>Matricule : {st.matricule||'—'}</span></div></div>
-          <textarea style={{...styles.textInput,minHeight:86,resize:'vertical',marginTop:10}}
-            value={values[String(st.id)]||''} maxLength={1200}
-            onChange={e=>setValues(v=>({...v,[String(st.id)]:e.target.value}))}
-            placeholder="Appréciation sur le travail, les progrès et les points à améliorer..."/>
-        </article>)}</div>
+        <div style={styles.planList}>{students.map(st=><details key={st.id} style={{...styles.planCard,padding:0}}>
+          <summary style={{cursor:'pointer',padding:14,color:'#123b70',fontWeight:700}}>
+            {[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}
+            <span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Matricule : {st.matricule||'—'} · Ouvrir l’appréciation</span>
+          </summary>
+          <div style={{padding:'0 14px 14px'}}>
+            <textarea style={{...styles.textInput,minHeight:86,resize:'vertical',marginTop:4}}
+              value={values[String(st.id)]||''} maxLength={1200}
+              onChange={e=>setValues(v=>({...v,[String(st.id)]:e.target.value}))}
+              placeholder="Appréciation sur le travail, les progrès et les points à améliorer..."/>
+          </div>
+        </details>)}</div>
         <button type="button" disabled={saving} onClick={saveAppreciations} style={styles.primaryButton}>
           {saving?'Enregistrement...':'Enregistrer les appréciations'}
         </button>
