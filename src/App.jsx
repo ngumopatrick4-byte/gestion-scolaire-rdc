@@ -483,17 +483,17 @@ function TeacherGradingSheetWorkspace({ profile }) {
     const entered=assessments.map(a=>({a,score:markFor(student.id,a.id)})).filter(x=>x.score!==undefined&&x.score!==null);
     const total=entered.reduce((sum,x)=>sum+Number(x.score),0);
     const maximum=entered.reduce((sum,x)=>sum+Number(x.a.max_score),0);
-    return {total,maximum,average:maximum>0?(total/maximum)*20:null,entered:entered.length};
+    return {total,maximum,average:maximum>0?(total/maximum)*100:null,entered:entered.length};
   };
   function printSheet(){
     if(!assignment||!students.length){setError('Aucun élève à imprimer pour cette fiche.');return;}
-    const headers=['N°','Matricule','Nom complet',...assessments.map(a=>a.title+' / '+a.max_score),'Total obtenu','Maximum','Moyenne /20'];
+    const headers=['N°','Matricule','Nom complet',...assessments.map(a=>a.title+' / '+a.max_score),'Total obtenu','Maximum','Résultat (%)'];
     const rows=students.map((student,index)=>{
       const stats=statsFor(student);
       return [index+1,student.matricule||'—',[student.nom,student.post_nom,student.prenom].filter(Boolean).join(' '),
         ...assessments.map(a=>markFor(student.id,a.id)??'—'),
         stats.entered?stats.total.toFixed(2):'—',stats.entered?stats.maximum.toFixed(2):'—',
-        stats.average===null?'—':stats.average.toFixed(2)];
+        stats.average===null?'—':stats.average.toFixed(2)+' %'];
     });
     printWorkspaceReport({schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',
       title:'FICHE DE COTATION — COURS : '+assignment.subjectName,
@@ -526,14 +526,14 @@ function TeacherGradingSheetWorkspace({ profile }) {
                 <thead><tr>
                   <th style={{textAlign:'left',padding:7,borderBottom:'1px solid #dbe3ee'}}>Élève</th>
                   {assessments.map(a=><th key={a.id} style={{padding:7,borderBottom:'1px solid #dbe3ee',textAlign:'center'}}>{a.title}<br/><span style={styles.duration}>/{a.max_score}</span></th>)}
-                  <th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Moy. /20</th>
+                  <th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Résultat (%)</th>
                 </tr></thead>
                 <tbody>{students.map(student=>{
                   const stats=statsFor(student);
                   return <tr key={student.id}>
                     <td style={{padding:7,borderBottom:'1px solid #edf1f6'}}><strong>{[student.nom,student.post_nom,student.prenom].filter(Boolean).join(' ')}</strong><br/><span style={styles.duration}>{student.matricule||'Sans matricule'}</span></td>
                     {assessments.map(a=><td key={a.id} style={{padding:7,textAlign:'center',borderBottom:'1px solid #edf1f6'}}>{markFor(student.id,a.id)??'—'}</td>)}
-                    <td style={{padding:7,textAlign:'center',fontWeight:700,borderBottom:'1px solid #edf1f6'}}>{stats.average===null?'—':stats.average.toFixed(2)}</td>
+                    <td style={{padding:7,textAlign:'center',fontWeight:700,borderBottom:'1px solid #edf1f6'}}>{stats.average===null?'—':stats.average.toFixed(2)+' %'}</td>
                   </tr>;
                 })}</tbody>
               </table>
@@ -970,19 +970,24 @@ function calculateReportCards(marks=[]) {
   (marks||[]).forEach(mark=>{
     const term=String(mark.term||'Période non précisée').trim();
     const subject=String(mark.subject_name||'Matière non précisée').trim();
-    const max=Number(mark.max_score_snapshot)||20;
+    const max=Number(mark.max_score_snapshot);
     const score=Number(mark.score);
-    if(!Number.isFinite(score)||max<=0)return;
+    if(!Number.isFinite(score)||!Number.isFinite(max)||max<=0||score<0||score>max)return;
     terms[term] ||= {};
-    terms[term][subject] ||= [];
-    terms[term][subject].push((score/max)*20);
+    terms[term][subject] ||= {count:0,total:0,maximum:0};
+    terms[term][subject].count+=1;
+    terms[term][subject].total+=score;
+    terms[term][subject].maximum+=max;
   });
   return Object.entries(terms).map(([term,subjects])=>{
-    const rows=Object.entries(subjects).map(([subject,values])=>({
-      subject,count:values.length,average:values.reduce((a,b)=>a+b,0)/values.length
+    const rows=Object.entries(subjects).map(([subject,data])=>({
+      subject,count:data.count,total:data.total,maximum:data.maximum,
+      percentage:data.maximum>0?(data.total/data.maximum)*100:null
     }));
-    const general=rows.length?rows.reduce((a,b)=>a+b.average,0)/rows.length:null;
-    return {term,subjects:rows,general};
+    const total=rows.reduce((sum,row)=>sum+row.total,0);
+    const maximum=rows.reduce((sum,row)=>sum+row.maximum,0);
+    const general=maximum>0?(total/maximum)*100:null;
+    return {term,subjects:rows,total,maximum,general};
   }).sort((a,b)=>a.term.localeCompare(b.term,'fr'));
 }
 
@@ -1043,9 +1048,9 @@ function PublishedReportCards({ studentId, schoolUuid, studentName, marks=[] }) 
     const calculated=calculateReportCards(periodMarks)[0];
     const rows=(calculated?.subjects||[]).map(row=>{
       const app=report.appreciations.find(x=>subjects[String(x.subject_id)]===row.subject);
-      return [row.subject,row.count,row.average.toFixed(2),app?.appreciation||'—'];
+      return [row.subject,row.count,row.total.toFixed(2)+' / '+row.maximum.toFixed(2),row.percentage.toFixed(2)+' %',app?.appreciation||'—'];
     });
-    rows.push(['Moyenne générale','',calculated?.general==null?'—':calculated.general.toFixed(2),'']);
+    rows.push(['Moyenne générale','',calculated?.general==null?'—':calculated.general.toFixed(2)+' %','']);
     rows.push(['Décision de fin de période','','',report.decision||'—']);
     rows.push(['Conduite','','',report.conduct||'—']);
     rows.push(['Appréciation générale','','',report.general_appreciation||'—']);
@@ -1053,7 +1058,7 @@ function PublishedReportCards({ studentId, schoolUuid, studentName, marks=[] }) 
     printWorkspaceReport({schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',
       title:'Bulletin scolaire officiel',
       subtitle:[studentName,classes[String(report.class_id)],years[String(report.school_year_id)],report.term].filter(Boolean).join(' · '),
-      headers:['Matière / rubrique','Évaluations','Moyenne /20','Appréciation'],rows});
+      headers:['Matière / rubrique','Évaluations','Points obtenus / maximum','Résultat (%)','Appréciation'],rows});
   }
 
   if(loading)return <p style={styles.muted}>Chargement des bulletins officiels...</p>;
@@ -1066,9 +1071,9 @@ function PublishedReportCards({ studentId, schoolUuid, studentName, marks=[] }) 
         <span style={styles.duration}>{classes[String(report.class_id)]||'Classe'} · {years[String(report.school_year_id)]||'Année scolaire'}</span></div>
         <span style={styles.activeBadge}>Publié</span></div>
       {calculated?<div style={{marginTop:10,overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12}}>
-        <thead><tr><th style={{textAlign:'left',padding:7,borderBottom:'1px solid #dbe3ee'}}>Matière</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Moyenne /20</th></tr></thead>
-        <tbody>{calculated.subjects.map(row=><tr key={row.subject}><td style={{padding:7,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.average.toFixed(2)}</td></tr>)}</tbody>
-      </table><p style={styles.planDescription}>Moyenne générale : <strong>{calculated.general===null?'—':calculated.general.toFixed(2)+' /20'}</strong></p></div>:<p style={styles.planDescription}>Aucune note publiée pour cette période.</p>}
+        <thead><tr><th style={{textAlign:'left',padding:7,borderBottom:'1px solid #dbe3ee'}}>Matière</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Résultat (%)</th></tr></thead>
+        <tbody>{calculated.subjects.map(row=><tr key={row.subject}><td style={{padding:7,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.percentage.toFixed(2)+' %'}</td></tr>)}</tbody>
+      </table><p style={styles.planDescription}>Moyenne générale pondérée : <strong>{calculated.general===null?'—':calculated.general.toFixed(2)+' %'+' %'}</strong></p></div>:<p style={styles.planDescription}>Aucune note publiée pour cette période.</p>}
       <p style={styles.planDescription}><strong>Décision :</strong> {report.decision}</p>
       {report.conduct&&<p style={styles.planDescription}><strong>Conduite :</strong> {report.conduct}</p>}
       {report.general_appreciation&&<p style={styles.planDescription}><strong>Appréciation générale :</strong> {report.general_appreciation}</p>}
@@ -1084,10 +1089,10 @@ function ReportCardSummary({ marks=[] }) {
   const reports=calculateReportCards(marks);
   if(!reports.length)return <div style={styles.empty}>Aucun résultat publié pour cette période. Les moyennes apparaîtront dès que les enseignants publieront des notes.</div>;
   return <div style={styles.planList}>{reports.map(report=><article key={report.term} style={styles.planCard}>
-    <div style={styles.planTop}><h3 style={{margin:0,color:'#123b70'}}>Relevé provisoire · {report.term}</h3><span style={styles.activeBadge}>Calculé</span></div><div style={{display:'flex',justifyContent:'flex-end',marginTop:8}}><button type="button" style={styles.secondaryButton} onClick={()=>printWorkspaceReport({title:'Relevé périodique',subtitle:'Période : '+report.term,headers:['Matière','Nombre d’évaluations','Moyenne /20'],rows:[...report.subjects.map(row=>[row.subject,row.count,row.average.toFixed(2)]),['Moyenne générale','',report.general===null?'—':report.general.toFixed(2)]]})}>Imprimer le relevé provisoire</button></div>
+    <div style={styles.planTop}><h3 style={{margin:0,color:'#123b70'}}>Relevé provisoire · {report.term}</h3><span style={styles.activeBadge}>Calculé</span></div><div style={{display:'flex',justifyContent:'flex-end',marginTop:8}}><button type="button" style={styles.secondaryButton} onClick={()=>printWorkspaceReport({title:'Relevé périodique',subtitle:'Période : '+report.term,headers:['Matière','Nombre d’évaluations','Résultat (%)'],rows:[...report.subjects.map(row=>[row.subject,row.count,row.total.toFixed(2)+' / '+row.maximum.toFixed(2),row.percentage.toFixed(2)+' %']),['Moyenne générale','',report.general===null?'—':report.general.toFixed(2)]]})}>Imprimer le relevé provisoire</button></div>
     <div style={{overflowX:'auto',marginTop:10}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13}}>
-      <thead><tr><th style={{textAlign:'left',padding:8,borderBottom:'1px solid #dbe3ee'}}>Matière</th><th style={{textAlign:'center',padding:8,borderBottom:'1px solid #dbe3ee'}}>Évaluations</th><th style={{textAlign:'right',padding:8,borderBottom:'1px solid #dbe3ee'}}>Moyenne /20</th></tr></thead>
-      <tbody>{report.subjects.map(row=><tr key={row.subject}><td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'center',padding:8,borderBottom:'1px solid #edf1f6'}}>{row.count}</td><td style={{textAlign:'right',padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700}}>{row.average.toFixed(2)}</td></tr>)}</tbody>
+      <thead><tr><th style={{textAlign:'left',padding:8,borderBottom:'1px solid #dbe3ee'}}>Matière</th><th style={{textAlign:'center',padding:8,borderBottom:'1px solid #dbe3ee'}}>Évaluations</th><th style={{textAlign:'right',padding:8,borderBottom:'1px solid #dbe3ee'}}>Résultat (%)</th></tr></thead>
+      <tbody>{report.subjects.map(row=><tr key={row.subject}><td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'center',padding:8,borderBottom:'1px solid #edf1f6'}}>{row.count}</td><td style={{textAlign:'right',padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700}}>{row.percentage.toFixed(2)+' %'}</td></tr>)}</tbody>
     </table></div>
     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginTop:12,padding:12,background:'#eef4fb',borderRadius:10}}>
       <strong>Moyenne générale des matières notées</strong><strong style={{fontSize:20,color:'#123b70'}}>{report.general===null?'—':report.general.toFixed(2)+' / 20'}</strong>
@@ -1210,7 +1215,7 @@ function BulletinWorkspace({ profile }) {
     const apps=appreciationFor(st);
     const rows=(report?.subjects||[]).map(x=>{
       const app=apps.find(a=>subjectNames[String(a.subject_id)]===x.subject);
-      return [x.subject,x.count,x.average.toFixed(2),app?.appreciation||'—'];
+      return [x.subject,x.count,x.total.toFixed(2)+' / '+x.maximum.toFixed(2),x.percentage.toFixed(2)+' %',app?.appreciation||'—'];
     });
     const decision=decisionFor(st);
     rows.push(['Moyenne générale','',report?.general==null?'—':report.general.toFixed(2),'']);
@@ -1219,7 +1224,7 @@ function BulletinWorkspace({ profile }) {
     rows.push(['Appréciation générale', '', '', decision?.general_appreciation||'—']);
     rows.push(['Observation de la direction', '', '', decision?.head_comment||'—']);
     printWorkspaceReport({schoolName:schoolIdentity?.name||'Établissement scolaire',logoUrl:schoolIdentity?.logo_url||'',title:'Bulletin scolaire officiel',subtitle:[className,[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' '),st.matricule||'',term].filter(Boolean).join(' · '),
-      headers:['Matière / rubrique','Évaluations','Moyenne /20','Appréciation'],rows});
+      headers:['Matière / rubrique','Évaluations','Points obtenus / maximum','Résultat (%)','Appréciation'],rows});
   }
   return <section style={styles.panel}>
     <div style={styles.panelTitle}><div><h2>Bulletins officiels et décisions</h2><p>Vérifiez les moyennes, recueillez les appréciations des enseignants et publiez la décision de fin de période.</p></div>
@@ -1231,8 +1236,8 @@ function BulletinWorkspace({ profile }) {
       <p style={styles.planDescription}>{className} · {students.length} élève(s) inscrit(s). Les décisions sont saisies manuellement : aucune moyenne ou règle de réussite n’est imposée automatiquement.</p>
       <div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}>
         <button type="button" style={styles.secondaryButton} onClick={()=>printWorkspaceReport({title:'Rapport des moyennes de la classe',subtitle:className+' · '+term,
-          headers:['N°','Matricule','Élève','Moyenne générale /20'],
-          rows:students.map((st,i)=>{const r=calculateReportCards(selectedMarks.filter(x=>x.student_id===st.id))[0];return [i+1,st.matricule,[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' '),r?.general==null?'—':r.general.toFixed(2)];})})}>Imprimer les moyennes de la classe</button>
+          headers:['N°','Matricule','Élève','Moyenne générale (%)'],
+          rows:students.map((st,i)=>{const r=calculateReportCards(selectedMarks.filter(x=>x.student_id===st.id))[0];return [i+1,st.matricule,[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' '),r?.general==null?'—':r.general.toFixed(2)+' %'];})})}>Imprimer les moyennes de la classe</button>
       </div>
       <div style={styles.planList}>{students.map(st=>{
         const studentMarks=selectedMarks.filter(x=>x.student_id===st.id);
@@ -1244,15 +1249,15 @@ function BulletinWorkspace({ profile }) {
           <details>
           <summary style={{cursor:'pointer',padding:14,color:'#123b70',fontWeight:700}}>
             <span>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</span>
-            <span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Matricule : {st.matricule||'—'} · Moyenne : {report?.general==null?'—':report.general.toFixed(2)+' /20'} · Ouvrir le bulletin</span>
+            <span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Matricule : {st.matricule||'—'} · Moyenne : {report?.general==null?'—':report.general.toFixed(2)+' %'} · Ouvrir le bulletin</span>
           </summary>
           <div style={{padding:'0 14px 14px'}}>
           <div style={styles.planTop}><div><h3 style={{margin:'0 0 4px',color:'#123b70'}}>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</h3>
             <span style={styles.duration}>Matricule : {st.matricule||'—'}</span></div>
-            <strong style={{fontSize:19,color:'#123b70'}}>{report?.general==null?'—':report.general.toFixed(2)+' /20'}</strong></div>
+            <strong style={{fontSize:19,color:'#123b70'}}>{report?.general==null?'—':report.general.toFixed(2)+' %'}</strong></div>
           {report?<div style={{marginTop:12,overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12}}>
-            <thead><tr><th style={{textAlign:'left',padding:7,borderBottom:'1px solid #dbe3ee'}}>Matière</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Évals.</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Moy. /20</th></tr></thead>
-            <tbody>{report.subjects.map(row=><tr key={row.subject}><td style={{padding:7,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'center',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.count}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.average.toFixed(2)}</td></tr>)}</tbody>
+            <thead><tr><th style={{textAlign:'left',padding:7,borderBottom:'1px solid #dbe3ee'}}>Matière</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Évals.</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Résultat (%)</th></tr></thead>
+            <tbody>{report.subjects.map(row=><tr key={row.subject}><td style={{padding:7,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'center',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.count}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.percentage.toFixed(2)+' %'}</td></tr>)}</tbody>
           </table></div>:<p style={styles.planDescription}>Aucune note enregistrée pour cette période.</p>}
           <div style={{marginTop:12,padding:11,borderRadius:10,background:'#f3f6fa'}}>
             <strong>Appréciations des enseignants</strong>
