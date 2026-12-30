@@ -1673,6 +1673,25 @@ function SchoolFinanceWorkspace({ profile }) {
       signatureBlocks:['Le comptable','Le Chef d’établissement']});
   }
 
+  function printStudentFeeStatement(){
+    const rows=[];
+    let totalDuePrint=0,totalPaidPrint=0,totalBalancePrint=0;
+    classStudents.forEach((student,index)=>{
+      const studentCharges=visibleCharges.filter(c=>String(c.student_id)===String(student.id));
+      if(!studentCharges.length){rows.push([index+1,fullName(student),student.matricule||'—',classById(student.class_id)?.name||'—','Aucun frais','—','0 CDF','0 CDF','0 CDF','—']);return;}
+      studentCharges.forEach((charge,chargeIndex)=>{
+        const paid=paidByCharge.get(charge.id)||0,due=Number(charge.amount_due||0),balance=Math.max(0,due-paid);
+        const history=confirmedPayments.filter(p=>p.charge_id===charge.id).map(p=>formatPaymentDate(p.payment_date)+' : '+money(p.amount_paid)+(p.transaction_reference?' ('+p.transaction_reference+')':'')).join(' ; ')||'Aucun versement confirmé';
+        totalDuePrint+=due;totalPaidPrint+=paid;totalBalancePrint+=balance;
+        rows.push([chargeIndex===0?index+1:'',chargeIndex===0?fullName(student):'',chargeIndex===0?(student.matricule||'—'):'',chargeIndex===0?(classById(student.class_id)?.name||'—'):'',charge.fee_title,charge.due_date?new Date(charge.due_date+'T00:00:00').toLocaleDateString('fr-FR'):'—',money(due),money(paid),money(balance),history]);
+      });
+    });
+    rows.push(['','','','','TOTAL','','',money(totalDuePrint),money(totalPaidPrint),money(totalBalancePrint)]);
+    printWorkspaceReport({schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',title:'ÉTAT DES FRAIS SCOLAIRES PAR ÉLÈVE',
+      subtitle:'Année scolaire : '+(years.find(y=>String(y.id)===String(selectedYear))?.name||'Toutes les années')+' · '+(selectedClass?classById(selectedClass)?.name||'Classe sélectionnée':'Toutes les classes')+' · Édité le '+new Date().toLocaleString('fr-FR'),
+      headers:['N°','Élève','Matricule','Classe','Frais / tranche','Échéance','Dû','Payé','Reste','Historique des versements confirmés'],rows,orientation:'landscape',signatureBlocks:['Le Comptable','Le Chef d’établissement']});
+  }
+
   const statusLabel=p=>p.status==='confirmed'?'Confirmé':p.status==='rejected'?'Rejeté':'En attente';
   return <section style={styles.panel}>
     <div style={styles.panelTitle}><div><h2>Comptabilité scolaire</h2><p>Frais par élève, encaissements, double validation et rapports des recettes.</p></div>
@@ -1882,7 +1901,7 @@ function SchoolFinanceWorkspace({ profile }) {
       </details>
       {profile.role!=='comptable'&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>8. État des frais par élève <span style={{float:'right'}}>⌄</span></summary>
-        <div style={{padding:14}}><article style={styles.planCard}>
+        <div style={{padding:14}}><div style={{display:"flex",justifyContent:"flex-end",marginBottom:10}}><button type="button" onClick={printStudentFeeStatement} disabled={!classStudents.length} style={styles.primaryButton}>Imprimer l’état des frais par élève</button></div><article style={styles.planCard}>
           {!classStudents.length?<div style={styles.empty}>Aucun élève inscrit pour les filtres choisis.</div>:
           <div style={styles.planList}>{classStudents.map(student=>{
             const studentCharges=visibleCharges.filter(c=>String(c.student_id)===String(student.id));
