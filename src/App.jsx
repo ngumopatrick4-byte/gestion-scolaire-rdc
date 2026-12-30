@@ -167,6 +167,7 @@ export default function App() {
         await supabase.auth.signOut();
         throw new Error('Le profil Super administrateur doit être indépendant de toute école. Contactez Mr-pen.');
       }
+      setWorkspaceSchoolId(null);
       setUser(data.user);
       setProfile(userProfile);
       setMessage('');
@@ -182,6 +183,7 @@ export default function App() {
     await supabase.auth.signOut();
     setUser(null);
     setProfile(null);
+    setWorkspaceSchoolId(null);
     setLoginIdentifier('');
     setPassword('');
   }
