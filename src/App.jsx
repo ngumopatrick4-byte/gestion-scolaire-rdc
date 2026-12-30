@@ -653,6 +653,154 @@ function TeacherClassesWorkspace({ profile }) {
   </div>;
 }
 
+
+const DEFAULT_PEDAGOGICAL_DOCUMENTS = [
+  {code:'cahier_journal',name:'Cahier journal de classe'},
+  {code:'cahiers_preparation',name:'Cahiers de préparation'},
+  {code:'prevision_matieres',name:'Prévision des matières'},
+  {code:'cahier_compositions',name:'Cahier des compositions'}
+];
+
+function PedagogicalDocumentsWorkspace({ profile }) {
+  const isTeacher = profile.role === 'enseignant';
+  const [documents,setDocuments]=useState([]);
+  const [staffMap,setStaffMap]=useState({});
+  const [customName,setCustomName]=useState('');
+  const [observations,setObservations]=useState({});
+  const [statuses,setStatuses]=useState({});
+  const [loading,setLoading]=useState(true);
+  const [saving,setSaving]=useState('');
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+
+  async function loadDocuments() {
+    setLoading(true);setError('');setNotice('');
+    let ownStaffId=null;
+    if(isTeacher){
+      const {data:people,error:staffError}=await teacherStaffQuery(profile,'id');
+      if(staffError||!people?.length||people.length!==1){
+        setError(staffError?'Dossier enseignant inaccessible : '+staffError.message:
+          people?.length>1?'Plusieurs fiches enseignant sont rattachées à ce compte.':
+          'Aucune fiche enseignant active ne correspond à votre compte.');
+        setLoading(false);return;
+      }
+      ownStaffId=people[0].id;
+      const {error:seedError}=await supabase.from('teacher_pedagogical_documents').upsert(
+        DEFAULT_PEDAGOGICAL_DOCUMENTS.map(item=>({school_uuid:profile.school_id,staff_id:ownStaffId,
+          document_code:item.code,document_name:item.name})),
+        {onConflict:'school_uuid,staff_id,document_code',ignoreDuplicates:true}
+      );
+      if(seedError){setError('Initialisation de la liste impossible : '+seedError.message);setLoading(false);return;}
+    }
+    const {data:rows,error:rowsError}=await supabase.from('teacher_pedagogical_documents')
+      .select('id,staff_id,document_code,document_name,teacher_declared,teacher_note,validation_status,director_observation,validated_at')
+      .eq('school_uuid',profile.school_id).order('document_name');
+    if(rowsError){setError('Chargement des documents impossible : '+rowsError.message);setLoading(false);return;}
+    let names={};
+    if(!isTeacher && rows?.length){
+      const {data:people,error:peopleError}=await supabase.from('staff')
+        .select('id,nom,post_nom,prenom,matricule').eq('school_uuid',profile.school_id).ilike('fonction','enseignant');
+      if(peopleError){setError('Chargement des noms des enseignants impossible : '+peopleError.message);setLoading(false);return;}
+      (people||[]).forEach(person=>names[String(person.id)]=[person.nom,person.post_nom,person.prenom].filter(Boolean).join(' ')||person.matricule||'Enseignant');
+    }
+    setStaffMap(names);
+    setDocuments(isTeacher?(rows||[]).filter(row=>String(row.staff_id)===String(ownStaffId)):(rows||[]));
+    const nextStatus={},nextObs={};
+    (rows||[]).forEach(row=>{nextStatus[row.id]=row.validation_status;nextObs[row.id]=row.director_observation||'';});
+    setStatuses(nextStatus);setObservations(nextObs);setLoading(false);
+  }
+
+  useEffect(()=>{loadDocuments();},[profile.id,profile.school_id,profile.role]);
+
+  async function updateDeclaration(row,declared){
+    setSaving(row.id);setError('');setNotice('');
+    const {error:updateError}=await supabase.from('teacher_pedagogical_documents')
+      .update({teacher_declared:declared}).eq('id',row.id).eq('school_uuid',profile.school_id);
+    if(updateError)setError('Modification impossible : '+updateError.message);
+    else {setDocuments(current=>current.map(item=>item.id===row.id?{...item,teacher_declared:declared}:item));
+      setNotice('Votre déclaration a été enregistrée. La validation reste réservée à la direction.');}
+    setSaving(''); 
+  }
+
+  async function addCustomDocument(e){
+    e.preventDefault();
+    const name=customName.trim();
+    if(!name)return;
+    const {data:people,error:staffError}=await teacherStaffQuery(profile,'id');
+    if(staffError||!people?.length||people.length!==1){setError('Votre dossier enseignant est inaccessible.');return;}
+    setSaving('new');setError('');setNotice('');
+    const code='autre-'+Date.now().toString(36);
+    const {error:insertError}=await supabase.from('teacher_pedagogical_documents').insert({
+      school_uuid:profile.school_id,staff_id:people[0].id,document_code:code,document_name:name
+    });
+    if(insertError)setError('Ajout impossible : '+insertError.message);
+    else {setCustomName('');setNotice('Document ajouté à votre liste. Cochez-le lorsque vous êtes prêt à le présenter.');await loadDocuments();}
+    setSaving('');
+  }
+
+  async function saveReview(row){
+    if(!statuses[row.id])return;
+    setSaving(row.id);setError('');setNotice('');
+    const {error:updateError}=await supabase.from('teacher_pedagogical_documents').update({
+      validation_status:statuses[row.id],
+      director_observation:(observations[row.id]||'').trim()||null,
+      validated_by:profile.id,
+      validated_at:new Date().toISOString()
+    }).eq('id',row.id).eq('school_uuid',profile.school_id);
+    if(updateError)setError('Validation impossible : '+updateError.message);
+    else {setNotice('Contrôle enregistré pour « '+row.document_name+' ».');await loadDocuments();}
+    setSaving('');
+  }
+
+  const statusLabel={pending:'En attente de vérification',validated:'Validé après présentation',to_correct:'À corriger',not_present:'Non présenté'};
+  const statusStyle={pending:styles.pendingBadge,validated:styles.activeBadge,to_correct:styles.inactiveBadge,not_present:styles.inactiveBadge};
+
+  return <section style={styles.panel}>
+    <div style={styles.panelTitle}><div><h2>Documents pédagogiques physiques</h2>
+      <p>{isTeacher?'Déclarez les documents que vous détenez et présentez-les physiquement à la direction pour vérification.':'Vérifiez physiquement les documents présentés par les enseignants et enregistrez votre visa.'}</p></div>
+      <button type="button" onClick={loadDocuments} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+    <div style={styles.note}>{isTeacher?'La coche est une déclaration de l’enseignant, pas une validation. Aucun fichier ni aucune photo ne doit être envoyé.':'Validez uniquement après avoir examiné le document physique. Au primaire, le contrôle relève du Chef d’établissement ; au secondaire, du Directeur des études.'}</div>
+    {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
+    {loading?<p style={styles.muted}>Chargement des documents...</p>:!documents.length?
+      <div style={styles.empty}>Aucun document à afficher pour le moment.</div>:
+      <div style={styles.planList}>{documents.map(row=><article key={row.id} style={styles.planCard}>
+        <div style={styles.planTop}><div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>{row.document_name}</h3>
+          {!isTeacher&&<p style={styles.planDescription}>Enseignant : <strong>{staffMap[String(row.staff_id)]||'Enseignant'}</strong></p>}</div>
+          <span style={statusStyle[row.validation_status]||styles.pendingBadge}>{statusLabel[row.validation_status]||row.validation_status}</span></div>
+        {isTeacher?<>
+          <label style={{display:'flex',alignItems:'flex-start',gap:10,marginTop:12,fontSize:14,lineHeight:1.5,color:'#334155'}}>
+            <input type="checkbox" checked={!!row.teacher_declared} disabled={saving===row.id}
+              onChange={e=>updateDeclaration(row,e.target.checked)} style={{width:19,height:19,marginTop:1}}/>
+            <span>Je possède ce document et je peux le présenter physiquement à la direction.</span>
+          </label>
+          {row.director_observation&&<p style={styles.note}>Observation de la direction : {row.director_observation}</p>}
+          {row.validated_at&&<p style={styles.duration}>Dernier contrôle : {new Date(row.validated_at).toLocaleDateString('fr-FR')}</p>}
+        </>:<>
+          <p style={styles.planDescription}>Déclaration de l’enseignant : <strong>{row.teacher_declared?'Prêt à présenter':'Non déclaré'}</strong></p>
+          <div style={styles.field}><label style={styles.label}>Résultat du contrôle physique</label>
+            <select style={styles.textInput} value={statuses[row.id]||'pending'} onChange={e=>setStatuses(v=>({...v,[row.id]:e.target.value}))}>
+              <option value="pending">En attente de vérification</option><option value="validated">Validé après présentation</option>
+              <option value="to_correct">À corriger</option><option value="not_present">Non présenté</option>
+            </select></div>
+          <div style={styles.field}><label style={styles.label}>Observation (facultatif)</label>
+            <textarea style={{...styles.textInput,height:74,padding:'10px 12px',resize:'vertical'}} value={observations[row.id]||''}
+              onChange={e=>setObservations(v=>({...v,[row.id]:e.target.value}))} placeholder="Précision ou correction demandée..."/></div>
+          <button type="button" disabled={saving===row.id} onClick={()=>saveReview(row)} style={styles.primaryButton}>
+            {saving===row.id?'Enregistrement...':'Enregistrer le contrôle'}</button>
+        </>}
+      </article>)}</div>}
+    {isTeacher&&<form onSubmit={addCustomDocument} style={{...styles.planCard,marginTop:16}}>
+      <h3 style={{margin:'0 0 8px',color:'#123b70'}}>Ajouter un autre document</h3>
+      <p style={styles.planDescription}>Ajoutez un document physique exigé par votre établissement.</p>
+      <div style={styles.field}><label style={styles.label}>Nom du document</label>
+        <input style={styles.textInput} value={customName} onChange={e=>setCustomName(e.target.value)}
+          maxLength={120} placeholder="Ex. cahier de textes, journal de laboratoire..." /></div>
+      <button type="submit" disabled={saving==='new'||!customName.trim()} style={styles.primaryButton}>
+        {saving==='new'?'Ajout...':'Ajouter à ma liste'}</button>
+    </form>}
+  </section>;
+}
+
 function TeacherDashboard({ profile, onLogout }) {
   const [schoolName, setSchoolName] = useState('');
   const [availableWorkspaces, setAvailableWorkspaces] = useState([]);
@@ -749,8 +897,9 @@ function TeacherDashboard({ profile, onLogout }) {
             <button type="button" onClick={()=>setActiveTab('grades')} style={activeTab==='grades'?styles.primaryButton:styles.secondaryButton}>Évaluations et notes</button>
             <button type="button" onClick={()=>setActiveTab('appreciations')} style={activeTab==='appreciations'?styles.primaryButton:styles.secondaryButton}>Appréciations des élèves</button>
             <button type="button" onClick={()=>setActiveTab('grading-sheet')} style={activeTab==='grading-sheet'?styles.primaryButton:styles.secondaryButton}>Fiche de cotation</button>
+            <button type="button" onClick={()=>setActiveTab('pedagogical-docs')} style={activeTab==='pedagogical-docs'?styles.primaryButton:styles.secondaryButton}>Documents pédagogiques</button>
           </div>
-          {activeTab==='attendance'?<StudentAttendanceWorkspace profile={profile}/>:activeTab==='classes'?<TeacherClassesWorkspace profile={profile}/>:activeTab==='grading-sheet'?<TeacherGradingSheetWorkspace profile={profile}/>:activeTab==='appreciations'?<TeacherAppreciationsWorkspace profile={profile}/>:activeTab==='grades'?<AssessmentWorkspace profile={profile}/>:loading?<p style={styles.muted}>Chargement de votre dossier...</p>:activeTab==='lessons'?<><div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}><button type="button" onClick={()=>printWorkspaceReport({schoolName,title:'Rapport de l’emploi du temps',subtitle:fullName,headers:['Jour','Matière','Classe','Horaire','Heures/semaine'],rows:sortedLessons.map(x=>[x.day,x.subject,x.className,String(x.start_time).slice(0,5)+' – '+String(x.end_time).slice(0,5),x.weeklyHours])})} style={styles.secondaryButton}>Imprimer mon rapport</button></div>{sortedLessons.length?<div style={styles.planList}>{sortedLessons.map(item=><article key={item.id} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject}</h3><span style={styles.duration}>{item.day}</span></div><p style={styles.planDescription}>Classe : <strong>{item.className}</strong></p><p style={styles.planDescription}>Horaire : {String(item.start_time).slice(0,5)} – {String(item.end_time).slice(0,5)} · {item.weeklyHours} h/semaine</p></article>)}</div>:<div style={styles.empty}>Aucun cours n’est encore placé dans votre emploi du temps. Contactez la direction des études.</div>}</>:<><div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}><button type="button" onClick={()=>printWorkspaceReport({schoolName,title:'Rapport des prestations de l’enseignant',subtitle:fullName,headers:['Date','Matière','Classe','Statut','Heures','Observation'],rows:services.map(x=>[x.attendance_date,x.subject,x.className,x.status==='present'?'Présent':'Absent',x.hours_worked,x.observation])})} style={styles.secondaryButton}>Imprimer mon rapport</button></div>{services.length?<div style={styles.planList}>{services.map((item,index)=><article key={item.assignment_id+'-'+item.attendance_date+'-'+index} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject} · {item.className}</h3><span style={item.status==='present'?styles.activeBadge:styles.pendingBadge}>{item.status==='present'?'Présent':item.status==='absent'?'Absent':item.status}</span></div><p style={styles.planDescription}>Date : {new Date(item.attendance_date+'T12:00:00').toLocaleDateString('fr-FR')} · Heures prestées : {item.hours_worked||0}</p>{item.observation&&<p style={styles.planDescription}>Observation : {item.observation}</p>}</article>)}</div>:<div style={styles.empty}>Aucune prestation n’a encore été enregistrée pour vos cours.</div>}</>}
+          {activeTab==='pedagogical-docs'?<PedagogicalDocumentsWorkspace profile={profile}/>:activeTab==='attendance'?<StudentAttendanceWorkspace profile={profile}/>:activeTab==='classes'?<TeacherClassesWorkspace profile={profile}/>:activeTab==='grading-sheet'?<TeacherGradingSheetWorkspace profile={profile}/>:activeTab==='appreciations'?<TeacherAppreciationsWorkspace profile={profile}/>:activeTab==='grades'?<AssessmentWorkspace profile={profile}/>:loading?<p style={styles.muted}>Chargement de votre dossier...</p>:activeTab==='lessons'?<><div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}><button type="button" onClick={()=>printWorkspaceReport({schoolName,title:'Rapport de l’emploi du temps',subtitle:fullName,headers:['Jour','Matière','Classe','Horaire','Heures/semaine'],rows:sortedLessons.map(x=>[x.day,x.subject,x.className,String(x.start_time).slice(0,5)+' – '+String(x.end_time).slice(0,5),x.weeklyHours])})} style={styles.secondaryButton}>Imprimer mon rapport</button></div>{sortedLessons.length?<div style={styles.planList}>{sortedLessons.map(item=><article key={item.id} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject}</h3><span style={styles.duration}>{item.day}</span></div><p style={styles.planDescription}>Classe : <strong>{item.className}</strong></p><p style={styles.planDescription}>Horaire : {String(item.start_time).slice(0,5)} – {String(item.end_time).slice(0,5)} · {item.weeklyHours} h/semaine</p></article>)}</div>:<div style={styles.empty}>Aucun cours n’est encore placé dans votre emploi du temps. Contactez la direction des études.</div>}</>:<><div style={{display:'flex',justifyContent:'flex-end',marginBottom:10}}><button type="button" onClick={()=>printWorkspaceReport({schoolName,title:'Rapport des prestations de l’enseignant',subtitle:fullName,headers:['Date','Matière','Classe','Statut','Heures','Observation'],rows:services.map(x=>[x.attendance_date,x.subject,x.className,x.status==='present'?'Présent':'Absent',x.hours_worked,x.observation])})} style={styles.secondaryButton}>Imprimer mon rapport</button></div>{services.length?<div style={styles.planList}>{services.map((item,index)=><article key={item.assignment_id+'-'+item.attendance_date+'-'+index} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject} · {item.className}</h3><span style={item.status==='present'?styles.activeBadge:styles.pendingBadge}>{item.status==='present'?'Présent':item.status==='absent'?'Absent':item.status}</span></div><p style={styles.planDescription}>Date : {new Date(item.attendance_date+'T12:00:00').toLocaleDateString('fr-FR')} · Heures prestées : {item.hours_worked||0}</p>{item.observation&&<p style={styles.planDescription}>Observation : {item.observation}</p>}</article>)}</div>:<div style={styles.empty}>Aucune prestation n’a encore été enregistrée pour vos cours.</div>}</>}
         </section>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
@@ -2911,6 +3060,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
   const canViewPersonnel = ['chef_etablissement', 'prefet_etudes', 'directeur_etudes'].includes(profile.role);
   const canManageAcademics = ['chef_etablissement', 'prefet_etudes', 'directeur_etudes'].includes(profile.role);
   const canViewServiceBook = ['chef_etablissement', 'prefet_etudes', 'directeur_etudes'].includes(profile.role);
+  const canReviewPedagogicalDocs = ['chef_etablissement','directeur_etudes'].includes(profile.role);
   const canViewParents = ['chef_etablissement', 'prefet_etudes', 'directeur_etudes', 'charge_discipline'].includes(profile.role);
   const canViewDiscipline = ['chef_etablissement','prefet_etudes','directeur_etudes','charge_discipline','enseignant'].includes(profile.role);
   const schoolSections = [
@@ -2925,6 +3075,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
     ...(['directeur_etudes','chef_etablissement'].includes(profile.role) ? [{ id: 'grades', title: 'Évaluations, notes et visa des fiches de cotation', description: profile.role === 'directeur_etudes' ? 'Vérifier les notes transmises, apposer le visa et publier les résultats du secondaire' : 'Vérifier les notes transmises, apposer le visa et publier les résultats du primaire', icon: BookOpen }] : []),
     ...(['directeur_etudes','chef_etablissement'].includes(profile.role) ? [{ id: 'bulletins', title: 'Bulletins et moyennes', description: profile.role === 'directeur_etudes' ? 'Vérifier et publier les bulletins officiels par période' : 'Consulter les résultats officiels publiés par la direction', icon: ClipboardList }] : []),
     ...(canViewServiceBook ? [{ id: 'service_book', title: 'Cahier de suivi des prestations', description: 'Enregistrer les présences et les heures réellement prestées', icon: ClipboardList }] : []),
+    ...(canReviewPedagogicalDocs ? [{ id: 'pedagogical_docs', title: 'Documents pédagogiques', description: 'Vérifier les documents physiques présentés par les enseignants et enregistrer les validations', icon: BookOpen }] : []),
     ...(canViewSchoolFinance ? [{ id: 'school_finance', title: profile.role === 'percepteur' ? 'Espace perception' : profile.role === 'comptable' ? 'Comptabilité et contrôle des remises' : 'Comptabilité scolaire', description: profile.role === 'percepteur' ? 'Encaisser les frais, imprimer les reçus et transmettre les fonds au comptable' : profile.role === 'comptable' ? 'Contrôler les recettes, confirmer les remises et imprimer les rapports financiers' : 'Superviser les recettes, les validations et les rapports financiers', icon: Wallet }] : []),
     ...(canViewPayroll ? [{ id: 'payroll', title: 'Gestion de la paie', description: 'Calculer les salaires, configurer les retenues et gérer les primes', icon: Wallet }] : []),
     ...(canManageTeam ? [{ id: 'school_settings', title: 'Profil de l’établissement', description: 'Choisir et modifier le type d’école', icon: Building2 }] : []),
@@ -3088,6 +3239,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
         {activeSection === 'grades' && ['directeur_etudes','chef_etablissement'].includes(profile.role) && <AssessmentWorkspace profile={profile} />}
         {activeSection === 'bulletins' && ['directeur_etudes','chef_etablissement'].includes(profile.role) && <BulletinWorkspace profile={profile} />}
         {activeSection === 'service_book' && canViewServiceBook && <TeacherServiceBook profile={profile} />}
+        {activeSection === 'pedagogical_docs' && canReviewPedagogicalDocs && <PedagogicalDocumentsWorkspace profile={profile} />}
         {activeSection === 'promoter_overview' && ['promoteur','chef_etablissement','percepteur','comptable','institution_account'].includes(profile.role) && <PromoterOverviewWorkspace profile={profile} />}
         {activeSection === 'school_finance' && canViewSchoolFinance && <SchoolFinanceWorkspace profile={profile} />}
         {activeSection === 'payroll' && canViewPayroll && <PayrollWorkspace profile={profile} />}
