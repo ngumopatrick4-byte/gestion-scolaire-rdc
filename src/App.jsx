@@ -2255,7 +2255,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
   const canViewPayroll = ['chef_etablissement','comptable'].includes(profile.role);
   const canViewPersonnel = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
   const canManageAcademics = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
-  const canViewServiceBook = ['chef_etablissement', 'directeur_etudes', 'comptable'].includes(profile.role);
+  const canViewServiceBook = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
   const canViewParents = ['chef_etablissement', 'directeur_etudes', 'charge_discipline'].includes(profile.role);
   const schoolSections = [
     ...(profile.role === 'promoteur' ? [{ id: 'promoter_overview', title: 'Vue générale de l’établissement', description: 'Suivre les effectifs, le personnel, les classes et les indicateurs financiers', icon: LayoutGrid }] : []),
