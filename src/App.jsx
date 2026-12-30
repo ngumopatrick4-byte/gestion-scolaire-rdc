@@ -1377,7 +1377,8 @@ function ParentDashboard({ profile, onLogout }) {
 
 
 function SchoolFinanceWorkspace({ profile }) {
-  const canCreateCharges = ['chef_etablissement','comptable'].includes(profile.role);
+  const canCreateCharges = profile.role === 'chef_etablissement';
+  const canProposeInstallments = profile.role === 'comptable';
   const canRecordPayments = profile.role === 'percepteur';
   const canApprove = ['chef_etablissement','comptable'].includes(profile.role);
   const [school,setSchool]=useState(null);
@@ -1516,7 +1517,7 @@ function SchoolFinanceWorkspace({ profile }) {
 
   async function proposeInstallment(e){
     e.preventDefault();
-    if(!['comptable','chef_etablissement'].includes(profile.role)||!scheduleClassId||!selectedYear||!scheduleTitle.trim()||Number(scheduleAmount)<=0||!scheduleDueDate){
+    if(profile.role!=='comptable'||!scheduleClassId||!selectedYear||!scheduleTitle.trim()||Number(scheduleAmount)<=0||!scheduleDueDate){
       setError('Choisissez une classe, un numéro de tranche, un intitulé, un montant et une échéance valide.');return;
     }
     setSaving(true);setError('');setNotice('');
@@ -1656,9 +1657,9 @@ function SchoolFinanceWorkspace({ profile }) {
 
       <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>1. Calendrier des tranches par classe et option <span style={{float:'right'}}>⌄</span></summary>
-        <div style={{padding:14}}>{canCreateCharges&&<article style={styles.planCard}>
+        <div style={{padding:14}}>{canProposeInstallments&&<article style={styles.planCard}>
         
-        <p style={styles.planDescription}>Le comptable propose les tranches pour la classe et l’année sélectionnées. Le préfet les approuve avant leur application aux élèves inscrits.</p>
+        <p style={styles.planDescription}>Le comptable propose les tranches pour la classe et l’année sélectionnées. Le préfet des études (secondaire) ou le Chef d’établissement (primaire) vérifie et approuve avant application aux élèves inscrits.</p>
         <form onSubmit={proposeInstallment}>
           <div style={styles.formGrid}>
             <div style={styles.field}><label style={styles.label}>Classe / option</label><select required style={styles.textInput} value={scheduleClassId} onChange={e=>setScheduleClassId(e.target.value)}><option value="">Choisir une classe</option>{yearClasses.map(cl=><option key={cl.id} value={cl.id}>{cl.name}{cl.option?' · '+cl.option:''}</option>)}</select></div>
@@ -1683,9 +1684,9 @@ function SchoolFinanceWorkspace({ profile }) {
         </article>}</div>
       </details>
       {profile.role==='chef_etablissement'&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
-        <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>2. Enregistrer les frais d’un élève <span style={{float:'right'}}>⌄</span></summary>
+        <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>2. Fixer des frais particuliers pour un élève <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}>{canCreateCharges?<article style={styles.planCard}>
-        <p style={styles.planDescription}>La création ou la modification des frais est réservée au comptable et au préfet. Le percepteur consulte uniquement les frais approuvés et encaisse les montants réellement versés.</p>
+        <p style={styles.planDescription}>Cet espace permet au Préfet des études ou au Chef d’établissement de fixer des frais particuliers pour un élève. Le comptable peut proposer les frais et contrôler les montants. Le percepteur consulte uniquement les frais approuvés et enregistre les paiements réellement reçus.</p>
         <form onSubmit={createCharge}>
           <div style={styles.field}><label style={styles.label}>Élève</label><select required style={styles.textInput} value={selectedStudent} onChange={e=>setSelectedStudent(e.target.value)}><option value="">Choisir un élève</option>{classStudents.map(s=><option key={s.id} value={s.id}>{fullName(s)} — {s.matricule||'Sans matricule'}{classById(s.class_id)?.name?' · '+classById(s.class_id).name:''}</option>)}</select></div>
           <div style={styles.formGrid}>
@@ -1695,9 +1696,9 @@ function SchoolFinanceWorkspace({ profile }) {
             <div style={styles.field}><label style={styles.label}>Date limite (facultative)</label><input type="date" style={styles.textInput} value={feeDueDate} onChange={e=>setFeeDueDate(e.target.value)}/></div>
           </div>
           <div style={styles.field}><label style={styles.label}>Observation</label><input style={styles.textInput} value={feeNote} onChange={e=>setFeeNote(e.target.value)} placeholder="Précision facultative"/></div>
-          <button type="submit" disabled={saving||!selectedStudent} style={styles.primaryButton}><Plus size={16}/> Enregistrer les frais</button>
+          <button type="submit" disabled={saving||!selectedStudent} style={styles.primaryButton}><Plus size={16}/> Valider la fixation des frais</button>
         </form>
-      </article>:<p style={styles.planDescription}>Cette opération est réservée au comptable et au préfet. Le percepteur ne fixe pas les frais : il encaisse les frais approuvés dans la rubrique « Enregistrer un versement ».</p>}</div>
+      </article>:<p style={styles.planDescription}>La fixation des frais particuliers est réservée à la direction. Le percepteur ne fixe pas les frais : il enregistre uniquement les paiements reçus.</p>}</div>
       </details>}
       {profile.role==='percepteur'&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>3. Enregistrer un versement <span style={{float:'right'}}>⌄</span></summary>
