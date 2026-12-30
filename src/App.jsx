@@ -667,7 +667,9 @@ function AssessmentWorkspace({ profile }) {
     const cm=new Map((cr.data||[]).map(x=>[String(x.id),x.name]));
     const sm=new Map((sr.data||[]).map(x=>[String(x.id),x.name]));
     const aa=(ar.data||[]).map(a=>({...a,className:cm.get(String(a.class_id))||'Classe',subjectName:sm.get(String(a.subject_id))||'Matière'}));
-    const ee=(er.data||[]).map(a=>({...a,className:cm.get(String(a.class_id))||'Classe',subjectName:sm.get(String(a.subject_id))||'Matière'}));
+    const assignedIds=new Set(aa.map(a=>String(a.id)));
+    const ee=(er.data||[]).filter(a=>!staffId||assignedIds.has(String(a.teacher_assignment_id)))
+      .map(a=>({...a,className:cm.get(String(a.class_id))||'Classe',subjectName:sm.get(String(a.subject_id))||'Matière'}));
     setAssignments(aa);setAssessments(ee);
     setSelectedAssignment(v=>aa.some(a=>String(a.id)===v)?v:(aa[0]?String(aa[0].id):''));
     setSelectedAssessment(v=>ee.some(a=>a.id===v)?v:(ee[0]?.id||''));
