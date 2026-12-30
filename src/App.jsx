@@ -2035,7 +2035,11 @@ function PayrollWorkspace({ profile }) {
   const [absenceCounts,setAbsenceCounts]=useState({});
   const [children,setChildren]=useState({});
   const [dependents,setDependents]=useState([]);
-  const [newDependent,setNewDependent]=useState({staff_id:'',full_name:'',date_of_birth:''});
+  const [enrolledStudents,setEnrolledStudents]=useState([]);
+  const [studentFeeCharges,setStudentFeeCharges]=useState([]);
+  const [studentFeePayments,setStudentFeePayments]=useState([]);
+  const [currentSchoolYearId,setCurrentSchoolYearId]=useState(null);
+  const [newDependent,setNewDependent]=useState({staff_id:'',student_id:'',monthly_amount_cdf:''});
   const [newRule,setNewRule]=useState({label:'',rule_type:'fixed',amount:'',percentage:'',calculation_base:'gross'});
   const [newPrime,setNewPrime]=useState({staff_id:'',label:'Prime',amount:'',reason:''});
   const [loading,setLoading]=useState(true);
@@ -2086,13 +2090,49 @@ function PayrollWorkspace({ profile }) {
     } else setAbsenceCounts({});
     setHours(h);
     const {data:dependentRows,error:dependentError}=await supabase.from('staff_dependents')
-      .select('id,school_uuid,staff_id,full_name,date_of_birth,is_active')
+      .select('id,school_uuid,staff_id,student_id,monthly_amount_cdf,is_active')
       .eq('school_uuid',profile.school_id).eq('is_active',true).order('created_at');
     if(dependentError){setError('Lecture des enfants en charge impossible : '+dependentError.message);setLoading(false);return;}
     setDependents(dependentRows||[]);
     const countByStaff={};people.forEach(x=>countByStaff[String(x.id)]=0);
     (dependentRows||[]).forEach(x=>countByStaff[String(x.staff_id)]=(countByStaff[String(x.staff_id)]||0)+1);
     setChildren(countByStaff);
+    const {data:currentYear,error:yearError}=await supabase.from('school_years').select('id').eq('school_uuid',profile.school_id).eq('is_current',true).maybeSingle();
+    if(yearError){setError('Lecture de l’année scolaire courante impossible : '+yearError.message);setLoading(false);return;}
+    setCurrentSchoolYearId(currentYear?.id||null);
+    let enrolled=[];
+    if(currentYear?.id){
+      const {data:enrollments,error:enrollmentError}=await supabase.from('enrollments')
+        .select('student_id,class_id').eq('school_uuid',profile.school_id).eq('school_year_id',currentYear.id).eq('status','inscrit');
+      if(enrollmentError){setError('Lecture des inscriptions des élèves impossible : '+enrollmentError.message);setLoading(false);return;}
+      const studentIds=[...new Set((enrollments||[]).map(x=>x.student_id))];
+      const classIds=[...new Set((enrollments||[]).map(x=>x.class_id))];
+      if(studentIds.length){
+        const [{data:studentRows,error:studentsError},{data:classRows,error:classesError}]=await Promise.all([
+          supabase.from('students').select('id,matricule,nom,post_nom,prenom').eq('school_uuid',profile.school_id).in('id',studentIds).order('nom'),
+          supabase.from('classes').select('id,name').eq('school_uuid',profile.school_id).in('id',classIds)
+        ]);
+        if(studentsError||classesError){setError('Lecture de la liste des élèves inscrits impossible : '+(studentsError||classesError).message);setLoading(false);return;}
+        const classMap=new Map((classRows||[]).map(x=>[String(x.id),x.name]));
+        const enrollmentMap=new Map((enrollments||[]).map(x=>[String(x.student_id),classMap.get(String(x.class_id))||'Classe non précisée']));
+        enrolled=(studentRows||[]).map(x=>({...x,display_name:[x.nom,x.post_nom,x.prenom].filter(Boolean).join(' '),class_name:enrollmentMap.get(String(x.id))||'Classe non précisée'}));
+        const {data:chargeRows,error:chargesError}=await supabase.from('student_fee_charges')
+          .select('id,student_id,school_year_id,fee_title,amount_due,currency,created_at')
+          .eq('school_uuid',profile.school_id).in('student_id',studentIds);
+        if(chargesError){setError('Lecture des frais annuels des élèves impossible : '+chargesError.message);setLoading(false);return;}
+        const applicableCharges=(chargeRows||[]).filter(x=>x.school_year_id===null||String(x.school_year_id)===String(currentYear.id));
+        setStudentFeeCharges(applicableCharges);
+        const chargeIds=applicableCharges.map(x=>x.id);
+        if(chargeIds.length){
+          const {data:paymentRows,error:paymentsError}=await supabase.from('student_fee_payments')
+            .select('id,charge_id,amount_paid,status,payment_method')
+            .eq('school_uuid',profile.school_id).eq('status','confirmed').in('charge_id',chargeIds);
+          if(paymentsError){setError('Lecture des paiements scolaires confirmés impossible : '+paymentsError.message);setLoading(false);return;}
+          setStudentFeePayments(paymentRows||[]);
+        } else setStudentFeePayments([]);
+      } else {setStudentFeeCharges([]);setStudentFeePayments([]);}
+    } else {setStudentFeeCharges([]);setStudentFeePayments([]);}
+    setEnrolledStudents(enrolled);
     setLoading(false);
   }
   useEffect(()=>{load();},[month,profile.school_id]);
@@ -2109,21 +2149,44 @@ function PayrollWorkspace({ profile }) {
   }
   function compute(){
     const rows=staff.map(person=>{
-      const base=payBase(person);const count=children[String(person.id)]||0;const details=[];
+      const base=payBase(person);const count=children[String(person.id)]||0;const details=[];const childDeductions=[];
       rules.filter(x=>x.is_active).forEach(rule=>{
         let amount=0;
         if(rule.rule_type==='fixed')amount=Number(rule.amount||0);
-        // Le nombre d’enfants en charge est informatif et ne modifie jamais la paie.
         if(rule.rule_type==='percent')amount=(Number(rule.percentage||0)/100)*(rule.calculation_base==='salary'?base.salary:base.gross);
         if(amount>0)details.push({label:rule.label,amount:Number(amount.toFixed(2))});
       });
       staffDeductions.filter(d=>String(d.staff_id)===String(person.id)).forEach(d=>{
         details.push({label:d.label+' ('+(d.category==='pret'?'Prêt':d.category==='avance'?'Avance':'Autre')+')',amount:Number(d.amount||0)});
       });
+      dependents.filter(d=>String(d.staff_id)===String(person.id)&&d.student_id).forEach(dependent=>{
+        const student=enrolledStudents.find(x=>String(x.id)===String(dependent.student_id));
+        if(!student)return;
+        const fees=studentFeeCharges.filter(c=>String(c.student_id)===String(student.id));
+        const paidByCharge={};
+        studentFeePayments.forEach(payment=>{paidByCharge[String(payment.charge_id)]=(paidByCharge[String(payment.charge_id)]||0)+Number(payment.amount_paid||0);});
+        let balance=fees.reduce((sum,charge)=>sum+Math.max(0,Number(charge.amount_due||0)-Number(paidByCharge[String(charge.id)]||0)),0);
+        const annualFees=fees.reduce((sum,charge)=>sum+Number(charge.amount_due||0),0);
+        const monthly=Number(dependent.monthly_amount_cdf||0)>0?Number(dependent.monthly_amount_cdf):annualFees/10;
+        let remaining=Math.min(monthly,balance);
+        const allocations=[];
+        fees.forEach(charge=>{
+          if(remaining<=0)return;
+          const available=Math.max(0,Number(charge.amount_due||0)-Number(paidByCharge[String(charge.id)]||0));
+          const amount=Math.min(remaining,available);
+          if(amount>0){allocations.push({charge_id:charge.id,amount:Number(amount.toFixed(2))});remaining-=amount;}
+        });
+        const retained=allocations.reduce((sum,x)=>sum+x.amount,0);
+        if(retained>0){
+          const label='Frais scolaires — '+student.display_name;
+          details.push({label,amount:retained});
+          childDeductions.push({student_id:student.id,student_name:student.display_name,monthly_amount:retained,allocations});
+        }
+      });
       const total=details.reduce((s,x)=>s+x.amount,0);
       return {staff_id:person.id,staff_name:[person.nom,person.post_nom,person.prenom].filter(Boolean).join(' '),
         qualification:person.academic_grade||'',staff_function:accountRoleLabel(person.fonction),hours_worked:base.hrs,rate:base.rate,
-        children_count:count,absence_count:Number(absenceCounts[String(person.id)]||0),
+        children_count:count,absence_count:Number(absenceCounts[String(person.id)]||0),child_deductions:childDeductions,
         salary:base.salary,prime:base.prime,gross:base.gross,deductions:details,
         total_deductions:total,net_pay:base.gross-total};
     });
@@ -2210,23 +2273,23 @@ function PayrollWorkspace({ profile }) {
   }
   async function addStaffDependent(e, staffId){
     e.preventDefault();if(!canManage)return;
-    const fullName=newDependent.full_name.trim();
-    const dob=newDependent.date_of_birth||null;
-    if(!fullName&&!dob){setError('Indiquez au moins le nom de l’enfant ou sa date de naissance.');return;}
+    if(!newDependent.student_id){setError('Sélectionnez un élève inscrit dans la liste de l’établissement.');return;}
+    const amount=newDependent.monthly_amount_cdf===''?null:Number(newDependent.monthly_amount_cdf);
+    if(amount!==null&&(!Number.isFinite(amount)||amount<=0)){setError('Le montant mensuel doit être supérieur à zéro ou laissé vide pour le calcul automatique.');return;}
     setSaving(true);setError('');setNotice('');
     const {error:e2}=await supabase.from('staff_dependents').insert({
-      school_uuid:profile.school_id,staff_id:Number(staffId),full_name:fullName||null,
-      date_of_birth:dob,created_by:profile.id
+      school_uuid:profile.school_id,staff_id:Number(staffId),student_id:Number(newDependent.student_id),
+      monthly_amount_cdf:amount,created_by:profile.id
     });
-    if(e2)setError('Enregistrement de l’enfant en charge impossible : '+e2.message);
-    else{setNewDependent({staff_id:'',full_name:'',date_of_birth:''});setNotice('Enfant ajouté au dossier familial. Aucun montant de salaire n’a été modifié.');}
+    if(e2)setError('Association de l’élève au membre du personnel impossible : '+e2.message);
+    else{setNewDependent({staff_id:'',student_id:'',monthly_amount_cdf:''});setNotice('Élève rattaché. La retenue mensuelle sera calculée à partir des frais annuels ou du montant fixé par la direction.');}
     setSaving(false);await load();
   }
   async function removeStaffDependent(item){
     if(!canManage)return;
     const {error:e}=await supabase.from('staff_dependents').delete().eq('id',item.id).eq('school_uuid',profile.school_id);
     if(e)setError('Suppression de l’enfant impossible : '+e.message);
-    else{setNotice('Enfant retiré du dossier familial. Le salaire reste inchangé.');await load();}
+    else{setNotice('Association de l’élève retirée pour les prochaines paies. Les retenues déjà enregistrées restent dans l’historique.');await load();}
   }
   async function addPrime(e){
     e.preventDefault();if(!canManage)return;
@@ -2240,26 +2303,42 @@ function PayrollWorkspace({ profile }) {
     setSaving(false);await load();
   }
   async function savePayroll(){
-    if(!preview.length){setError('Calculez d’abord la paie.');return;}
+    if(!preview.length){setError('Calculez d’abord la paie.');return null;}
     const invalidRows=preview.filter(x=>Number(x.net_pay)<0 || Number(x.total_deductions)>Number(x.gross));
-    if(invalidRows.length){setError('Enregistrement bloqué : les retenues dépassent le salaire brut pour '+invalidRows.map(x=>x.staff_name).join(', ')+'. Corrigez les retenues ou le salaire avant de continuer.');return;}
+    if(invalidRows.length){setError('Enregistrement bloqué : les retenues dépassent le salaire brut pour '+invalidRows.map(x=>x.staff_name).join(', ')+'. Corrigez les retenues ou le salaire avant de continuer.');return null;}
     setSaving(true);setError('');setNotice('');
     const {data:existingRun,error:checkError}=await supabase.from('payroll_runs').select('id,status')
       .eq('school_uuid',profile.school_id).eq('payroll_month',month).maybeSingle();
-    if(checkError){setError('Vérification de la paie existante impossible : '+checkError.message);setSaving(false);return;}
-    if(existingRun?.status==='validated'){setError('Cette paie est déjà validée et ne peut plus être remplacée.');setSaving(false);return;}
+    if(checkError){setError('Vérification de la paie existante impossible : '+checkError.message);setSaving(false);return null;}
+    if(existingRun?.status==='validated'){setError('Cette paie est déjà validée et ne peut plus être remplacée.');setSaving(false);return null;}
     let run=existingRun;
     if(!run){
       const {data:created,error:createError}=await supabase.from('payroll_runs').insert({
         school_uuid:profile.school_id,payroll_month:month,status:'draft',created_by:profile.id
       }).select('id,status').single();
-      if(createError){setError('Création de la paie impossible : '+createError.message);setSaving(false);return;}
+      if(createError){setError('Création de la paie impossible : '+createError.message);setSaving(false);return null;}
       run=created;
     }
     const rows=preview.map(x=>({...x,school_uuid:profile.school_id,payroll_run_id:run.id}));
     const {error:itemError}=await supabase.from('payroll_items').upsert(rows,{onConflict:'payroll_run_id,staff_id'});
-    if(itemError)setError('Enregistrement des fiches de paie impossible : '+itemError.message);
-    else setNotice('Brouillon de paie enregistré. Les montants sont conservés pour ce mois.');
+    if(itemError){setError('Enregistrement des fiches de paie impossible : '+itemError.message);setSaving(false);return null;}
+    setNotice('Brouillon de paie enregistré. Les montants sont conservés pour ce mois.');
+    setSaving(false);
+    return run.id;
+  }
+  async function validatePayroll(){
+    if(!canManage){setError('Seul le chef d’établissement peut valider la paie.');return;}
+    const runId=await savePayroll();
+    if(!runId)return;
+    const deductions=preview.flatMap(row=>(row.child_deductions||[]).flatMap(child=>(child.allocations||[]).map(allocation=>({
+      staff_id:row.staff_id,student_id:child.student_id,charge_id:allocation.charge_id,amount:allocation.amount
+    }))));
+    setSaving(true);setError('');setNotice('');
+    const {error:validationError}=await supabase.rpc('validate_payroll_with_student_deductions',{
+      p_payroll_run_id:runId,p_deductions:deductions
+    });
+    if(validationError)setError('Validation de la paie ou génération des retenues scolaires impossible : '+validationError.message);
+    else{setNotice('Paie validée. Les retenues scolaires ont été transmises comme paiements en attente de double validation comptable et direction.');await load();}
     setSaving(false);
   }
   function deductionBreakdown(row){
@@ -2316,26 +2395,36 @@ function PayrollWorkspace({ profile }) {
       </div><button type="submit" disabled={saving} style={styles.primaryButton}>Enregistrer le tarif du grade</button></form>}
       {gradeRates.length===0?<div style={styles.empty}>Aucun taux horaire configuré pour le moment.</div>:<div style={styles.planList}>{gradeRates.filter((rate,index,all)=>all.findIndex(x=>normalizeAcademicGrade(x.academic_grade)===normalizeAcademicGrade(rate.academic_grade))===index).map(rate=><article key={rate.id} style={styles.planCard}><div style={styles.planTop}><strong>{rate.academic_grade}</strong><strong>{money(rate.hourly_rate_cdf)} CDF / heure</strong></div>{canManage&&<button type="button" style={styles.secondaryButton} onClick={()=>{setRateGrade(rate.academic_grade);setRateAmount(String(rate.hourly_rate_cdf));}}>Modifier ce tarif</button>}</article>)}</div>}
       <div style={{borderTop:'1px solid #e2e8f0',margin:'22px 0'}}/>
-      <h3>Situation familiale — enfants en charge</h3>
-      <p style={styles.planDescription}>Enregistrez les enfants individuellement dans le dossier de chaque membre du personnel. Cette information est strictement informative : elle n’ajoute aucune allocation et ne modifie ni le salaire brut ni le net à payer.</p>
+      <h3>Enfants en charge scolarisés dans l’établissement</h3>
+      <p style={styles.planDescription}>Sélectionnez uniquement un élève actuellement inscrit. La retenue mensuelle est calculée automatiquement à 1/10 des frais annuels, sauf si le chef/préfet fixe un montant mensuel particulier. Elle est plafonnée au solde restant dû.</p>
       <div style={styles.planList}>{staff.map(p=>{
         const personDependents=dependents.filter(d=>String(d.staff_id)===String(p.id));
         return <article key={'dependents-'+p.id} style={styles.planCard}>
           <strong>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</strong>
-          <p style={styles.planDescription}>Enfants en charge enregistrés : <strong>{personDependents.length}</strong></p>
-          {personDependents.length>0?<div style={{display:'grid',gap:6,margin:'8px 0'}}>
-            {personDependents.map(d=><div key={d.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,padding:'7px 9px',background:'#f8fafc',borderRadius:8}}>
-              <span style={{fontSize:13}}>{d.full_name||'Nom non renseigné'}{d.date_of_birth?' · Né(e) le '+new Date(d.date_of_birth+'T00:00:00').toLocaleDateString('fr-FR'):''}</span>
-              {canManage&&<button type="button" disabled={saving} onClick={()=>removeStaffDependent(d)} style={styles.secondaryButton}>Retirer</button>}
-            </div>)}
-          </div>:<p style={styles.planDescription}>Aucun enfant enregistré.</p>}
+          {personDependents.length>0?<div style={{display:'grid',gap:8,margin:'8px 0'}}>
+            {personDependents.map(d=>{
+              const student=enrolledStudents.find(x=>String(x.id)===String(d.student_id));
+              const annual=studentFeeCharges.filter(c=>String(c.student_id)===String(d.student_id)).reduce((sum,c)=>sum+Number(c.amount_due||0),0);
+              const paid=studentFeePayments.filter(payment=>studentFeeCharges.some(c=>String(c.id)===String(payment.charge_id)&&String(c.student_id)===String(d.student_id))).reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);
+              const monthly=Number(d.monthly_amount_cdf||0)>0?Number(d.monthly_amount_cdf):annual/10;
+              return <div key={d.id} style={{padding:9,background:'#f8fafc',borderRadius:8}}>
+                <div style={styles.planTop}><strong>{student?.display_name||'Élève non trouvé'}</strong>{canManage&&<button type="button" disabled={saving} onClick={()=>removeStaffDependent(d)} style={styles.secondaryButton}>Retirer</button>}</div>
+                <p style={styles.planDescription}>{student?.matricule||'Sans matricule'} · {student?.class_name||'Classe non précisée'}</p>
+                <p style={styles.planDescription}>Frais annuels : {money(annual)} CDF · Retenue mensuelle : <strong>{money(monthly)} CDF</strong> · Solde estimé : {money(Math.max(0,annual-paid))} CDF</p>
+              </div>;
+            })}
+          </div>:<p style={styles.planDescription}>Aucun élève rattaché.</p>}
           {canManage&&<form onSubmit={e=>addStaffDependent(e,p.id)} style={{display:'grid',gap:8,marginTop:10}}>
-            <input style={styles.textInput} value={newDependent.staff_id===String(p.id)?newDependent.full_name:''}
-              onChange={e=>setNewDependent({staff_id:String(p.id),full_name:e.target.value,date_of_birth:newDependent.staff_id===String(p.id)?newDependent.date_of_birth:''})}
-              placeholder="Nom et prénom de l’enfant (facultatif si date renseignée)"/>
-            <input type="date" style={styles.textInput} value={newDependent.staff_id===String(p.id)?newDependent.date_of_birth:''}
-              onChange={e=>setNewDependent({staff_id:String(p.id),full_name:newDependent.staff_id===String(p.id)?newDependent.full_name:'',date_of_birth:e.target.value})}/>
-            <button type="submit" disabled={saving} style={styles.secondaryButton}>Ajouter un enfant au dossier</button>
+            <select required style={styles.textInput} value={newDependent.staff_id===String(p.id)?newDependent.student_id:''}
+              onChange={e=>setNewDependent({staff_id:String(p.id),student_id:e.target.value,monthly_amount_cdf:newDependent.staff_id===String(p.id)?newDependent.monthly_amount_cdf:''})}>
+              <option value="">Choisir un élève inscrit</option>
+              {enrolledStudents.filter(student=>!personDependents.some(d=>String(d.student_id)===String(student.id))).map(student=><option key={student.id} value={student.id}>{student.display_name} · {student.matricule} · {student.class_name}</option>)}
+            </select>
+            <input type="number" min="1" step="1" style={styles.textInput}
+              value={newDependent.staff_id===String(p.id)?newDependent.monthly_amount_cdf:''}
+              onChange={e=>setNewDependent(v=>({...v,staff_id:String(p.id),monthly_amount_cdf:e.target.value}))}
+              placeholder="Montant mensuel fixé par la direction (laisser vide = frais annuels ÷ 10)"/>
+            <button type="submit" disabled={saving||!enrolledStudents.length} style={styles.secondaryButton}>Rattacher cet élève et configurer sa retenue</button>
           </form>}
         </article>;
       })}</div>
@@ -2381,9 +2470,9 @@ function PayrollWorkspace({ profile }) {
       {!canManage&&<p style={styles.note}>Consultation uniquement : seul le chef d’établissement décide des primes.</p>}
     </div>}
     {activeTab==='pay'&&<div><div style={styles.formGrid}><article style={styles.planCard}><strong>{staff.length}</strong><p style={styles.planDescription}>Personnel actif</p></article><article style={styles.planCard}><strong>{money(Object.values(hours).reduce((a,b)=>a+b,0))} h</strong><p style={styles.planDescription}>Heures prestées</p></article><article style={styles.planCard}><strong>{money(preview.reduce((s,x)=>s+x.gross,0))} CDF</strong><p style={styles.planDescription}>Total brut calculé</p></article><article style={styles.planCard}><strong>{money(preview.reduce((s,x)=>s+x.net_pay,0))} CDF</strong><p style={styles.planDescription}>Net total à payer</p></article></div>
-      <div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'12px 0'}}><button type="button" onClick={compute} style={styles.primaryButton}>Calculer la paie</button><button type="button" disabled={!preview.length||saving} onClick={savePayroll} style={styles.secondaryButton}>Enregistrer le brouillon</button><button type="button" disabled={!preview.length} onClick={printPayroll} style={styles.secondaryButton}>Imprimer la fiche collective</button></div>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'12px 0'}}><button type="button" onClick={compute} style={styles.primaryButton}>Calculer la paie</button><button type="button" disabled={!preview.length||saving} onClick={savePayroll} style={styles.secondaryButton}>Enregistrer le brouillon</button>{canManage&&<button type="button" disabled={!preview.length||saving} onClick={validatePayroll} style={styles.primaryButton}>Valider la paie et générer les retenues scolaires</button>}<button type="button" disabled={!preview.length} onClick={printPayroll} style={styles.secondaryButton}>Imprimer la fiche collective</button></div>
       {preview.length>0&&<div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:11,minWidth:1450}}><thead><tr>{payrollHeaders().map(x=><th key={x} style={{padding:7,borderBottom:'2px solid #cbd5e1',textAlign:'left',whiteSpace:'nowrap'}}>{x}</th>)}<th style={{padding:7,borderBottom:'2px solid #cbd5e1'}}>FICHE</th></tr></thead><tbody>{preview.map((x,i)=><tr key={x.staff_id}>{payrollColumns(x,i).map((v,j)=><td key={j} style={{padding:7,borderBottom:'1px solid #e2e8f0',whiteSpace:j===1?'nowrap':'normal'}}>{v}</td>)}<td style={{padding:7,borderBottom:'1px solid #e2e8f0'}}><button type='button' onClick={()=>printIndividualPayroll(x)} style={styles.secondaryButton}>Imprimer</button></td></tr>)}</tbody></table></div>}
-      <p style={styles.note}>EN CH = nombre d’enfants officiellement rattachés et inscrits. AB = nombre de prestations marquées « Absent » dans le cahier mensuel. Les prêts et autres retenues sont regroupés dans AUTRES, sauf les avances. Les montants sont en CDF. Vérifiez les libellés de vos rubriques pour leur classement automatique.</p>
+      <p style={styles.note}>EN CH = nombre d’enfants officiellement rattachés et inscrits. AB = nombre de prestations marquées « Absent » dans le cahier mensuel. Les retenues pour frais scolaires des enfants rattachés sont incluses dans EN CH et attendent la double validation comptable et direction avant d’être comptabilisées comme paiements confirmés. Les prêts et autres retenues sont regroupés dans AUTRES, sauf les avances. Les montants sont en CDF. Vérifiez les libellés de vos rubriques pour leur classement automatique.</p>
     </div>}
     </>}
   </section>;
