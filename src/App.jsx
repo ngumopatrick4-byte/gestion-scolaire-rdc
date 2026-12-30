@@ -1370,6 +1370,10 @@ function SchoolFinanceWorkspace({ profile }) {
   const [feeAmount,setFeeAmount]=useState('');
   const [feeDueDate,setFeeDueDate]=useState('');
   const [feeNote,setFeeNote]=useState('');
+  const [paymentSearchMode,setPaymentSearchMode]=useState('individual');
+  const [paymentStudentSearch,setPaymentStudentSearch]=useState('');
+  const [paymentClassId,setPaymentClassId]=useState('');
+  const [paymentStudentId,setPaymentStudentId]=useState('');
   const [selectedCharge,setSelectedCharge]=useState('');
   const [paymentAmount,setPaymentAmount]=useState('');
   const [paymentMethod,setPaymentMethod]=useState('cash');
@@ -1424,6 +1428,18 @@ function SchoolFinanceWorkspace({ profile }) {
   const classStudents=students.filter(s=>(!selectedYear||String(s.school_year_id)===String(selectedYear))&&(!selectedClass||String(s.class_id)===String(selectedClass)));
   const yearCharges=charges.filter(c=>!selectedYear||String(c.school_year_id)===String(selectedYear));
   const visibleCharges=yearCharges.filter(c=>!selectedClass||String(studentById(c.student_id)?.class_id)===String(selectedClass));
+  const paymentStudentCandidates=students.filter(st=>{
+    if(String(st.school_year_id)!==String(selectedYear))return false;
+    if(paymentSearchMode==='class'&&String(st.class_id)!==String(paymentClassId))return false;
+    if(paymentSearchMode==='individual'){
+      const q=paymentStudentSearch.trim().toLocaleLowerCase('fr');
+      if(!q)return false;
+      return [fullName(st),st.matricule].filter(Boolean).some(v=>String(v).toLocaleLowerCase('fr').includes(q));
+    }
+    return true;
+  });
+  const paymentStudentCharges=yearCharges.filter(c=>String(c.student_id)===String(paymentStudentId)&&
+    Number(c.amount_due)-(paidByCharge.get(c.id)||0)>0);
   const confirmedPayments=payments.filter(p=>p.status==='confirmed');
   const paidByCharge=new Map();
   confirmedPayments.forEach(p=>paidByCharge.set(p.charge_id,(paidByCharge.get(p.charge_id)||0)+Number(p.amount_paid||0)));
@@ -1637,14 +1653,53 @@ function SchoolFinanceWorkspace({ profile }) {
         <div style={{padding:14}}>{canRecordPayments&&<article style={styles.planCard}>
         
         <form onSubmit={recordPayment}>
-          <div style={styles.field}><label style={styles.label}>Frais à payer</label><select style={styles.textInput} required value={selectedCharge} onChange={e=>{setSelectedCharge(e.target.value);setPaymentAmount('');}}><option value="">Choisir une créance</option>{visibleCharges.map(c=>{const s=studentById(c.student_id);const balance=Number(c.amount_due)-(paidByCharge.get(c.id)||0);return balance>0?<option key={c.id} value={c.id}>{fullName(s)} — {c.fee_title} · Solde {money(balance)}</option>:null;})}</select></div>
+          <div style={styles.field}>
+            <label style={styles.label}>Comment rechercher l’élève ?</label>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
+              <button type="button" onClick={()=>{setPaymentSearchMode('individual');setPaymentStudentSearch('');setPaymentClassId('');setPaymentStudentId('');setSelectedCharge('');setPaymentAmount('');}}
+                style={paymentSearchMode==='individual'?styles.primaryButton:styles.secondaryButton}>Recherche individuelle</button>
+              <button type="button" onClick={()=>{setPaymentSearchMode('class');setPaymentStudentSearch('');setPaymentClassId('');setPaymentStudentId('');setSelectedCharge('');setPaymentAmount('');}}
+                style={paymentSearchMode==='class'?styles.primaryButton:styles.secondaryButton}>Par classe et option</button>
+            </div>
+          </div>
+          {paymentSearchMode==='individual'?<>
+            <div style={styles.field}><label style={styles.label}>Nom, post-nom, prénom ou matricule</label>
+              <input style={styles.textInput} value={paymentStudentSearch} onChange={e=>{setPaymentStudentSearch(e.target.value);setPaymentStudentId('');setSelectedCharge('');setPaymentAmount('');}}
+                placeholder="Saisir le nom ou le matricule de l’élève"/></div>
+            {paymentStudentSearch.trim()&&<div style={styles.field}><label style={styles.label}>Résultats de recherche</label>
+              <select style={styles.textInput} value={paymentStudentId} onChange={e=>{setPaymentStudentId(e.target.value);setSelectedCharge('');setPaymentAmount('');}}>
+                <option value="">Choisir l’élève</option>{paymentStudentCandidates.map(st=><option key={st.id} value={st.id}>{fullName(st)} · {st.matricule||'Sans matricule'} · {classById(st.class_id)?.name||'Classe non précisée'}</option>)}
+              </select>
+              {!paymentStudentCandidates.length&&<p style={styles.muted}>Aucun élève inscrit ne correspond à cette recherche pour l’année scolaire sélectionnée.</p>}
+            </div>}
+          </>:<>
+            <div style={styles.field}><label style={styles.label}>Classe et option</label>
+              <select style={styles.textInput} value={paymentClassId} onChange={e=>{setPaymentClassId(e.target.value);setPaymentStudentId('');setSelectedCharge('');setPaymentAmount('');}}>
+                <option value="">Choisir une classe / option</option>{yearClasses.map(cl=><option key={cl.id} value={cl.id}>{cl.name}{cl.option?' · '+cl.option:''}</option>)}
+              </select>
+            </div>
+            {paymentClassId&&<div style={styles.field}><label style={styles.label}>Élève de cette classe</label>
+              <select style={styles.textInput} value={paymentStudentId} onChange={e=>{setPaymentStudentId(e.target.value);setSelectedCharge('');setPaymentAmount('');}}>
+                <option value="">Choisir un élève</option>{paymentStudentCandidates.map(st=><option key={st.id} value={st.id}>{fullName(st)} · {st.matricule||'Sans matricule'}</option>)}
+              </select>
+              {!paymentStudentCandidates.length&&<p style={styles.muted}>Aucun élève inscrit dans cette classe pour l’année sélectionnée.</p>}
+            </div>}
+          </>}
+          {paymentStudentId&&<div style={styles.planCard}>
+            {(()=>{const st=studentById(paymentStudentId);return <><strong>{fullName(st)}</strong><p style={styles.planDescription}>Matricule : {st?.matricule||'—'} · Classe : {classById(st?.class_id)?.name||'Non précisée'}</p></>;})()}
+            <label style={styles.label}>Frais à payer</label>
+            <select style={styles.textInput} required value={selectedCharge} onChange={e=>{setSelectedCharge(e.target.value);setPaymentAmount('');}}>
+              <option value="">Choisir une créance</option>{paymentStudentCharges.map(c=><option key={c.id} value={c.id}>{c.fee_title} · Dû {money(c.amount_due)} · Payé {money(paidByCharge.get(c.id)||0)} · Solde {money(Number(c.amount_due)-(paidByCharge.get(c.id)||0))}</option>)}
+            </select>
+            {!paymentStudentCharges.length&&<p style={styles.muted}>Aucune créance impayée n’est enregistrée pour cet élève. Le percepteur ne peut pas enregistrer un paiement sans frais préalablement établis.</p>}
+          </div>}
           <div style={styles.formGrid}>
             <div style={styles.field}><label style={styles.label}>Montant reçu (CDF)</label><input type="number" min="1" step="0.01" style={styles.textInput} value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)} required/></div>
             <div style={styles.field}><label style={styles.label}>Mode de paiement</label><select style={styles.textInput} value={paymentMethod} onChange={e=>setPaymentMethod(e.target.value)}><option value="cash">Espèces</option><option value="mpesa">M-Pesa</option><option value="airtel_money">Airtel Money</option><option value="orange_money">Orange Money</option><option value="bank">Banque</option><option value="other">Autre</option></select></div>
           </div>
           <div style={styles.field}><label style={styles.label}>Référence de transaction (facultative)</label><input style={styles.textInput} value={paymentReference} onChange={e=>setPaymentReference(e.target.value)} placeholder="Code de transaction mobile money"/></div>
           <div style={styles.field}><label style={styles.label}>Note</label><input style={styles.textInput} value={paymentNote} onChange={e=>setPaymentNote(e.target.value)} placeholder="Observation facultative"/></div>
-          <button type="submit" disabled={saving||!selectedCharge} style={styles.primaryButton}>Enregistrer le versement</button>
+          <button type="submit" disabled={saving||!selectedCharge||!paymentStudentId} style={styles.primaryButton}>Enregistrer le versement</button>
         </form>
         <p style={styles.planDescription}>{profile.role==='percepteur'?'Le percepteur valide immédiatement chaque somme effectivement reçue. Le reçu est disponible après enregistrement.':'Les versements enregistrés par le comptable ou le préfet restent en attente des validations requises.'}</p>
       </article>}</div>
