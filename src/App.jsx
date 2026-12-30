@@ -1897,7 +1897,7 @@ function PromoterOverviewWorkspace({ profile }) {
         ['Reste total à payer',money(stats.balance)],
         ['Versements en attente de validation',stats.pending]
       ],
-      signatureBlocks:[profile.role==='promoteur'?'Le Promoteur / Propriétaire':profile.role==='chef_etablissement'?'Le Chef d’établissement':'Le Comptable']
+      signatureBlocks:[profile.role==='promoteur'?'Le Promoteur / Propriétaire':profile.role==='chef_etablissement'?'Le Chef d’établissement':profile.role==='percepteur'?'Le Percepteur':'Le Comptable']
     });
   }
   return <section style={styles.panel}>
@@ -2259,7 +2259,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
   const canViewServiceBook = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
   const canViewParents = ['chef_etablissement', 'directeur_etudes', 'charge_discipline'].includes(profile.role);
   const schoolSections = [
-    ...(['promoteur','comptable','chef_etablissement'].includes(profile.role) ? [{ id: 'promoter_overview', title: profile.role === 'promoteur' ? 'Vue générale de l’établissement' : 'Aperçu général des frais scolaires', description: profile.role === 'promoteur' ? 'Suivre les effectifs, le personnel, les classes et les indicateurs financiers' : 'Consulter les effectifs, les frais attendus, les paiements reçus et les soldes restant dus', icon: LayoutGrid }] : []),
+    ...(['promoteur','comptable','chef_etablissement','percepteur'].includes(profile.role) ? [{ id: 'promoter_overview', title: profile.role === 'promoteur' ? 'Vue générale de l’établissement' : 'Aperçu général des frais scolaires', description: profile.role === 'promoteur' ? 'Suivre les effectifs, le personnel, les classes et les indicateurs financiers' : 'Consulter les effectifs, les frais attendus, les paiements reçus et les soldes restant dus, sans enregistrer de versement depuis cet aperçu', icon: LayoutGrid }] : []),
     ...(canViewParents ? [{ id: 'parents', title: 'Parents et responsables d’élèves', description: 'Consulter les parents et les enfants rattachés', icon: Users }] : []),
     ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
     ...(canManageAcademics ? [{ id: 'students', title: 'Gestion des élèves', description: 'Inscrire, rechercher et suivre les élèves', icon: Users }] : []),
