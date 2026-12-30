@@ -1207,6 +1207,9 @@ function ParentDashboard({ profile, onLogout }) {
   const [marksByStudent, setMarksByStudent] = useState({});
   const [feesByStudent, setFeesByStudent] = useState({});
   const [paymentsByStudent, setPaymentsByStudent] = useState({});
+  const [parentConvocations, setParentConvocations] = useState([]);
+  const [convocationAcks, setConvocationAcks] = useState({});
+  const [ackSaving, setAckSaving] = useState({});
   const [schoolName, setSchoolName] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -1258,6 +1261,20 @@ function ParentDashboard({ profile, onLogout }) {
             .in('student_id',ids).eq('status','confirmed').order('payment_date',{ascending:false});
           if(paymentsError)setError('Chargement des versements confirmés impossible : '+paymentsError.message);
           else {const grouped={};(paymentRows||[]).forEach(payment=>{(grouped[payment.student_id] ||= []).push(payment);});setPaymentsByStudent(grouped);}
+          const {data:convocationRows,error:convocationError}=await supabase.from('discipline_incidents')
+            .select('id,school_uuid,student_id,incident_date,description,convocation_date,convocation_time,convocation_location,convocation_status')
+            .in('student_id',ids).eq('measure','parent_meeting').in('convocation_status',['to_send','sent']).order('convocation_date',{ascending:true});
+          if(convocationError)setError('Chargement des convocations impossible : '+convocationError.message);
+          else {
+            setParentConvocations(convocationRows||[]);
+            const incidentIds=(convocationRows||[]).map(item=>item.id);
+            if(incidentIds.length){
+              const {data:ackRows,error:ackError}=await supabase.from('parent_convocation_acknowledgements')
+                .select('incident_id,viewed_at,confirmed_at').in('incident_id',incidentIds).eq('parent_profile_id',profile.id);
+              if(ackError)setError('Chargement des confirmations impossible : '+ackError.message);
+              else {const map={};(ackRows||[]).forEach(row=>{map[row.incident_id]=row;});setConvocationAcks(map);}
+            } else {setConvocationAcks({});}
+          }
           const schoolId = links[0]?.school_uuid;
           if (schoolId) {
             const { data: school } = await supabase.from('schools')
@@ -1380,6 +1397,38 @@ function ParentDashboard({ profile, onLogout }) {
           {notice && <p style={styles.notice}>{notice}</p>}
         </section>
 
+      <section style={styles.panel}>
+          <div style={styles.panelTitle}>
+            <div><h2>Convocations de l’établissement</h2><p>Invitations adressées aux parents des enfants rattachés à votre compte.</p></div>
+            <span style={styles.duration}>{parentConvocations.length} invitation(s)</span>
+          </div>
+          {parentConvocations.length===0 ? <div style={styles.empty}>Aucune convocation disponible pour le moment.</div> :
+            <div style={styles.planList}>{parentConvocations.map(item=>{
+              const child=children.find(student=>String(student.id)===String(item.student_id));
+              const ack=convocationAcks[item.id];
+              return <article key={item.id} style={styles.planCard}>
+                <div style={styles.planTop}>
+                  <div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>Convocation concernant {child?childName(child):'votre enfant'}</h3>
+                    <span style={styles.duration}>{child?.matricule?'Matricule : '+child.matricule:''}</span></div>
+                  <span style={ack?.confirmed_at?styles.activeBadge:styles.pendingBadge}>{ack?.confirmed_at?'Prise en compte':'À consulter'}</span>
+                </div>
+                <p style={styles.planDescription}><strong>Motif :</strong> {item.description}</p>
+                <p style={styles.planDescription}><strong>Date du rendez-vous :</strong> {item.convocation_date?new Date(item.convocation_date+'T00:00:00').toLocaleDateString('fr-FR'):'À convenir'}</p>
+                <p style={styles.planDescription}><strong>Heure :</strong> {item.convocation_time?String(item.convocation_time).slice(0,5):'À convenir'}</p>
+                <p style={styles.planDescription}><strong>Lieu :</strong> {item.convocation_location||'À préciser par l’établissement'}</p>
+                {!ack?.confirmed_at&&<button type="button" disabled={!!ackSaving[item.id]} style={styles.primaryButton} onClick={async()=>{
+                  setAckSaving(old=>({...old,[item.id]:true}));
+                  const {error:saveAckError}=await supabase.from('parent_convocation_acknowledgements').upsert({
+                    school_uuid:item.school_uuid,incident_id:item.id,parent_profile_id:profile.id,
+                    viewed_at:ack?.viewed_at||new Date().toISOString(),confirmed_at:new Date().toISOString()
+                  },{onConflict:'incident_id,parent_profile_id'});
+                  if(saveAckError)setError('Confirmation impossible : '+saveAckError.message);
+                  else setConvocationAcks(old=>({...old,[item.id]:{viewed_at:ack?.viewed_at||new Date().toISOString(),confirmed_at:new Date().toISOString()}}));
+                  setAckSaving(old=>({...old,[item.id]:false}));
+                }}>{ackSaving[item.id]?'Confirmation...':'Confirmer la prise de connaissance'}</button>}
+              </article>;
+            })}</div>}
+        </section>
       </div>
     </main>
   );
