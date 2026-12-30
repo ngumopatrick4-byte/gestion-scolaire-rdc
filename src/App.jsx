@@ -1628,7 +1628,7 @@ function SchoolFinanceWorkspace({ profile }) {
         <article style={{...styles.planCard,background:'#101827',color:'#fff'}}><span style={{fontSize:11,opacity:.8}}>Frais enregistrés</span><strong style={{fontSize:19}}>{money(totalDue)}</strong></article>
         <article style={{...styles.planCard,background:'#101827',color:'#fff'}}><span style={{fontSize:11,opacity:.8}}>Versements confirmés</span><strong style={{fontSize:19}}>{money(totalPaid)}</strong></article>
         <article style={{...styles.planCard,background:'#101827',color:'#fff'}}><span style={{fontSize:11,opacity:.8}}>Solde restant</span><strong style={{fontSize:19}}>{money(Math.max(0,totalDue-totalPaid))}</strong></article>
-        <article style={{...styles.planCard,background:'#101827',color:'#fff'}}><span style={{fontSize:11,opacity:.8}}>Versements à valider</span><strong style={{fontSize:19}}>{pendingPayments.length}</strong></article>
+{profile.role!=='percepteur'&&        <article style={{...styles.planCard,background:'#101827',color:'#fff'}}><span style={{fontSize:11,opacity:.8}}>Versements à valider</span><strong style={{fontSize:19}}>{pendingPayments.length}</strong></article>}
       </div>
 
       {profile.role==='percepteur'&&<article style={{...styles.planCard,border:'1px solid #fecaca'}}>
@@ -1663,7 +1663,7 @@ function SchoolFinanceWorkspace({ profile }) {
         </article>;})}</div>}
       </article>}</div>
       </details>
-      <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
+      {profile.role!=='percepteur'&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>2. Enregistrer les frais d’un élève <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}>{canCreateCharges?<article style={styles.planCard}>
         <p style={styles.planDescription}>La création ou la modification des frais est réservée au comptable et au préfet. Le percepteur consulte uniquement les frais approuvés et encaisse les montants réellement versés.</p>
@@ -1679,7 +1679,7 @@ function SchoolFinanceWorkspace({ profile }) {
           <button type="submit" disabled={saving||!selectedStudent} style={styles.primaryButton}><Plus size={16}/> Enregistrer les frais</button>
         </form>
       </article>:<p style={styles.planDescription}>Cette opération est réservée au comptable et au préfet. Le percepteur ne fixe pas les frais : il encaisse les frais approuvés dans la rubrique « Enregistrer un versement ».</p>}</div>
-      </details>
+      </details>}
       <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>3. Enregistrer un versement <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}>{canRecordPayments&&<article style={styles.planCard}>
@@ -1744,7 +1744,7 @@ function SchoolFinanceWorkspace({ profile }) {
         <p style={styles.planDescription}>{profile.role==='percepteur'?'Le percepteur valide immédiatement chaque somme effectivement reçue. Le reçu est disponible après enregistrement.':'Les versements enregistrés par le comptable ou le préfet restent en attente des validations requises.'}</p>
       </article>}</div>
       </details>
-      <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
+      {profile.role!=='percepteur'&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>4. Validation des versements <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}><article style={styles.planCard}>
         
@@ -1757,7 +1757,7 @@ function SchoolFinanceWorkspace({ profile }) {
             <button type="button" onClick={()=>printReceipt(p)} style={{...styles.secondaryButton,marginTop:8}}>Imprimer le reçu provisoire</button>
           </article>;})}</div>}
       </article></div>
-      </details>
+      </details>}
       <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>5. Bordereau de remise des fonds <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}>{profile.role==='percepteur'&&<article style={styles.planCard}>
