@@ -1548,6 +1548,17 @@ function SchoolFinanceWorkspace({ profile }) {
     setSaving(false);
   }
 
+  function editAnnualFeeLine(schedule){
+    if(profile.role!=='comptable'||schedule.status!=='pending')return;
+    setScheduleClassId(String(schedule.class_id));
+    setScheduleNumber(String(schedule.installment_no));
+    setScheduleTitle(schedule.title||'');
+    setScheduleAmount(String(schedule.amount||''));
+    setScheduleDueDate(schedule.due_date||'');
+    setNotice('Tranche chargée dans le formulaire. Modifiez les informations puis enregistrez dans le même dossier annuel.');
+    setError('');
+  }
+
   async function approveAnnualFeeProposal(){
     if(profile.role!=='chef_etablissement'||!selectedYear)return;
     setSaving(true);setError('');setNotice('');
@@ -1704,7 +1715,7 @@ function SchoolFinanceWorkspace({ profile }) {
         {installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)).length>0&&<div style={styles.planList}>{installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)&&(profile.role!=='percepteur'||x.status==='approved')).map(schedule=>{const cl=classById(schedule.class_id);return <article key={schedule.id} style={styles.planCard}>
           <div style={styles.planTop}><strong>{cl?.name||'Classe'}{cl?.option?' · '+cl.option:''} — {schedule.title}</strong><span style={schedule.status==='approved'?styles.activeBadge:styles.pendingBadge}>{schedule.status==='approved'?'Approuvée':schedule.status==='rejected'?'Rejetée':'En attente du préfet'}</span></div>
           <p style={styles.planDescription}>{schedule.installment_no}{schedule.installment_no===1?'re':'e'} tranche · {money(schedule.amount)} par élève · Échéance : {new Date(schedule.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</p>
-          
+          {canProposeInstallments&&schedule.status==='pending'&&<button type="button" onClick={()=>editAnnualFeeLine(schedule)} style={styles.secondaryButton}>Modifier cette tranche</button>}
         </article>;})}</div>}
       </article>}
         {profile.role==='percepteur'&&<article style={styles.planCard}>
