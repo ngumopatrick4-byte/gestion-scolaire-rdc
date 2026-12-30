@@ -1292,6 +1292,7 @@ function ParentDashboard({ profile, onLogout }) {
   }, [profile.id]);
 
   const childName = child => [child.nom, child.post_nom, child.prenom].filter(Boolean).join(' ');
+  const unreadConvocations = parentConvocations.filter(item => !convocationAcks[item.id]?.confirmed_at).length;
 
   return (
     <main style={styles.adminPage}>
@@ -1313,6 +1314,17 @@ function ParentDashboard({ profile, onLogout }) {
           </div>
           <div style={styles.welcomeIcon}><Users size={28}/></div>
         </section>
+        {unreadConvocations > 0 && <section role="alert" aria-live="assertive" style={{background:'linear-gradient(120deg,#fff1f2,#ffe4e6)',border:'2px solid #e11d48',borderLeft:'7px solid #be123c',borderRadius:15,padding:'17px 18px',marginBottom:18,boxShadow:'0 7px 22px rgba(190,18,60,.16)'}}>
+          <div style={{display:'flex',alignItems:'center',gap:11}}>
+            <div style={{width:44,height:44,flexShrink:0,borderRadius:12,background:'#be123c',color:'#fff',display:'grid',placeItems:'center',fontSize:24}}>🔔</div>
+            <div style={{flex:1}}>
+              <strong style={{display:'block',color:'#9f1239',fontSize:16}}>Nouvelle convocation de l’établissement</strong>
+              <span style={{display:'block',color:'#881337',fontSize:13,marginTop:4}}>Vous avez {unreadConvocations} convocation(s) à consulter concernant votre/vos enfant(s). Merci d’ouvrir cette alerte.</span>
+            </div>
+            <span style={{background:'#be123c',color:'#fff',borderRadius:20,padding:'5px 9px',fontWeight:800,fontSize:13}}>{unreadConvocations}</span>
+          </div>
+          <button type="button" onClick={()=>document.getElementById('parent-convocations')?.scrollIntoView({behavior:'smooth',block:'start'})} style={{marginTop:13,width:'100%',minHeight:42,border:0,borderRadius:9,background:'#9f1239',color:'#fff',fontWeight:800,cursor:'pointer'}}>Voir la convocation maintenant →</button>
+        </section>}
         <section style={styles.panel}>
           <div style={styles.panelTitle}>
             <div><h2>Mes enfants</h2><p>Seuls les élèves rattachés à votre compte sont affichés.</p></div>
@@ -1397,10 +1409,10 @@ function ParentDashboard({ profile, onLogout }) {
           {notice && <p style={styles.notice}>{notice}</p>}
         </section>
 
-      <section style={styles.panel}>
+      <section id="parent-convocations" style={styles.panel}>
           <div style={styles.panelTitle}>
-            <div><h2>Convocations de l’établissement</h2><p>Invitations adressées aux parents des enfants rattachés à votre compte.</p></div>
-            <span style={styles.duration}>{parentConvocations.length} invitation(s)</span>
+            <div><h2>🔔 Convocations de l’établissement</h2><p>Invitations adressées aux parents des enfants rattachés à votre compte.</p></div>
+            <span style={unreadConvocations?styles.pendingBadge:styles.duration}>{unreadConvocations?unreadConvocations+' nouvelle(s)':parentConvocations.length+' invitation(s)'}</span>
           </div>
           {parentConvocations.length===0 ? <div style={styles.empty}>Aucune convocation disponible pour le moment.</div> :
             <div style={styles.planList}>{parentConvocations.map(item=>{
