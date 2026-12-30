@@ -1388,7 +1388,7 @@ function SchoolFinanceWorkspace({ profile }) {
   const [charges,setCharges]=useState([]);
   const [payments,setPayments]=useState([]);
   const [installmentSchedules,setInstallmentSchedules]=useState([]);
-  const [annualFeeProposal,setAnnualFeeProposal]=useState(null);
+  const [annualFeeProposals,setAnnualFeeProposals]=useState([]);
   const [scheduleClassId,setScheduleClassId]=useState('');
   const [scheduleNumber,setScheduleNumber]=useState('1');
   const [scheduleTitle,setScheduleTitle]=useState('Frais scolaires');
@@ -1456,7 +1456,7 @@ function SchoolFinanceWorkspace({ profile }) {
     const enrollmentMap=new Map((enrollmentResult.data||[]).map(x=>[String(x.student_id),x]));
     const roster=(studentResult.data||[]).map(s=>({...s,class_id:enrollmentMap.get(String(s.id))?.class_id,school_year_id:enrollmentMap.get(String(s.id))?.school_year_id}));
     setSchool(schoolResult.data||null);setYears(yearResult.data||[]);setClasses(classResult.data||[]);
-    setStudents(roster);setCharges(chargeResult.data||[]);setPayments(paymentResult.data||[]);setInstallmentSchedules(scheduleResult.data||[]);setAnnualFeeProposal((proposalResult.data||[]).find(p=>String(p.school_year_id)===String(selectedYear))||null);setRemittances(remittanceResult.data||[]);setRemittanceActions(remittanceActionResult.data||[]);
+    setStudents(roster);setCharges(chargeResult.data||[]);setPayments(paymentResult.data||[]);setInstallmentSchedules(scheduleResult.data||[]);setAnnualFeeProposals(proposalResult.data||[]);setRemittances(remittanceResult.data||[]);setRemittanceActions(remittanceActionResult.data||[]);
     const currentYear=(yearResult.data||[]).find(y=>y.is_current)||(yearResult.data||[])[0];
     setSelectedYear(v=>v||String(currentYear?.id||''));
     setLoading(false);
@@ -1689,7 +1689,7 @@ function SchoolFinanceWorkspace({ profile }) {
         <div style={{padding:14}}>{canProposeInstallments&&<article style={styles.planCard}>
         
         <p style={styles.planDescription}>Un seul dossier annuel est autorisé par établissement et par année scolaire. Le comptable peut y ajouter ou modifier les tranches de toutes les classes et options tant que le dossier reste en attente. Le préfet des études ou le Chef d’établissement valide l’ensemble du dossier.</p>
-        {(()=>{const dossier=(annualFeeProposal&&String(annualFeeProposal.school_year_id)===String(selectedYear))?annualFeeProposal:null;return <div style={styles.planCard}><strong>Dossier annuel — {years.find(y=>String(y.id)===String(selectedYear))?.name||'Année sélectionnée'}</strong><p style={styles.planDescription}>{dossier?(dossier.status==='approved'?'Dossier validé':dossier.status==='rejected'?'Dossier rejeté':'Dossier en attente de validation'):'Aucun dossier créé pour cette année.'}</p></div>;})()}
+        {(()=>{const dossier=annualFeeProposals.find(p=>String(p.school_year_id)===String(selectedYear));return <div style={styles.planCard}><strong>Dossier annuel — {years.find(y=>String(y.id)===String(selectedYear))?.name||'Année sélectionnée'}</strong><p style={styles.planDescription}>{dossier?(dossier.status==='approved'?'Dossier validé':dossier.status==='rejected'?'Dossier rejeté':'Dossier en attente de validation'):'Aucun dossier créé pour cette année.'}</p></div>;})()}
         <form onSubmit={proposeInstallment}>
           <div style={styles.formGrid}>
             <div style={styles.field}><label style={styles.label}>Classe / option</label><select required style={styles.textInput} value={scheduleClassId} onChange={e=>setScheduleClassId(e.target.value)}><option value="">Choisir une classe</option>{yearClasses.map(cl=><option key={cl.id} value={cl.id}>{cl.name}{cl.option?' · '+cl.option:''}</option>)}</select></div>
@@ -1698,9 +1698,9 @@ function SchoolFinanceWorkspace({ profile }) {
             <div style={styles.field}><label style={styles.label}>Montant par élève (CDF)</label><input required type="number" min="1" step="0.01" style={styles.textInput} value={scheduleAmount} onChange={e=>setScheduleAmount(e.target.value)}/></div>
             <div style={styles.field}><label style={styles.label}>Date limite</label><input required type="date" style={styles.textInput} value={scheduleDueDate} onChange={e=>setScheduleDueDate(e.target.value)}/></div>
           </div>
-          <button type="submit" disabled={saving||!!(annualFeeProposal&&String(annualFeeProposal.school_year_id)===String(selectedYear)&&annualFeeProposal.status!=='pending')} style={styles.primaryButton}>{installmentSchedules.some(x=>String(x.school_year_id)===String(selectedYear))?'Ajouter / modifier dans le dossier annuel':'Créer le dossier annuel et ajouter la tranche'}</button>
+          <button type="submit" disabled={saving||!!(annualFeeProposals.find(p=>String(p.school_year_id)===String(selectedYear))&&annualFeeProposals.find(p=>String(p.school_year_id)===String(selectedYear)).status!=='pending')} style={styles.primaryButton}>{installmentSchedules.some(x=>String(x.school_year_id)===String(selectedYear))?'Ajouter / modifier dans le dossier annuel':'Créer le dossier annuel et ajouter la tranche'}</button>
         </form>
-        {profile.role==='chef_etablissement'&&annualFeeProposal?.status==='pending'&&String(annualFeeProposal.school_year_id)===String(selectedYear)&&<button type="button" disabled={saving} onClick={approveAnnualFeeProposal} style={styles.primaryButton}>Valider et appliquer le dossier annuel aux élèves</button>}
+        {profile.role==='chef_etablissement'&&annualFeeProposals.some(p=>String(p.school_year_id)===String(selectedYear)&&p.status==='pending')&&<button type="button" disabled={saving} onClick={approveAnnualFeeProposal} style={styles.primaryButton}>Valider et appliquer le dossier annuel aux élèves</button>}
         {installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)).length>0&&<div style={styles.planList}>{installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)&&(profile.role!=='percepteur'||x.status==='approved')).map(schedule=>{const cl=classById(schedule.class_id);return <article key={schedule.id} style={styles.planCard}>
           <div style={styles.planTop}><strong>{cl?.name||'Classe'}{cl?.option?' · '+cl.option:''} — {schedule.title}</strong><span style={schedule.status==='approved'?styles.activeBadge:styles.pendingBadge}>{schedule.status==='approved'?'Approuvée':schedule.status==='rejected'?'Rejetée':'En attente du préfet'}</span></div>
           <p style={styles.planDescription}>{schedule.installment_no}{schedule.installment_no===1?'re':'e'} tranche · {money(schedule.amount)} par élève · Échéance : {new Date(schedule.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</p>
