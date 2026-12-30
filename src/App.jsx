@@ -5713,7 +5713,7 @@ function UserManagement({ profile }) {
     : ownSchoolType;
   const staffRoleOptions = [
     ...(isSuper ? [{ value: 'promoteur', label: 'Promoteur / propriétaire de l’établissement' }] : []),
-    ...(selectedSchoolType !== 'secondaire' && isSuper ? [{ value: 'chef_etablissement', label: 'Directeur / Chef d’établissement' }] : []),
+    ...(isSuper ? [{ value: 'chef_etablissement', label: 'Directeur / Chef d’établissement' }] : []),
     ...(selectedSchoolType !== 'primaire' ? [
       { value: 'prefet_etudes', label: 'Préfet des études' },
       { value: 'directeur_etudes', label: 'Directeur des études' }
