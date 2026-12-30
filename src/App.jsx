@@ -1668,12 +1668,12 @@ function SchoolFinanceWorkspace({ profile }) {
             <div style={styles.field}><label style={styles.label}>Montant par élève (CDF)</label><input required type="number" min="1" step="0.01" style={styles.textInput} value={scheduleAmount} onChange={e=>setScheduleAmount(e.target.value)}/></div>
             <div style={styles.field}><label style={styles.label}>Date limite</label><input required type="date" style={styles.textInput} value={scheduleDueDate} onChange={e=>setScheduleDueDate(e.target.value)}/></div>
           </div>
-          <button type="submit" disabled={saving} style={styles.primaryButton}>Proposer cette tranche</button>
+          <button type="submit" disabled={saving} style={styles.primaryButton}>Proposer les frais scolaires</button>
         </form>
         {installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)).length>0&&<div style={styles.planList}>{installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)&&(profile.role!=='percepteur'||x.status==='approved')).map(schedule=>{const cl=classById(schedule.class_id);return <article key={schedule.id} style={styles.planCard}>
           <div style={styles.planTop}><strong>{cl?.name||'Classe'}{cl?.option?' · '+cl.option:''} — {schedule.title}</strong><span style={schedule.status==='approved'?styles.activeBadge:styles.pendingBadge}>{schedule.status==='approved'?'Approuvée':schedule.status==='rejected'?'Rejetée':'En attente du préfet'}</span></div>
           <p style={styles.planDescription}>{schedule.installment_no}{schedule.installment_no===1?'re':'e'} tranche · {money(schedule.amount)} par élève · Échéance : {new Date(schedule.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</p>
-          {profile.role==='chef_etablissement'&&schedule.status==='pending'&&<button type="button" disabled={saving} onClick={()=>approveInstallment(schedule)} style={styles.primaryButton}>Approuver et appliquer aux élèves</button>}
+          {profile.role==='chef_etablissement'&&schedule.status==='pending'&&<button type="button" disabled={saving} onClick={()=>approveInstallment(schedule)} style={styles.primaryButton}>Valider et appliquer aux élèves</button>}
         </article>;})}</div>}
       </article>}
         {profile.role==='percepteur'&&<article style={styles.planCard}>
