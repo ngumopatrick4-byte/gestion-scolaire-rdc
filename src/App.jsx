@@ -887,6 +887,19 @@ function AssessmentWorkspace({ profile }) {
     setSaving(false);await loadWorkspace();await loadRoster();
   }
 
+  async function publishAssessment(){
+    const a=assessments.find(x=>x.id===selectedAssessment);
+    if(!a||a.status!=='submitted'||!roster.length||roster.some(st=>scores[String(st.id)]===undefined||scores[String(st.id)]==='')){
+      setError('La validation exige une évaluation transmise et une note pour chaque élève inscrit.');return;
+    }
+    setSaving(true);setError('');setNotice('');
+    const {error:publishError}=await supabase.from('class_assessments')
+      .update({status:'published'}).eq('id',a.id).eq('school_uuid',profile.school_id).eq('status','submitted');
+    if(publishError)setError('Visa et publication impossibles : '+publishError.message);
+    else setNotice('Évaluation validée et publiée. Les notes sont désormais verrouillées pour l’enseignant.');
+    setSaving(false);await loadWorkspace();await loadRoster();
+  }
+
   const current=assessments.find(x=>x.id===selectedAssessment);
   return <section style={styles.panel}>
     <div style={styles.panelTitle}><div><h2>Évaluations et saisie des notes</h2><p>Les résultats sont isolés par établissement et par dossier d’élève.</p></div><button type="button" onClick={loadWorkspace} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
@@ -915,7 +928,7 @@ function AssessmentWorkspace({ profile }) {
             <div><strong>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</strong><p style={styles.planDescription}>Matricule : {st.matricule||'Non renseigné'}</p></div>
             <div><label style={styles.label}>Note / {current.max_score}</label><input type="number" min="0" max={current.max_score} step="0.25" disabled={current.status==='published'||(profile.role==='enseignant'&&current.status!=='draft')} style={styles.textInput} value={scores[String(st.id)]??''} onChange={e=>setScores(v=>({...v,[String(st.id)]:e.target.value}))}/></div>
           </div>)}</div>
-          {profile.role==='enseignant'?(current.status==='draft'&&<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les notes'}</button><button type="button" onClick={submitAssessment} disabled={saving} style={styles.secondaryButton}>Transmettre à la direction</button></div>):(current.status!=='published'&&<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les corrections'}</button></div>)}
+          {profile.role==='enseignant'?(current.status==='draft'&&<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les notes'}</button><button type="button" onClick={submitAssessment} disabled={saving} style={styles.secondaryButton}>Transmettre à la direction</button></div>):(current.status!=='published'&&<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les corrections'}</button>{current.status==='submitted'&&<button type="button" onClick={publishAssessment} disabled={saving||!roster.length||roster.some(st=>scores[String(st.id)]===undefined||scores[String(st.id)]==='')} style={styles.secondaryButton}>{saving?'Validation...':'Apposer le visa et publier'}</button>}</div>)}
         </>}
       </div>}
       <div style={styles.note}>Les résultats restent privés pendant la saisie. L’enseignant transmet les notes au responsable de direction. Au secondaire, y compris en 7e et 8e éducation de base, le Directeur des études vérifie et publie ; au primaire, cette responsabilité revient au Chef d’établissement. Après publication, les notes sont verrouillées.</div>
@@ -2878,7 +2891,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
     ...(canViewPersonnel ? [{ id: 'personnel', title: profile.role === 'directeur_etudes' ? 'Demande de recrutement' : 'Gestion des enseignants et du personnel', description: profile.role === 'directeur_etudes' ? 'Signaler un besoin de recrutement au Chef d’établissement' : 'Gérer le personnel et traiter les demandes de recrutement', icon: Users }] : []),
     ...(canManageAcademics ? [{ id: 'assignments', title: 'Affectation des enseignants', description: 'Affecter les enseignants aux classes et aux cours', icon: GraduationCap }] : []),
     ...(canManageAcademics ? [{ id: 'timetable', title: 'Emploi du temps', description: 'Construire les horaires par classe et éviter les conflits', icon: CalendarDays }] : []),
-    ...(['directeur_etudes','chef_etablissement'].includes(profile.role) ? [{ id: 'grades', title: 'Évaluations et notes', description: profile.role === 'directeur_etudes' ? 'Suivre les saisies et publier les résultats du secondaire' : 'Suivre les saisies et publier les résultats du primaire', icon: BookOpen }] : []),
+    ...(['directeur_etudes','chef_etablissement'].includes(profile.role) ? [{ id: 'grades', title: 'Évaluations et notes', description: profile.role === 'directeur_etudes' ? 'Vérifier les notes transmises, apposer le visa et publier les résultats du secondaire' : 'Vérifier les notes transmises, apposer le visa et publier les résultats du primaire', icon: BookOpen }] : []),
     ...(['directeur_etudes','chef_etablissement'].includes(profile.role) ? [{ id: 'bulletins', title: 'Bulletins et moyennes', description: profile.role === 'directeur_etudes' ? 'Vérifier et publier les bulletins officiels par période' : 'Consulter les résultats officiels publiés par la direction', icon: ClipboardList }] : []),
     ...(canViewServiceBook ? [{ id: 'service_book', title: 'Cahier de suivi des prestations', description: 'Enregistrer les présences et les heures réellement prestées', icon: ClipboardList }] : []),
     ...(canViewSchoolFinance ? [{ id: 'school_finance', title: profile.role === 'percepteur' ? 'Espace perception' : profile.role === 'comptable' ? 'Comptabilité et contrôle des remises' : 'Comptabilité scolaire', description: profile.role === 'percepteur' ? 'Encaisser les frais, imprimer les reçus et transmettre les fonds au comptable' : profile.role === 'comptable' ? 'Contrôler les recettes, confirmer les remises et imprimer les rapports financiers' : 'Superviser les recettes, les validations et les rapports financiers', icon: Wallet }] : []),
