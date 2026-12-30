@@ -1061,7 +1061,7 @@ function PublishedReportCards({ studentId, schoolUuid, studentName, marks=[] }) 
     printWorkspaceReport({schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',
       title:'Bulletin scolaire officiel',
       subtitle:[studentName,classes[String(report.class_id)],years[String(report.school_year_id)],report.term].filter(Boolean).join(' · '),
-      headers:['Matière / rubrique','Évaluations','Points obtenus / maximum','Résultat (%)','Appréciation'],rows});
+      headers:['Cours / rubrique','Total points attendus','Total points obtenus','Pourcentage','Appréciation'],rows});
   }
 
   if(loading)return <p style={styles.muted}>Chargement des bulletins officiels...</p>;
@@ -1183,6 +1183,14 @@ function BulletinWorkspace({ profile }) {
     decision:'',conduct:'',general_appreciation:'',head_comment:'',is_published:false
   };
   const appreciationFor=st=>appreciations.filter(x=>x.student_id===st.id&&x.term===term);
+  const classRankings=students.map(st=>({studentId:st.id,average:calculateReportCards(selectedMarks.filter(x=>x.student_id===st.id))[0]?.general??null}))
+    .filter(x=>Number.isFinite(x.average))
+    .sort((a,b)=>b.average-a.average);
+  const placeFor=st=>{
+    const average=calculateReportCards(selectedMarks.filter(x=>x.student_id===st.id))[0]?.general;
+    if(!Number.isFinite(average))return '—';
+    return String(classRankings.findIndex(x=>x.average===average)+1)+'e / '+classRankings.length;
+  };
 
   function updateDraft(st,field,value){
     const key=String(st.id)+'|'+term;
@@ -1218,10 +1226,11 @@ function BulletinWorkspace({ profile }) {
     const apps=appreciationFor(st);
     const rows=(report?.subjects||[]).map(x=>{
       const app=apps.find(a=>subjectNames[String(a.subject_id)]===x.subject);
-      return [x.subject,x.count,x.total.toFixed(2)+' / '+x.maximum.toFixed(2),x.percentage.toFixed(2)+' %',app?.appreciation||'—'];
+      return [x.subject,x.maximum.toFixed(2),x.total.toFixed(2),x.percentage.toFixed(2)+' %',app?.appreciation||'—'];
     });
     const decision=decisionFor(st);
-    rows.push(['Moyenne générale','',report?.general==null?'—':report.general.toFixed(2),'']);
+    rows.push(['TOTAL',report?.maximum.toFixed(2)||'—',report?.total.toFixed(2)||'—','','']);
+    rows.push(['Moyenne générale','','',report?.general==null?'—':report.general.toFixed(2)+' %','Place : '+placeFor(st)]);
     rows.push(['Décision', '', decision?.decision||'—','']);
     rows.push(['Conduite', '', decision?.conduct||'—','']);
     rows.push(['Appréciation générale', '', '', decision?.general_appreciation||'—']);
@@ -1252,16 +1261,18 @@ function BulletinWorkspace({ profile }) {
           <details>
           <summary style={{cursor:'pointer',padding:14,color:'#123b70',fontWeight:700}}>
             <span>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</span>
-            <span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Matricule : {st.matricule||'—'} · Moyenne : {report?.general==null?'—':report.general.toFixed(2)+' %'} · Ouvrir le bulletin</span>
+            <span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Matricule : {st.matricule||'—'} · Moyenne : {report?.general==null?'—':report.general.toFixed(2)+' %'} · Place : {placeFor(st)} · Ouvrir le bulletin</span>
           </summary>
           <div style={{padding:'0 14px 14px'}}>
           <div style={styles.planTop}><div><h3 style={{margin:'0 0 4px',color:'#123b70'}}>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</h3>
             <span style={styles.duration}>Matricule : {st.matricule||'—'}</span></div>
-            <strong style={{fontSize:19,color:'#123b70'}}>{report?.general==null?'—':report.general.toFixed(2)+' %'}</strong></div>
+            <div style={{textAlign:'right'}}><strong style={{fontSize:19,color:'#123b70',display:'block'}}>{report?.general==null?'—':report.general.toFixed(2)+' %'}</strong><span style={{fontSize:12,color:'#64748b'}}>Place : {placeFor(st)}</span></div></div>
           {report?<div style={{marginTop:12,overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12}}>
-            <thead><tr><th style={{textAlign:'left',padding:7,borderBottom:'1px solid #dbe3ee'}}>Matière</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Évals.</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Points obtenus / maximum</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Résultat (%)</th></tr></thead>
-            <tbody>{report.subjects.map(row=><tr key={row.subject}><td style={{padding:7,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'center',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.count}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.total.toFixed(2)} / {row.maximum.toFixed(2)}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.percentage.toFixed(2)+' %'}</td></tr>)}</tbody>
-          </table></div>:<p style={styles.planDescription}>Aucune note enregistrée pour cette période.</p>}
+            <thead><tr><th style={{textAlign:'left',padding:7,borderBottom:'1px solid #dbe3ee'}}>Cours</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Total attendu</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Total obtenu</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Pourcentage</th></tr></thead>
+            <tbody>{report.subjects.map(row=><tr key={row.subject}><td style={{padding:7,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.maximum.toFixed(2)}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.total.toFixed(2)}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.percentage.toFixed(2)+' %'}</td></tr>)}
+              <tr style={{fontWeight:700,background:'#f3f6fa'}}><td style={{padding:7}}>TOTAL GÉNÉRAL</td><td style={{textAlign:'right',padding:7}}>{report.maximum.toFixed(2)}</td><td style={{textAlign:'right',padding:7}}>{report.total.toFixed(2)}</td><td style={{textAlign:'right',padding:7}}>—</td></tr>
+            </tbody>
+          </table><p style={styles.planDescription}><strong>Moyenne générale :</strong> {report.general.toFixed(2)} % · <strong>Place :</strong> {placeFor(st)}</p></div>:<p style={styles.planDescription}>Aucune note enregistrée pour cette période.</p>}
           <div style={{marginTop:12,padding:11,borderRadius:10,background:'#f3f6fa'}}>
             <strong>Appréciations des enseignants</strong>
             {apps.length?apps.map(app=><p key={app.id} style={{fontSize:13,margin:'7px 0'}}><strong>{subjectNames[String(app.subject_id)]||'Matière'} :</strong> {app.appreciation}</p>):<p style={styles.planDescription}>Aucune appréciation saisie pour cette période.</p>}
