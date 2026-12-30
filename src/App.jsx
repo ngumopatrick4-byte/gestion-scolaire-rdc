@@ -1686,11 +1686,11 @@ function SchoolFinanceWorkspace({ profile }) {
 
       <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>1. Calendrier des tranches par classe et option <span style={{float:'right'}}>⌄</span></summary>
-        <div style={{padding:14}}>{canProposeInstallments&&<article style={styles.planCard}>
+        <div style={{padding:14}}>{(canProposeInstallments||profile.role==='chef_etablissement')&&<article style={styles.planCard}>
         
         <p style={styles.planDescription}>Un seul dossier annuel est autorisé par établissement et par année scolaire. Le comptable peut y ajouter ou modifier les tranches de toutes les classes et options tant que le dossier reste en attente. Le préfet des études ou le Chef d’établissement valide l’ensemble du dossier.</p>
         {(()=>{const dossier=annualFeeProposals.find(p=>String(p.school_year_id)===String(selectedYear));return <div style={styles.planCard}><strong>Dossier annuel — {years.find(y=>String(y.id)===String(selectedYear))?.name||'Année sélectionnée'}</strong><p style={styles.planDescription}>{dossier?(dossier.status==='approved'?'Dossier validé':dossier.status==='rejected'?'Dossier rejeté':'Dossier en attente de validation'):'Aucun dossier créé pour cette année.'}</p></div>;})()}
-        <form onSubmit={proposeInstallment}>
+        {canProposeInstallments&&<form onSubmit={proposeInstallment}>
           <div style={styles.formGrid}>
             <div style={styles.field}><label style={styles.label}>Classe / option</label><select required style={styles.textInput} value={scheduleClassId} onChange={e=>setScheduleClassId(e.target.value)}><option value="">Choisir une classe</option>{yearClasses.map(cl=><option key={cl.id} value={cl.id}>{cl.name}{cl.option?' · '+cl.option:''}</option>)}</select></div>
             <div style={styles.field}><label style={styles.label}>Numéro de tranche</label><select style={styles.textInput} value={scheduleNumber} onChange={e=>setScheduleNumber(e.target.value)}>{[1,2,3,4,5,6].map(n=><option key={n} value={n}>{n}{n===1?'re':'e'} tranche</option>)}</select></div>
@@ -1699,7 +1699,7 @@ function SchoolFinanceWorkspace({ profile }) {
             <div style={styles.field}><label style={styles.label}>Date limite</label><input required type="date" style={styles.textInput} value={scheduleDueDate} onChange={e=>setScheduleDueDate(e.target.value)}/></div>
           </div>
           <button type="submit" disabled={saving||!!(annualFeeProposals.find(p=>String(p.school_year_id)===String(selectedYear))&&annualFeeProposals.find(p=>String(p.school_year_id)===String(selectedYear)).status!=='pending')} style={styles.primaryButton}>{installmentSchedules.some(x=>String(x.school_year_id)===String(selectedYear))?'Ajouter / modifier dans le dossier annuel':'Créer le dossier annuel et ajouter la tranche'}</button>
-        </form>
+        </form>}
         {profile.role==='chef_etablissement'&&annualFeeProposals.some(p=>String(p.school_year_id)===String(selectedYear)&&p.status==='pending')&&<button type="button" disabled={saving} onClick={approveAnnualFeeProposal} style={styles.primaryButton}>Valider et appliquer le dossier annuel aux élèves</button>}
         {installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)).length>0&&<div style={styles.planList}>{installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)&&(profile.role!=='percepteur'||x.status==='approved')).map(schedule=>{const cl=classById(schedule.class_id);return <article key={schedule.id} style={styles.planCard}>
           <div style={styles.planTop}><strong>{cl?.name||'Classe'}{cl?.option?' · '+cl.option:''} — {schedule.title}</strong><span style={schedule.status==='approved'?styles.activeBadge:styles.pendingBadge}>{schedule.status==='approved'?'Approuvée':schedule.status==='rejected'?'Rejetée':'En attente du préfet'}</span></div>
