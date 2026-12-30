@@ -2874,7 +2874,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
         {activeSection === 'grades' && canManageAcademics && <AssessmentWorkspace profile={profile} />}
         {activeSection === 'bulletins' && canManageAcademics && <BulletinWorkspace profile={profile} />}
         {activeSection === 'service_book' && canViewServiceBook && <TeacherServiceBook profile={profile} />}
-        {activeSection === 'promoter_overview' && ['promoteur','comptable','institution_account'].includes(profile.role) && <PromoterOverviewWorkspace profile={profile} />}
+        {activeSection === 'promoter_overview' && ['promoteur','chef_etablissement','percepteur','comptable','institution_account'].includes(profile.role) && <PromoterOverviewWorkspace profile={profile} />}
         {activeSection === 'school_finance' && canViewSchoolFinance && <SchoolFinanceWorkspace profile={profile} />}
         {activeSection === 'payroll' && canViewPayroll && <PayrollWorkspace profile={profile} />}
         {activeSection === 'school_settings' && canManageTeam && <SchoolTypeSettings profile={profile} />}
