@@ -1656,12 +1656,18 @@ function SchoolFinanceWorkspace({ profile }) {
           </div>
           <button type="submit" disabled={saving} style={styles.primaryButton}>Proposer cette tranche</button>
         </form>
-        {installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)).length>0&&<div style={styles.planList}>{installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)).map(schedule=>{const cl=classById(schedule.class_id);return <article key={schedule.id} style={styles.planCard}>
+        {installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)).length>0&&<div style={styles.planList}>{installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)&&(profile.role!=='percepteur'||x.status==='approved')).map(schedule=>{const cl=classById(schedule.class_id);return <article key={schedule.id} style={styles.planCard}>
           <div style={styles.planTop}><strong>{cl?.name||'Classe'}{cl?.option?' · '+cl.option:''} — {schedule.title}</strong><span style={schedule.status==='approved'?styles.activeBadge:styles.pendingBadge}>{schedule.status==='approved'?'Approuvée':schedule.status==='rejected'?'Rejetée':'En attente du préfet'}</span></div>
           <p style={styles.planDescription}>{schedule.installment_no}{schedule.installment_no===1?'re':'e'} tranche · {money(schedule.amount)} par élève · Échéance : {new Date(schedule.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</p>
           {profile.role==='chef_etablissement'&&schedule.status==='pending'&&<button type="button" disabled={saving} onClick={()=>approveInstallment(schedule)} style={styles.primaryButton}>Approuver et appliquer aux élèves</button>}
         </article>;})}</div>}
-      </article>}</div>
+      </article>}
+        {profile.role==='percepteur'&&<article style={styles.planCard}>
+          <strong>Tranches approuvées — consultation uniquement</strong>
+          <p style={styles.planDescription}>Le percepteur peut consulter les montants et échéances approuvés, sans créer ni modifier les frais.</p>
+          {!installmentSchedules.some(x=>String(x.school_year_id)===String(selectedYear)&&x.status==='approved')?<p style={styles.planDescription}>Aucune tranche approuvée pour cette année scolaire.</p>:
+          <div style={styles.planList}>{installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)&&x.status==='approved').map(schedule=>{const cl=classById(schedule.class_id);return <div key={schedule.id} style={styles.planCard}><strong>{cl?.name||'Classe'}{cl?.option?' · '+cl.option:''} — {schedule.title}</strong><p style={styles.planDescription}>{schedule.installment_no}{schedule.installment_no===1?'re':'e'} tranche · {money(schedule.amount)} par élève · Échéance : {new Date(schedule.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</p></div>;})}</div>}
+        </article>}</div>
       </details>
       {profile.role!=='percepteur'&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>2. Enregistrer les frais d’un élève <span style={{float:'right'}}>⌄</span></summary>
@@ -1800,14 +1806,32 @@ function SchoolFinanceWorkspace({ profile }) {
       <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>8. État des frais par élève <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}><article style={styles.planCard}>
-        
-        {!visibleCharges.length?<div style={styles.empty}>Aucun frais n’est enregistré pour cette année et cette classe.</div>:
-          <div style={styles.planList}>{visibleCharges.map(c=>{const s=studentById(c.student_id);const paid=paidByCharge.get(c.id)||0;const balance=Math.max(0,Number(c.amount_due)-paid);return <article key={c.id} style={styles.planCard}>
-            <div style={styles.planTop}><strong>{fullName(s)} — {c.fee_title}</strong><span style={balance===0?styles.activeBadge:styles.pendingBadge}>{balance===0?'Soldé':'À payer'}</span></div>
-            <p style={styles.planDescription}>{s?.matricule||'Sans matricule'} · {classById(s?.class_id)?.name||'Classe non précisée'} · Échéance : {c.due_date?new Date(c.due_date+'T00:00:00').toLocaleDateString('fr-FR'):'—'}</p>
-            <p style={styles.planDescription}>Dû : <strong>{money(c.amount_due)}</strong> · Payé : <strong>{money(paid)}</strong> · Solde : <strong>{money(balance)}</strong></p>
-          </article>;})}</div>}
-      </article></div>
+          {!classStudents.length?<div style={styles.empty}>Aucun élève inscrit pour les filtres choisis.</div>:
+          <div style={styles.planList}>{classStudents.map(student=>{
+            const studentCharges=visibleCharges.filter(c=>String(c.student_id)===String(student.id));
+            const studentDue=studentCharges.reduce((sum,c)=>sum+Number(c.amount_due||0),0);
+            const studentPaid=studentCharges.reduce((sum,c)=>sum+(paidByCharge.get(c.id)||0),0);
+            const studentBalance=Math.max(0,studentDue-studentPaid);
+            return <article key={student.id} style={styles.planCard}>
+              <div style={styles.planTop}><strong>{fullName(student)}</strong><span style={studentCharges.length?(studentBalance===0?styles.activeBadge:styles.pendingBadge):styles.pendingBadge}>{studentCharges.length?(studentBalance===0?'Soldé':'Solde dû'):'Aucun frais'}</span></div>
+              <p style={styles.planDescription}>{student.matricule||'Sans matricule'} · {classById(student.class_id)?.name||'Classe non précisée'}</p>
+              <p style={styles.planDescription}>Total dû : <strong>{money(studentDue)}</strong> · Total payé : <strong>{money(studentPaid)}</strong> · Reste : <strong>{money(studentBalance)}</strong></p>
+              {!studentCharges.length?<p style={styles.planDescription}>Aucun frais approuvé n’est enregistré pour cet élève. Aucun paiement ne peut être encaissé sans frais approuvés.</p>:
+              <div style={styles.planList}>{studentCharges.map(c=>{
+                const paid=paidByCharge.get(c.id)||0;
+                const balance=Math.max(0,Number(c.amount_due||0)-paid);
+                const history=confirmedPayments.filter(p=>p.charge_id===c.id);
+                return <div key={c.id} style={{borderTop:'1px solid #e2e8f0',paddingTop:10,marginTop:8}}>
+                  <strong>{c.fee_title}</strong>
+                  <p style={styles.planDescription}>Échéance : {c.due_date?new Date(c.due_date+'T00:00:00').toLocaleDateString('fr-FR'):'—'} · Dû : {money(c.amount_due)} · Payé : {money(paid)} · Solde : <strong>{money(balance)}</strong></p>
+                  <p style={styles.planDescription}>Historique des versements confirmés :</p>
+                  {!history.length?<p style={styles.planDescription}>Aucun versement confirmé.</p>:
+                    history.map(p=><p key={p.id} style={styles.planDescription}>• {new Date(p.payment_date+'T00:00:00').toLocaleDateString('fr-FR')} — {money(p.amount_paid)} — {p.payment_method||'Mode non précisé'}{p.transaction_reference?' · Réf. '+p.transaction_reference:''}</p>)}
+                </div>;
+              })}</div>}
+            </article>;
+          })}</div>}
+        </article></div>
       </details>    </>}
   </section>;
 }
