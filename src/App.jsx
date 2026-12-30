@@ -5790,7 +5790,7 @@ function UserManagement({ profile }) {
             <option value="create_staff">Créer un compte personnel dans une école existante</option>
           </select>
         </div>}
-        {['create_school','create_institution_account'].includes(mode) ? <div style={styles.field}>
+        {mode === 'create_school' ? <div style={styles.field}>
           <label style={styles.label}>Nom de l’établissement</label>
           <input style={styles.textInput} value={schoolName} onChange={e=>setSchoolName(e.target.value)} required placeholder="Nom de l’école" />
           <label style={styles.label}>Type d’établissement</label>
