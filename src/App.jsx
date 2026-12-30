@@ -5143,6 +5143,7 @@ function DisciplineWorkspace({ profile }) {
   const canDecide = ['chef_etablissement','prefet_etudes'].includes(profile.role);
   const [students, setStudents] = useState([]);
   const [classes, setClasses] = useState([]);
+  const [assignedClassIds, setAssignedClassIds] = useState([]);
   const [incidents, setIncidents] = useState([]);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [studentId, setStudentId] = useState('');
@@ -5158,7 +5159,7 @@ function DisciplineWorkspace({ profile }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const allowedClasses = classes.filter(c => isTeacher ? c.level_type === 'primaire' :
+  const allowedClasses = classes.filter(c => isTeacher ? c.level_type === 'primaire' && assignedClassIds.includes(String(c.id)) :
     isCharge ? ['secondaire','education_base'].includes(c.level_type) : true);
 
   async function loadData() {
@@ -5169,7 +5170,18 @@ function DisciplineWorkspace({ profile }) {
       supabase.from('discipline_incidents').select('id,student_id,class_id,reported_by,incident_date,description,severity,measure,status,direction_decision,created_at').eq('school_uuid',profile.school_id).order('created_at',{ascending:false}).limit(200)
     ]);
     if (s.error || cl.error || inc.error) setError((s.error || cl.error || inc.error).message);
-    else { setStudents(s.data || []); setClasses(cl.data || []); setIncidents(inc.data || []); }
+    else {
+      setStudents(s.data || []); setClasses(cl.data || []); setIncidents(inc.data || []);
+      if (isTeacher) {
+        const staffResult = await supabase.from('staff').select('id').eq('school_uuid',profile.school_id).eq('profile_id',profile.id).maybeSingle();
+        if (staffResult.error) setError(staffResult.error.message);
+        else if (staffResult.data) {
+          const assignmentResult = await supabase.from('teacher_assignments').select('class_id').eq('school_uuid',profile.school_id).eq('staff_id',staffResult.data.id).eq('is_active',true);
+          if (assignmentResult.error) setError(assignmentResult.error.message);
+          else setAssignedClassIds((assignmentResult.data || []).map(a=>String(a.class_id)));
+        } else setAssignedClassIds([]);
+      }
+    }
     setLoading(false);
   }
   useEffect(() => { loadData(); }, [profile.school_id]);
@@ -5180,7 +5192,7 @@ function DisciplineWorkspace({ profile }) {
   };
   const className = id => classes.find(x => String(x.id) === String(id))?.name || 'Classe non précisée';
   const visibleIncidents = incidents.filter(x => {
-    if (isTeacher || isCharge) return x.reported_by === profile.id;
+    if (isTeacher) return x.reported_by === profile.id;
     return true;
   }).filter(x => !search || (studentName(x.student_id)+' '+x.description+' '+className(x.class_id)).toLowerCase().includes(search.toLowerCase()));
   const ordinaryCount = visibleIncidents.filter(x => x.severity === 'ordinary').length;
