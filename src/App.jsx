@@ -33,6 +33,19 @@ function normalizeLoginPhone(value) {
 function phoneLoginAlias(value) {
   return 'phone-' + normalizeLoginPhone(value).replace(/\D/g, '') + '@login.mr-pen.invalid';
 }
+function formatPaymentDate(value) {
+  if (!value) return 'Date non renseignée';
+  const raw = String(value).trim();
+  // PostgreSQL peut renvoyer un timestamp avec espace et microsecondes ;
+  // normaliser avant parsing pour les navigateurs mobiles.
+  const normalized = raw
+    .replace(' ', 'T')
+    .replace(/\.(\d{3})\d+(?=([+-]\d{2}(?::?\d{2})?|Z)$)/, '.$1')
+    .replace(/([+-]\d{2})$/, '$1:00');
+  const date = new Date(normalized);
+  return Number.isNaN(date.getTime()) ? 'Date non renseignée' : date.toLocaleDateString('fr-FR');
+}
+
 function accountRoleLabel(role) {
   return ({chef_etablissement:'Directeur d’établissement / Chef d’établissement',directeur_etudes:'Directeur des études',
     comptable:'Comptable',percepteur:'Percepteur',enseignant:'Enseignant',secretaire:'Secrétaire',
@@ -1331,7 +1344,7 @@ function ParentDashboard({ profile, onLogout }) {
                       {payments.length>0&&<div style={{marginTop:10}}>
                         <strong style={{fontSize:13}}>Historique des versements confirmés</strong>
                         {payments.map(payment=><div key={payment.id} style={{display:'flex',justifyContent:'space-between',gap:8,padding:'6px 0',fontSize:12,borderBottom:'1px solid #f1f5f9'}}>
-                          <span>{new Date(payment.payment_date).toLocaleDateString('fr-FR')} · {({cash:'Espèces',mpesa:'M-Pesa',airtel_money:'Airtel Money',orange_money:'Orange Money',bank:'Banque',other:'Autre'})[payment.payment_method]||payment.payment_method}</span>
+                          <span>{formatPaymentDate(payment.payment_date)} · {({cash:'Espèces',mpesa:'M-Pesa',airtel_money:'Airtel Money',orange_money:'Orange Money',bank:'Banque',other:'Autre'})[payment.payment_method]||payment.payment_method}</span>
                           <strong>{money(payment.amount_paid)}</strong>
                         </div>)}
                       </div>}
