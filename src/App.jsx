@@ -1103,7 +1103,7 @@ function BulletinWorkspace({ profile }) {
   const selectedClass=classes.find(x=>String(x.id)===classId);
   const selectedMarks=marks.filter(x=>(x.term||'Période non précisée')===term);
   const className=selectedClass?.name||'Classe';
-  const readOnly=(profile.role==='chef_etablissement'&&selectedClass?.level_type==='secondaire')||(profile.role==='directeur_etudes'&&selectedClass?.level_type!=='secondaire');
+  const readOnly=(profile.role==='chef_etablissement'&&selectedClass?.level_type!=='primaire')||(profile.role==='directeur_etudes'&&selectedClass?.level_type==='primaire');
   const decisionFor=st=>decisions.find(x=>x.student_id===st.id&&x.term===term);
   const draftFor=st=>drafts[String(st.id)+'|'+term]||{
     decision:'',conduct:'',general_appreciation:'',head_comment:'',is_published:false
