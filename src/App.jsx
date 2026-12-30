@@ -5484,8 +5484,11 @@ function ParentsManagement({ profile }) {
           {schools.map(s=><option key={s.school_uuid} value={s.school_uuid}>{s.name}</option>)}
         </select>
       </div>}
-      {canLinkChildren && <form onSubmit={linkAnotherChild} style={{...styles.planCard,marginBottom:18}}>
-        <h3 style={{margin:'0 0 6px',color:'#123b70'}}>Rattacher un autre enfant à un parent existant</h3>
+      {canLinkChildren && <details style={{...styles.planCard,marginBottom:18}}>
+        <summary style={{cursor:'pointer',fontWeight:700,color:'#123b70',padding:'4px 0'}}>Rattacher un autre enfant à un parent existant</summary>
+        <div style={{marginTop:12}}>
+        <form onSubmit={linkAnotherChild}>
+        <p style={styles.planDescription}>Un même parent peut suivre plusieurs enfants de votre établissement. Cette opération ne crée pas un deuxième compte.</p>
         <p style={styles.planDescription}>Un même parent peut suivre plusieurs enfants de votre établissement. Cette opération ne crée pas un deuxième compte.</p>
         <div style={styles.formGrid}>
           <div style={styles.field}><label style={styles.label}>Compte parent</label>
@@ -5509,7 +5512,9 @@ function ParentsManagement({ profile }) {
         <button type="submit" disabled={savingLink||!selectedParentId||!selectedStudentId} style={styles.primaryButton}>
           {savingLink?'Rattachement en cours...':'Rattacher cet enfant au compte parent'}
         </button>
-      </form>}
+        </form>
+        </div>
+      </details>}
       <div style={styles.field}>
         <label style={styles.label}>Rechercher un parent ou un élève</label>
         <input style={styles.textInput} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nom, e-mail, téléphone, matricule..." />
