@@ -774,7 +774,7 @@ function AssessmentWorkspace({ profile }) {
           {profile.role==='enseignant'?(current.status==='draft'&&<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les notes'}</button><button type="button" onClick={submitAssessment} disabled={saving} style={styles.secondaryButton}>Transmettre à la direction</button></div>):<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les corrections'}</button></div>}
         </>}
       </div>}
-      <div style={styles.note}>Les résultats restent privés pendant la saisie. Après publication, chaque élève et chaque responsable ne voit que les résultats de son propre dossier. Les bulletins périodiques et moyennes générales seront ajoutés ensuite.</div>
+      <div style={styles.note}>Les résultats restent privés pendant la saisie. Après publication, chaque élève et chaque responsable ne voit que les résultats de son propre dossier. Les bulletins officiels sont publiés par le Directeur des études après transmission et vérification des notes de la période.</div>
     </>}
   </section>;
 }
@@ -986,7 +986,7 @@ function BulletinWorkspace({ profile, readOnly = false }) {
         .eq('school_uuid',profile.school_id).in('student_id',ids),
       supabase.from('student_subject_appreciations').select('id,student_id,subject_id,teacher_assignment_id,term,appreciation')
         .eq('school_uuid',profile.school_id).eq('class_id',Number(classId)).eq('school_year_id',selectedClass.school_year_id).in('student_id',ids),
-      supabase.from('student_term_decisions').select('id,student_id,term,decision,conduct,general_appreciation,head_comment,is_published,published_at')
+      supabase.from('student_term_decisions').select('id,student_id,term,decision,conduct,general_appreciation,head_comment,is_published,published_at,published_by')
         .eq('school_uuid',profile.school_id).eq('class_id',Number(classId)).eq('school_year_id',selectedClass.school_year_id).in('student_id',ids),
       supabase.from('subjects').select('id,name').eq('school_uuid',profile.school_id)
     ]);
@@ -1089,7 +1089,7 @@ function BulletinWorkspace({ profile, readOnly = false }) {
           {report?<div style={{marginTop:12,overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12}}>
             <thead><tr><th style={{textAlign:'left',padding:7,borderBottom:'1px solid #dbe3ee'}}>Matière</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Évals.</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Moy. /20</th></tr></thead>
             <tbody>{report.subjects.map(row=><tr key={row.subject}><td style={{padding:7,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'center',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.count}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.average.toFixed(2)}</td></tr>)}</tbody>
-          </table></div>:<p style={styles.planDescription}>Aucune note publiée pour cette période.</p>}
+          </table></div>:<p style={styles.planDescription}>Aucune note enregistrée pour cette période.</p>}
           <div style={{marginTop:12,padding:11,borderRadius:10,background:'#f3f6fa'}}>
             <strong>Appréciations des enseignants</strong>
             {apps.length?apps.map(app=><p key={app.id} style={{fontSize:13,margin:'7px 0'}}><strong>{subjectNames[String(app.subject_id)]||'Matière'} :</strong> {app.appreciation}</p>):<p style={styles.planDescription}>Aucune appréciation saisie pour cette période.</p>}
