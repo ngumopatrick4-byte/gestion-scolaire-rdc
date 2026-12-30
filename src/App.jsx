@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabaseClient.js';
 import {
   GraduationCap, Eye, EyeOff, Lock, Mail, LogOut, School, CalendarDays, BookOpen,
@@ -532,54 +532,68 @@ function TeacherClassesWorkspace({ profile }) {
   const [search, setSearch] = useState('');
   const [expandedStudent, setExpandedStudent] = useState('');
   const [loading, setLoading] = useState(true);
+  const [rosterLoading, setRosterLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const rosterRequest = useRef(0);
 
   async function loadClasses() {
     setLoading(true); setError(''); setNotice('');
     const { data: people, error: staffError } = await teacherStaffQuery(profile, 'id');
     if (staffError || !people?.length || people.length !== 1) {
-      setError(staffError ? staffError.message : 'Votre fiche enseignant active n’est pas reliée à ce compte. Contactez la direction.');
-      setClasses([]); setStudents([]); setLoading(false); return;
+      setError(staffError ? staffError.message : 'Votre fiche enseignant active doit être reliée à votre compte personnel. Contactez la direction.');
+      setClasses([]); setStudents([]); setClassId(''); setLoading(false); return;
     }
     const { data: assignments, error: assignmentError } = await supabase.from('teacher_assignments')
       .select('class_id').eq('school_uuid', profile.school_id).eq('staff_id', people[0].id).eq('is_active', true);
-    if (assignmentError) { setError(assignmentError.message); setLoading(false); return; }
+    if (assignmentError) { setError(assignmentError.message); setClasses([]); setStudents([]); setClassId(''); setLoading(false); return; }
     const ids = [...new Set((assignments || []).map(a => a.class_id))];
-    if (!ids.length) { setClasses([]); setStudents([]); setClassId(''); setLoading(false); return; }
+    if (!ids.length) {
+      setClasses([]); setStudents([]); setClassId(''); setRosterLoading(false); setLoading(false); return;
+    }
     const { data: rows, error: classError } = await supabase.from('classes')
       .select('id,name,grade,section,option,level_type').eq('school_uuid', profile.school_id).in('id', ids).order('name');
-    if (classError) { setError(classError.message); setLoading(false); return; }
+    if (classError) { setError(classError.message); setClasses([]); setStudents([]); setClassId(''); setLoading(false); return; }
     const available = rows || [];
     setClasses(available);
     const nextId = available.some(c => String(c.id) === String(classId)) ? String(classId) : (available[0] ? String(available[0].id) : '');
     setClassId(nextId);
-    if (nextId) await loadRoster(nextId);
-    else setStudents([]);
+    if (!nextId) setStudents([]);
     setLoading(false);
   }
 
   async function loadRoster(id) {
-    setError(''); setNotice(''); setExpandedStudent('');
+    const requestId = ++rosterRequest.current;
+    setError(''); setNotice(''); setExpandedStudent(''); setRosterLoading(true); setStudents([]);
     const { data: enrollments, error: enrollmentError } = await supabase.from('enrollments')
       .select('student_id').eq('school_uuid', profile.school_id).eq('class_id', Number(id)).eq('status', 'inscrit');
-    if (enrollmentError) { setError(enrollmentError.message); setStudents([]); return; }
+    if (requestId !== rosterRequest.current) return;
+    if (enrollmentError) { setError(enrollmentError.message); setRosterLoading(false); return; }
     const studentIds = [...new Set((enrollments || []).map(e => e.student_id))];
-    if (!studentIds.length) { setStudents([]); return; }
+    if (!studentIds.length) { setStudents([]); setRosterLoading(false); return; }
     const { data: people, error: studentsError } = await supabase.from('students')
       .select('id,matricule,nom,post_nom,prenom,sexe,date_naissance,lieu_naissance')
       .eq('school_uuid', profile.school_id).in('id', studentIds)
       .order('nom').order('post_nom').order('prenom');
-    if (studentsError) { setError(studentsError.message); setStudents([]); return; }
+    if (requestId !== rosterRequest.current) return;
+    if (studentsError) { setError(studentsError.message); setStudents([]); setRosterLoading(false); return; }
     setStudents(people || []);
+    setRosterLoading(false);
   }
 
   useEffect(() => { loadClasses(); }, [profile.id, profile.school_id]);
-  useEffect(() => { if (classId) loadRoster(classId); }, [classId]);
+  useEffect(() => {
+    if (classId) loadRoster(classId);
+    else { rosterRequest.current += 1; setStudents([]); setRosterLoading(false); }
+  }, [classId, profile.school_id]);
+
   const selectedClass = classes.find(c => String(c.id) === String(classId));
   const normalizedSearch = search.trim().toLocaleLowerCase('fr');
   const filteredStudents = students.filter(st => [st.matricule,st.nom,st.post_nom,st.prenom]
     .filter(Boolean).join(' ').toLocaleLowerCase('fr').includes(normalizedSearch));
+  const levelLabel = selectedClass?.level_type === 'primaire' ? 'Primaire' :
+    selectedClass?.level_type === 'education_base' ? 'Éducation de base (secondaire)' :
+    selectedClass?.level_type === 'secondaire' ? 'Secondaire' : '';
 
   return <div>
     <div className={styles.panelTitle}><div><h2>Mes classes</h2><p>Listes des élèves inscrits dans vos classes attribuées.</p></div>
@@ -592,12 +606,13 @@ function TeacherClassesWorkspace({ profile }) {
           {classes.map(c=><option key={c.id} value={c.id}>{c.name}{c.option?' · '+c.option:''}</option>)}
         </select></div>
       {selectedClass && <div style={{...styles.planCard,marginTop:12}}>
-        <div className={styles.planTop}><h3>{selectedClass.name}</h3><span style={styles.duration}>{students.length} élève(s)</span></div>
-        <p style={styles.planDescription}>{[selectedClass.grade,selectedClass.section,selectedClass.option].filter(Boolean).join(' · ')}</p>
+        <div className={styles.planTop}><h3>{selectedClass.name}</h3><span style={styles.duration}>{rosterLoading?'Chargement…':students.length+' élève(s)'}</span></div>
+        <p style={styles.planDescription}>{[levelLabel,selectedClass.grade,selectedClass.section,selectedClass.option].filter(Boolean).join(' · ')}</p>
       </div>}
       <div style={{...styles.field,marginTop:14}}><label style={styles.label}>Rechercher un élève</label>
         <input style={styles.textInput} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nom, post-nom, prénom ou matricule"/></div>
-      {!filteredStudents.length ? <div style={styles.empty}>Aucun élève inscrit trouvé dans cette classe.</div> :
+      {rosterLoading ? <p style={styles.muted}>Chargement des élèves de cette classe...</p> : !filteredStudents.length ?
+        <div style={styles.empty}>Aucun élève inscrit trouvé dans cette classe.</div> :
         <div style={styles.planList}>{filteredStudents.map((st,index)=>{
           const fullName=[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ');
           const opened=expandedStudent===String(st.id);
@@ -653,7 +668,7 @@ function TeacherDashboard({ profile, onLogout }) {
     if (school?.name) setSchoolName(school.name);
     const { data: people, error: staffError } = await teacherStaffQuery(profile, 'id,matricule,nom,post_nom,prenom,email,telephone,academic_grade');
     if (staffError) { setError('Recherche de votre dossier enseignant impossible : ' + staffError.message); setLoading(false); return; }
-    if (!people?.length) { setStaff(null); setLessons([]); setServices([]); setError('Aucun dossier enseignant actif ne correspond à votre adresse e-mail. Demandez au chef d’établissement de vérifier que votre compte et votre fiche du personnel utilisent la même adresse.'); setLoading(false); return; }
+    if (!people?.length) { setStaff(null); setLessons([]); setServices([]); setError('Aucun dossier enseignant actif n’est relié à votre compte. Demandez au chef d’établissement de vérifier le rattachement de votre compte à votre fiche du personnel.'); setLoading(false); return; }
     if (people.length > 1) { setError('Plusieurs fiches enseignant utilisent cette adresse. La direction doit corriger les doublons.'); setLoading(false); return; }
     const person = people[0]; setStaff(person);
     const { data: assignments, error: assignmentError } = await supabase.from('teacher_assignments')
