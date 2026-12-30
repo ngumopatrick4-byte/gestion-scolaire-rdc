@@ -1886,7 +1886,7 @@ function PromoterOverviewWorkspace({ profile }) {
   function printPromoterReport(){
     printWorkspaceReport({
       schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',
-      title:profile.role==='comptable'?'APERÇU GÉNÉRAL DES FRAIS SCOLAIRES':'RAPPORT DE SUPERVISION DU PROMOTEUR',
+      title:profile.role==='promoteur'?'RAPPORT DE SUPERVISION DU PROMOTEUR':'APERÇU GÉNÉRAL DES FRAIS SCOLAIRES',
       subtitle:'Édité le '+new Date().toLocaleString('fr-FR')+' · Document de consultation',
       headers:['Indicateur','Situation'],
       rows:[
@@ -1897,11 +1897,11 @@ function PromoterOverviewWorkspace({ profile }) {
         ['Reste total à payer',money(stats.balance)],
         ['Versements en attente de validation',stats.pending]
       ],
-      signatureBlocks:[profile.role==='comptable'?'Le Comptable':'Le Promoteur / Propriétaire']
+      signatureBlocks:[profile.role==='promoteur'?'Le Promoteur / Propriétaire':profile.role==='chef_etablissement'?'Le Chef d’établissement':'Le Comptable']
     });
   }
   return <section style={styles.panel}>
-    <div style={styles.panelTitle}><div><h2>{profile.role==='comptable'?'Aperçu général des frais scolaires':'Vue générale de votre établissement'}</h2><p>Effectifs et situation financière globale en consultation uniquement.</p></div>
+    <div style={styles.panelTitle}><div><h2>{profile.role==='promoteur'?'Vue générale de votre établissement':'Aperçu général des frais scolaires'}</h2><p>Effectifs et situation financière globale en consultation uniquement.</p></div>
       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
         <button type="button" onClick={printPromoterReport} disabled={loading||!school} style={styles.secondaryButton}><ClipboardList size={16}/> Imprimer le rapport</button>
         <button type="button" onClick={loadOverview} disabled={loading} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
@@ -2259,7 +2259,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
   const canViewServiceBook = ['chef_etablissement', 'directeur_etudes'].includes(profile.role);
   const canViewParents = ['chef_etablissement', 'directeur_etudes', 'charge_discipline'].includes(profile.role);
   const schoolSections = [
-    ...(['promoteur','comptable'].includes(profile.role) ? [{ id: 'promoter_overview', title: profile.role === 'comptable' ? 'Aperçu général des frais scolaires' : 'Vue générale de l’établissement', description: profile.role === 'comptable' ? 'Consulter les effectifs, les frais attendus, les paiements reçus et les soldes restant dus' : 'Suivre les effectifs, le personnel, les classes et les indicateurs financiers', icon: LayoutGrid }] : []),
+    ...(['promoteur','comptable','chef_etablissement'].includes(profile.role) ? [{ id: 'promoter_overview', title: profile.role === 'promoteur' ? 'Vue générale de l’établissement' : 'Aperçu général des frais scolaires', description: profile.role === 'promoteur' ? 'Suivre les effectifs, le personnel, les classes et les indicateurs financiers' : 'Consulter les effectifs, les frais attendus, les paiements reçus et les soldes restant dus', icon: LayoutGrid }] : []),
     ...(canViewParents ? [{ id: 'parents', title: 'Parents et responsables d’élèves', description: 'Consulter les parents et les enfants rattachés', icon: Users }] : []),
     ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
     ...(canManageAcademics ? [{ id: 'students', title: 'Gestion des élèves', description: 'Inscrire, rechercher et suivre les élèves', icon: Users }] : []),
