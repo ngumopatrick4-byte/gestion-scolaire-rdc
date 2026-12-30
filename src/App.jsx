@@ -783,12 +783,13 @@ function printVisibleWorkspaceReport({schoolName='Établissement scolaire',title
   const source=document.querySelector('.adminContent');
   if(!source){alert('Aucun rapport disponible dans cette rubrique.');return;}
   const clone=source.cloneNode(true);
+  clone.querySelectorAll('details').forEach(el=>{el.open=true;});
   clone.querySelectorAll('button,input,select,textarea,form,[role="button"]').forEach(el=>el.remove());
-  clone.querySelectorAll('[aria-hidden="true"]').forEach(el=>el.remove());
+  clone.querySelectorAll('[aria-hidden="true"],.logoutButton').forEach(el=>el.remove());
   const popup=window.open('','_blank');
   if(!popup){alert('Autorisez les fenêtres contextuelles pour imprimer le rapport.');return;}
   const safe=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-  popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>'+safe(title)+'</title><style>@page{margin:12mm}body{font-family:Arial,sans-serif;color:#172b4d;font-size:11px}h1{font-size:20px;text-align:center;margin:0 0 6px}h2,h3{color:#123b70}p{line-height:1.45}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #94a3b8;padding:6px;text-align:left}th{background:#eaf1fb}article,section{break-inside:avoid;margin-bottom:12px}.adminHeader,.logoutButton{display:none!important}.adminContent{max-width:none!important;padding:0!important}.panel,.planCard{box-shadow:none!important;break-inside:avoid}@media print{button,form{display:none!important}}</style></head><body><h1>'+safe(schoolName)+'</h1><div>'+clone.innerHTML+'</div><script>window.onload=function(){window.print();};</script></body></html>');
+  popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>'+safe(title)+'</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;color:#172b4d;font-size:11px}h1{font-size:20px;text-align:center;margin:0 0 12px}h2,h3{color:#123b70}p{line-height:1.45}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #94a3b8;padding:6px;text-align:left}th{background:#eaf1fb}article,section,details{break-inside:auto;margin-bottom:12px}details>summary{font-weight:bold;margin:10px 0;color:#123b70}.adminHeader,.logoutButton{display:none!important}.adminContent{max-width:none!important;padding:0!important}.panel,.planCard{box-shadow:none!important;break-inside:avoid}@media print{button,form{display:none!important}}</style></head><body><h1>'+safe(schoolName)+' — '+safe(title)+'</h1><div>'+clone.innerHTML+'</div><script>window.onload=function(){window.focus();window.print();};</script></body></html>');
   popup.document.close();
 }
 
@@ -2405,7 +2406,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
         <div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25} /></div><div><strong>Gestion Scolaire RDC</strong><span>Espace établissement · Mr-pen</span></div><EducationEmblem compact /></div>
         <button onClick={onLogout} style={styles.logoutButton}><LogOut size={17} /> Déconnexion</button>
       </div></header>
-      <div style={styles.adminContent}>
+      <div className="adminContent" style={styles.adminContent}>
         <section style={styles.welcome}>
           <div style={{minWidth:0}}>
             <p style={styles.eyebrow}>ESPACE DE L’ÉTABLISSEMENT</p>
