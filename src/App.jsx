@@ -5217,6 +5217,7 @@ function DisciplineWorkspace({ profile }) {
   const [incidents, setIncidents] = useState([]);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [studentId, setStudentId] = useState('');
+  const [studentSearch, setStudentSearch] = useState('');
   const [classId, setClassId] = useState('');
   const [incidentDate, setIncidentDate] = useState(new Date().toISOString().slice(0,10));
   const [description, setDescription] = useState('');
@@ -5266,6 +5267,14 @@ function DisciplineWorkspace({ profile }) {
     return s ? [s.nom,s.post_nom,s.prenom].filter(Boolean).join(' ') : 'Élève';
   };
   const className = id => classes.find(x => String(x.id) === String(id))?.name || 'Classe non précisée';
+  const disciplineStudentCandidates = students.filter(s => {
+    const studentClass = classes.find(c => String(c.id) === String(s.classe_id));
+    const classAllowed = !classId || String(s.classe_id) === String(classId);
+    const roleAllowed = !isTeacher || (studentClass?.level_type === 'primaire' && assignedClassIds.includes(String(s.classe_id)));
+    const query = studentSearch.trim().toLocaleLowerCase('fr');
+    const searchable = [s.nom,s.post_nom,s.prenom,s.matricule].filter(Boolean).join(' ').toLocaleLowerCase('fr');
+    return classAllowed && roleAllowed && (!query || searchable.includes(query));
+  });
   const visibleIncidents = incidents.filter(x => {
     if (isTeacher) return x.reported_by === profile.id;
     return true;
@@ -5320,8 +5329,9 @@ function DisciplineWorkspace({ profile }) {
         <article style={styles.planCard}><h3>{pendingCount}</h3><p style={styles.planDescription}>En attente de décision</p></article>
       </div>}
       {activeTab === 'new' && <form onSubmit={saveIncident} style={styles.form}>
-        <div style={styles.field}><label style={styles.label}>Classe</label><select style={styles.textInput} value={classId} onChange={e=>{setClassId(e.target.value);setStudentId('');}} required><option value="">Choisir une classe</option>{allowedClasses.map(c=><option key={c.id} value={c.id}>{c.name} · {c.level_type}</option>)}</select></div>
-        <div style={styles.field}><label style={styles.label}>Élève</label><select style={styles.textInput} value={studentId} onChange={e=>setStudentId(e.target.value)} required><option value="">Choisir un élève</option>{students.filter(s=>!classId || String(s.classe_id)===String(classId)).map(s=><option key={s.id} value={s.id}>{[s.nom,s.post_nom,s.prenom].filter(Boolean).join(' ')} · {s.matricule || 'Sans matricule'}</option>)}</select></div>
+        <div style={styles.field}><label style={styles.label}>Classe</label><select style={styles.textInput} value={classId} onChange={e=>{setClassId(e.target.value);setStudentId('');setStudentSearch('');}} required><option value="">Choisir une classe</option>{allowedClasses.map(c=><option key={c.id} value={c.id}>{c.name} · {c.level_type}</option>)}</select></div>
+        <div style={styles.field}><label style={styles.label}>Rechercher l’élève (nom, post-nom, prénom ou matricule)</label><input style={styles.textInput} value={studentSearch} onChange={e=>{setStudentSearch(e.target.value);setStudentId('');}} placeholder="Saisir le nom ou le matricule..." /></div>
+        <div style={styles.field}><label style={styles.label}>Élève <span style={styles.planDescription}>({disciplineStudentCandidates.length} résultat(s))</span></label><select style={styles.textInput} value={studentId} onChange={e=>setStudentId(e.target.value)} required><option value="">Choisir un élève</option>{disciplineStudentCandidates.map(s=><option key={s.id} value={s.id}>{[s.nom,s.post_nom,s.prenom].filter(Boolean).join(' ')} · {s.matricule || 'Sans matricule'}</option>)}</select>{studentSearch.trim() && disciplineStudentCandidates.length===0 && <p style={styles.muted}>Aucun élève ne correspond à cette recherche dans la classe sélectionnée.</p>}</div>
         <div style={styles.field}><label style={styles.label}>Date</label><input style={styles.textInput} type="date" value={incidentDate} onChange={e=>setIncidentDate(e.target.value)} required /></div>
         <div style={styles.field}><label style={styles.label}>Description des faits</label><textarea style={styles.textInput} rows="4" value={description} onChange={e=>setDescription(e.target.value)} placeholder="Décrivez objectivement les faits..." required /></div>
         <div style={styles.field}><label style={styles.label}>Gravité</label><select style={styles.textInput} value={severity} onChange={e=>setSeverity(e.target.value)}><option value="ordinary">Incident ordinaire</option><option value="serious">Cas grave — transmettre à la direction</option></select></div>
