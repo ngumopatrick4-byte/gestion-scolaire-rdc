@@ -5856,7 +5856,6 @@ function UserManagement({ profile }) {
               <option value="comptable">Comptable</option>
               <option value="percepteur">Percepteur</option>
               <option value="enseignant">Enseignant</option>
-              <option value="secretaire">Secrétaire</option>
               <option value="charge_discipline">Chargé de discipline</option>
               <option value="eleve">Élève</option>
               <option value="parent">Parent / responsable d’élève</option>
