@@ -5137,6 +5137,14 @@ function RecruitmentRequestReview({ profile }) {
 }
 
 
+function printParentConvocation({schoolName,student,className,incidentDate,motif,date,time,location}) {
+  const esc=value=>String(value??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const popup=window.open('','_blank');
+  if(!popup){alert('Autorisez les fenêtres contextuelles pour imprimer la convocation.');return;}
+  popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Convocation des parents</title><style>@page{size:A4;margin:22mm}body{font-family:Arial,sans-serif;color:#172b4d;font-size:14px;line-height:1.65}h1{text-align:center;font-size:20px;margin:0 0 6px}h2{text-align:center;font-size:17px;margin:25px 0}p{margin:14px 0}.right{text-align:right}.motif{border:1px solid #cbd5e1;padding:12px;margin:12px 0}.sign{margin-top:55px;display:flex;justify-content:space-between}.sign div{width:40%;text-align:center}</style></head><body><h1>'+esc(schoolName)+'</h1><p class="right">Date : '+new Date().toLocaleDateString('fr-FR')+'</p><h2>CONVOCATION DES PARENTS / RESPONSABLES</h2><p>Madame, Monsieur le parent ou responsable de l’élève <strong>'+esc(student)+'</strong>, inscrit(e) en classe de <strong>'+esc(className)+'</strong>,</p><p>La direction de l’établissement vous prie de bien vouloir vous présenter pour un entretien concernant la situation disciplinaire de votre enfant.</p><p><strong>Motif de la convocation :</strong></p><div class="motif">'+esc(motif)+'</div><p>La rencontre est fixée au <strong>'+esc(date?new Date(date+'T00:00:00').toLocaleDateString('fr-FR'):'à convenir')+'</strong> à <strong>'+esc(time?String(time).slice(0,5):'heure à convenir')+'</strong>, au <strong>'+esc(location||'bureau de la direction')+'</strong>.</p><p>Nous vous remercions de votre disponibilité et de votre collaboration pour accompagner l’élève.</p><p>Veuillez agréer, Madame, Monsieur, nos salutations distinguées.</p><div class="sign"><div>Le Chargé de discipline<br><br>Signature</div><div>La Direction<br><br>Signature et cachet</div></div><script>window.onload=()=>window.print()<\/script></body></html>');
+  popup.document.close();
+}
+
 function DisciplineWorkspace({ profile }) {
   const isTeacher = profile.role === 'enseignant';
   const isCharge = profile.role === 'charge_discipline';
@@ -5152,6 +5160,9 @@ function DisciplineWorkspace({ profile }) {
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState('ordinary');
   const [measure, setMeasure] = useState('observation');
+  const [convocationDate, setConvocationDate] = useState('');
+  const [convocationTime, setConvocationTime] = useState('');
+  const [convocationLocation, setConvocationLocation] = useState('Bureau de la direction');
   const [decision, setDecision] = useState({});
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -5167,7 +5178,7 @@ function DisciplineWorkspace({ profile }) {
     const [s, cl, inc] = await Promise.all([
       supabase.from('students').select('id,matricule,nom,post_nom,prenom,classe_id').eq('school_uuid',profile.school_id).order('nom'),
       supabase.from('classes').select('id,name,level_type,grade,section,option').eq('school_uuid',profile.school_id).order('name'),
-      supabase.from('discipline_incidents').select('id,student_id,class_id,reported_by,incident_date,description,severity,measure,status,direction_decision,created_at').eq('school_uuid',profile.school_id).order('created_at',{ascending:false}).limit(200)
+      supabase.from('discipline_incidents').select('id,student_id,class_id,reported_by,incident_date,description,severity,measure,status,direction_decision,convocation_date,convocation_time,convocation_location,convocation_status,created_at').eq('school_uuid',profile.school_id).order('created_at',{ascending:false}).limit(200)
     ]);
     if (s.error || cl.error || inc.error) setError((s.error || cl.error || inc.error).message);
     else {
@@ -5206,10 +5217,14 @@ function DisciplineWorkspace({ profile }) {
     const payload = { school_uuid:profile.school_id, student_id:Number(studentId), class_id:Number(classId), reported_by:profile.id,
       incident_date:incidentDate, description:description.trim(), severity,
       measure:severity === 'serious' ? 'referred_to_direction' : measure,
-      status:severity === 'serious' ? 'referred' : 'recorded' };
+      status:severity === 'serious' ? 'referred' : 'recorded',
+      convocation_date:measure === 'parent_meeting' && severity === 'ordinary' ? (convocationDate || null) : null,
+      convocation_time:measure === 'parent_meeting' && severity === 'ordinary' ? (convocationTime || null) : null,
+      convocation_location:measure === 'parent_meeting' && severity === 'ordinary' ? (convocationLocation.trim() || null) : null,
+      convocation_status:measure === 'parent_meeting' && severity === 'ordinary' ? 'to_send' : 'not_applicable' };
     const { error: saveError } = await supabase.from('discipline_incidents').insert(payload);
     if (saveError) setError(saveError.message);
-    else { setNotice(severity === 'serious' ? 'Incident enregistré et transmis à la direction.' : 'Incident enregistré.'); setStudentId(''); setClassId(''); setDescription(''); setSeverity('ordinary'); setMeasure('observation'); await loadData(); }
+    else { setNotice(severity === 'serious' ? 'Incident enregistré et transmis à la direction.' : 'Incident enregistré.'); setStudentId(''); setClassId(''); setDescription(''); setSeverity('ordinary'); setMeasure('observation'); setConvocationDate(''); setConvocationTime(''); setConvocationLocation('Bureau de la direction'); await loadData(); }
     setSaving(false);
   }
   async function saveDecision(item) {
@@ -5247,6 +5262,7 @@ function DisciplineWorkspace({ profile }) {
         <div style={styles.field}><label style={styles.label}>Description des faits</label><textarea style={styles.textInput} rows="4" value={description} onChange={e=>setDescription(e.target.value)} placeholder="Décrivez objectivement les faits..." required /></div>
         <div style={styles.field}><label style={styles.label}>Gravité</label><select style={styles.textInput} value={severity} onChange={e=>setSeverity(e.target.value)}><option value="ordinary">Incident ordinaire</option><option value="serious">Cas grave — transmettre à la direction</option></select></div>
         {severity === 'ordinary' && <div style={styles.field}><label style={styles.label}>Mesure prise</label><select style={styles.textInput} value={measure} onChange={e=>setMeasure(e.target.value)}><option value="observation">Observation</option><option value="verbal_warning">Avertissement verbal</option><option value="written_warning">Avertissement écrit</option><option value="parent_meeting">Convocation du parent</option></select></div>}
+        {severity === 'ordinary' && measure === 'parent_meeting' && <div style={{...styles.planCard,marginTop:12}}><h3 style={{margin:'0 0 6px',color:'#123b70'}}>Préparer la convocation du parent</h3><p style={styles.planDescription}>Le motif sera automatiquement repris de la description des faits enregistrée ci-dessus.</p><div style={styles.formGrid}><div style={styles.field}><label style={styles.label}>Date du rendez-vous</label><input type="date" style={styles.textInput} value={convocationDate} onChange={e=>setConvocationDate(e.target.value)} required /></div><div style={styles.field}><label style={styles.label}>Heure</label><input type="time" style={styles.textInput} value={convocationTime} onChange={e=>setConvocationTime(e.target.value)} required /></div><div style={styles.field}><label style={styles.label}>Lieu de rencontre</label><input style={styles.textInput} value={convocationLocation} onChange={e=>setConvocationLocation(e.target.value)} required placeholder="Bureau de la direction" /></div></div></div>}
         <button type="submit" disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer l’incident'}</button>
       </form>}
       {['files','measures','direction','reports'].includes(activeTab) && <div style={styles.field}><label style={styles.label}>Rechercher un élève ou un incident</label><input style={styles.textInput} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nom, classe ou description..." /></div>}
@@ -5256,6 +5272,7 @@ function DisciplineWorkspace({ profile }) {
           <p style={styles.planDescription}>{className(item.class_id)} · {new Date(item.incident_date+'T00:00:00').toLocaleDateString('fr-FR')}</p>
           <p>{item.description}</p><p style={styles.planDescription}>Mesure : {item.measure || 'À déterminer'} · Statut : {item.status}</p>
           {item.direction_decision && <p><strong>Décision :</strong> {item.direction_decision}</p>}
+          {item.measure==='parent_meeting' && <div style={{marginTop:10,padding:12,border:'1px solid #dbe6f2',borderRadius:10,background:'#f8fbff'}}><strong>Convocation des parents</strong><p style={styles.planDescription}>Rendez-vous : {item.convocation_date ? new Date(item.convocation_date+'T00:00:00').toLocaleDateString('fr-FR') : 'Date non définie'} {item.convocation_time ? 'à '+String(item.convocation_time).slice(0,5) : ''} · {item.convocation_location||'Lieu non défini'}</p><p style={styles.planDescription}>Statut : {item.convocation_status==='sent'?'Envoyée':item.convocation_status==='held'?'Rencontre effectuée':'À remettre au parent'}</p><button type="button" style={styles.secondaryButton} onClick={()=>printParentConvocation({schoolName:'Établissement scolaire',student:studentName(item.student_id),className:className(item.class_id),incidentDate:item.incident_date,motif:item.description,date:item.convocation_date,time:item.convocation_time,location:item.convocation_location})}>Imprimer la convocation</button></div>}
           {canDecide && item.status==='referred' && <><textarea style={styles.textInput} rows="2" value={decision[item.id]||''} onChange={e=>setDecision(v=>({...v,[item.id]:e.target.value}))} placeholder="Décision du Chef / Préfet..." /><button type="button" style={styles.primaryButton} onClick={()=>saveDecision(item)}>Enregistrer la décision</button></>}
         </article>)}
         {visibleIncidents.filter(x=>activeTab==='direction'?x.status==='referred':activeTab==='measures'?!!x.measure:true).length===0 && <div style={styles.empty}>Aucun dossier pour le moment.</div>}
