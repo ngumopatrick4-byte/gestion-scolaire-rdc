@@ -2042,6 +2042,8 @@ function PayrollWorkspace({ profile }) {
   const [currentSchoolYearId,setCurrentSchoolYearId]=useState(null);
   const [newDependent,setNewDependent]=useState({staff_id:'',student_id:'',monthly_amount_cdf:''});
   const [dependentStudentSearch,setDependentStudentSearch]=useState({});
+  const [dependentStaffSearch,setDependentStaffSearch]=useState('');
+  const [selectedDependentStaffId,setSelectedDependentStaffId]=useState('');
   const [newRule,setNewRule]=useState({label:'',rule_type:'fixed',amount:'',percentage:'',calculation_base:'gross'});
   const [newPrime,setNewPrime]=useState({staff_id:'',label:'Prime',amount:'',reason:''});
   const [loading,setLoading]=useState(true);
@@ -2430,32 +2432,62 @@ function PayrollWorkspace({ profile }) {
       {gradeRates.length===0?<div style={styles.empty}>Aucun taux horaire configuré pour le moment.</div>:<div style={styles.planList}>{gradeRates.filter((rate,index,all)=>all.findIndex(x=>normalizeAcademicGrade(x.academic_grade)===normalizeAcademicGrade(rate.academic_grade))===index).map(rate=><article key={rate.id} style={styles.planCard}><div style={styles.planTop}><strong>{rate.academic_grade}</strong><strong>{money(rate.hourly_rate_cdf)} CDF / heure</strong></div>{canManage&&<button type="button" style={styles.secondaryButton} onClick={()=>{setRateGrade(rate.academic_grade);setRateAmount(String(rate.hourly_rate_cdf));}}>Modifier ce tarif</button>}</article>)}</div>}
       </div>}
         {settingsSection==='dependents'&&<div><h3>Enfants en charge scolarisés dans l’établissement</h3>
-      <p style={styles.planDescription}>Sélectionnez uniquement un élève actuellement inscrit. La retenue mensuelle est calculée automatiquement à 1/10 des frais annuels, sauf si le chef/préfet fixe un montant mensuel particulier. Elle est plafonnée au solde restant dû.</p>
-      <div style={styles.planList}>{staff.map(p=>{
+      <p style={styles.planDescription}>Recherchez un enseignant par son nom, puis ouvrez sa fiche pour rattacher les élèves actuellement inscrits. La retenue mensuelle est calculée à 1/10 des frais annuels, sauf montant particulier fixé par la direction, et reste plafonnée au solde dû.</p>
+      {!selectedDependentStaffId?<div style={{display:'grid',gap:10}}>
+        <label style={styles.label}>Rechercher un enseignant</label>
+        <input type="search" autoComplete="off" style={styles.textInput} value={dependentStaffSearch}
+          onChange={e=>setDependentStaffSearch(e.target.value)} placeholder="Nom, post-nom ou prénom de l’enseignant…"/>
+        {(()=>{
+          const teachers=staff.filter(p=>/enseign|professeur/i.test(String(p.fonction||'')));
+          const query=dependentStaffSearch.trim().toLocaleLowerCase('fr');
+          const matches=teachers.filter(p=>!query||[p.nom,p.post_nom,p.prenom,p.matricule,p.academic_grade]
+            .filter(Boolean).some(v=>String(v).toLocaleLowerCase('fr').includes(query))).slice(0,10);
+          return <>
+            <p style={styles.planDescription}>{teachers.length} enseignant(s) · {query?'Résultats de recherche (10 maximum)':'Liste des enseignants (10 premiers)'}</p>
+            {matches.length?<div style={{display:'grid',gap:7}}>
+              {matches.map(p=>{
+                const count=dependents.filter(d=>String(d.staff_id)===String(p.id)).length;
+                return <button key={p.id} type="button" onClick={()=>setSelectedDependentStaffId(String(p.id))}
+                  style={{...styles.planCard,textAlign:'left',display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,cursor:'pointer'}}>
+                  <span><strong>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</strong>
+                    <small style={{display:'block',color:'#64748b',marginTop:4}}>{p.academic_grade||'Grade non précisé'} · {count} enfant(s) rattaché(s)</small></span>
+                  <span style={styles.secondaryButton}>Ouvrir</span>
+                </button>;
+              })}
+            </div>:<div style={styles.empty}>{teachers.length?'Aucun enseignant ne correspond à cette recherche.':'Aucun enseignant actif trouvé dans cet établissement.'}</div>}
+          </>;
+        })()}
+      </div>:(()=>{
+        const p=staff.find(x=>String(x.id)===String(selectedDependentStaffId));
+        if(!p)return <div><button type="button" style={styles.secondaryButton} onClick={()=>setSelectedDependentStaffId('')}>Retour à la liste</button><p style={styles.empty}>Enseignant introuvable.</p></div>;
         const personDependents=dependents.filter(d=>String(d.staff_id)===String(p.id));
-        return <article key={'dependents-'+p.id} style={styles.planCard}>
-          <strong>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</strong>
-          {personDependents.length>0?<div style={{display:'grid',gap:8,margin:'8px 0'}}>
-            {personDependents.map(d=>{
-              const student=enrolledStudents.find(x=>String(x.id)===String(d.student_id));
-              const annual=studentFeeCharges.filter(c=>String(c.student_id)===String(d.student_id)).reduce((sum,c)=>sum+Number(c.amount_due||0),0);
-              const paid=studentFeePayments.filter(payment=>payment.status==='confirmed'&&studentFeeCharges.some(c=>String(c.id)===String(payment.charge_id)&&String(c.student_id)===String(d.student_id))).reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);
-              const monthly=Number(d.monthly_amount_cdf||0)>0?Number(d.monthly_amount_cdf):annual/10;
-              return <div key={d.id} style={{padding:9,background:'#f8fafc',borderRadius:8}}>
-                <div style={styles.planTop}><strong>{student?.display_name||'Élève non trouvé'}</strong>{canManage&&<button type="button" disabled={saving} onClick={()=>removeStaffDependent(d)} style={styles.secondaryButton}>Retirer</button>}</div>
-                <p style={styles.planDescription}>{student?.matricule||'Sans matricule'} · {student?.class_name||'Classe non précisée'}</p>
-                <p style={styles.planDescription}>Frais annuels : {money(annual)} CDF · Retenue mensuelle : <strong>{money(monthly)} CDF</strong> · Solde après paiements confirmés : {money(Math.max(0,annual-paid))} CDF</p>
-                {canManage&&<div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginTop:8}}>
-                  <input type="number" min="1" step="1" style={{...styles.textInput,flex:'1 1 180px'}} value={dependentAmounts[String(d.id)]??''}
-                    onChange={e=>setDependentAmounts(v=>({...v,[String(d.id)]:e.target.value}))}
-                    placeholder="Montant mensuel personnalisé (vide = frais annuels ÷ 10)"/>
-                  <button type="button" disabled={saving} onClick={()=>saveDependentAmount(d)} style={styles.secondaryButton}>Enregistrer le montant</button>
-                </div>}
-              </div>;
-            })}
-          </div>:<p style={styles.planDescription}>Aucun élève rattaché.</p>}
-          {canManage&&<form onSubmit={e=>addStaffDependent(e,p.id)} style={{display:'grid',gap:8,marginTop:10}}>
-            <div style={{display:'grid',gap:7}}>
+        return <div style={{display:'grid',gap:12}}>
+          <div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
+            <button type="button" style={styles.secondaryButton} onClick={()=>setSelectedDependentStaffId('')}><ArrowLeft size={16}/> Retour à la liste des enseignants</button>
+          </div>
+          <article style={styles.planCard}>
+            <strong>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</strong>
+            <p style={styles.planDescription}>{p.academic_grade||'Grade non précisé'} · {personDependents.length} enfant(s) rattaché(s)</p>
+            {personDependents.length>0?<div style={{display:'grid',gap:8,margin:'8px 0'}}>
+              {personDependents.map(d=>{
+                const student=enrolledStudents.find(x=>String(x.id)===String(d.student_id));
+                const annual=studentFeeCharges.filter(c=>String(c.student_id)===String(d.student_id)).reduce((sum,c)=>sum+Number(c.amount_due||0),0);
+                const paid=studentFeePayments.filter(payment=>payment.status==='confirmed'&&studentFeeCharges.some(c=>String(c.id)===String(payment.charge_id)&&String(c.student_id)===String(d.student_id))).reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);
+                const monthly=Number(d.monthly_amount_cdf||0)>0?Number(d.monthly_amount_cdf):annual/10;
+                return <div key={d.id} style={{padding:9,background:'#f8fafc',borderRadius:8}}>
+                  <div style={styles.planTop}><strong>{student?.display_name||'Élève non trouvé'}</strong>{canManage&&<button type="button" disabled={saving} onClick={()=>removeStaffDependent(d)} style={styles.secondaryButton}>Retirer</button>}</div>
+                  <p style={styles.planDescription}>{student?.matricule||'Sans matricule'} · {student?.class_name||'Classe non précisée'}</p>
+                  <p style={styles.planDescription}>Frais annuels : {money(annual)} CDF · Retenue mensuelle : <strong>{money(monthly)} CDF</strong> · Solde après paiements confirmés : {money(Math.max(0,annual-paid))} CDF</p>
+                  {canManage&&<div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginTop:8}}>
+                    <input type="number" min="1" step="1" style={{...styles.textInput,flex:'1 1 180px'}} value={dependentAmounts[String(d.id)]??''}
+                      onChange={e=>setDependentAmounts(v=>({...v,[String(d.id)]:e.target.value}))}
+                      placeholder="Montant mensuel personnalisé (vide = frais annuels ÷ 10)"/>
+                    <button type="button" disabled={saving} onClick={()=>saveDependentAmount(d)} style={styles.secondaryButton}>Enregistrer le montant</button>
+                  </div>}
+                </div>;
+              })}
+            </div>:<p style={styles.planDescription}>Aucun élève rattaché.</p>}
+            {canManage&&<form onSubmit={e=>addStaffDependent(e,p.id)} style={{display:'grid',gap:8,marginTop:10}}>
               <label style={styles.label}>Rechercher l’élève par nom ou matricule</label>
               <input type="search" autoComplete="off" style={styles.textInput}
                 value={dependentStudentSearch[String(p.id)]||''}
@@ -2492,15 +2524,15 @@ function PayrollWorkspace({ profile }) {
                   </button>):<p style={styles.planDescription}>Aucun élève inscrit correspondant. Vérifiez l’orthographe ou le matricule.</p>}
                 </div>;
               })()}
-            </div>
-            <input type="number" min="1" step="1" style={styles.textInput}
-              value={newDependent.staff_id===String(p.id)?newDependent.monthly_amount_cdf:''}
-              onChange={e=>setNewDependent(v=>({...v,staff_id:String(p.id),monthly_amount_cdf:e.target.value}))}
-              placeholder="Montant mensuel fixé par la direction (laisser vide = frais annuels ÷ 10)"/>
-            <button type="submit" disabled={saving||!enrolledStudents.length} style={styles.secondaryButton}>Rattacher cet élève et configurer sa retenue</button>
-          </form>}
-        </article>;
-      })}</div>
+              <input type="number" min="1" step="1" style={styles.textInput}
+                value={newDependent.staff_id===String(p.id)?newDependent.monthly_amount_cdf:''}
+                onChange={e=>setNewDependent(v=>({...v,staff_id:String(p.id),monthly_amount_cdf:e.target.value}))}
+                placeholder="Montant mensuel fixé par la direction (laisser vide = frais annuels ÷ 10)"/>
+              <button type="submit" disabled={saving||!enrolledStudents.length} style={styles.secondaryButton}>Rattacher cet élève et configurer sa retenue</button>
+            </form>}
+          </article>
+        </div>;
+      })()}
       </div>}
         {settingsSection==='remuneration'&&<div><h3>Rémunération du personnel</h3><p style={styles.planDescription}>Pour les paiements à l’heure, le taux est automatiquement repris du barème défini par l’établissement selon le grade académique. Le salaire mensuel fixe reste configurable agent par agent.</p>
       <div style={styles.planList}>{staff.map(p=>{const x=settings[String(p.id)]||{};return <article key={p.id} style={styles.planCard}>
