@@ -1010,7 +1010,7 @@ function PublishedReportCards({ studentId, schoolUuid, studentName, marks=[] }) 
       setLoading(true);setError('');
       const [dr,sr]=await Promise.all([
         supabase.from('student_term_decisions')
-          .select('id,school_year_id,class_id,term,decision,conduct,general_appreciation,head_comment,published_at')
+          .select('id,school_year_id,class_id,term,decision,conduct,general_appreciation,head_comment,published_at,class_rank,class_size')
           .eq('school_uuid',schoolUuid).eq('student_id',studentId).eq('is_published',true)
           .order('published_at',{ascending:false}),
         supabase.from('schools').select('name,logo_url,address').eq('school_uuid',schoolUuid).maybeSingle()
@@ -1053,7 +1053,8 @@ function PublishedReportCards({ studentId, schoolUuid, studentName, marks=[] }) 
       const app=report.appreciations.find(x=>subjects[String(x.subject_id)]===row.subject);
       return [row.subject,row.count,row.total.toFixed(2)+' / '+row.maximum.toFixed(2),row.percentage.toFixed(2)+' %',app?.appreciation||'—'];
     });
-    rows.push(['Moyenne générale','',calculated?calculated.total.toFixed(2)+' / '+calculated.maximum.toFixed(2):'—',calculated?.general==null?'—':calculated.general.toFixed(2)+' %','']);
+    rows.push(['TOTAL GÉNÉRAL','',calculated?.maximum.toFixed(2)||'—',calculated?.total.toFixed(2)||'—','']);
+    rows.push(['Moyenne générale','','',calculated?.general==null?'—':calculated.general.toFixed(2)+' %',report.class_rank?`Place : ${report.class_rank}e / ${report.class_size||'—'}`:'Place non enregistrée']);
     rows.push(['Décision de fin de période','','','',report.decision||'—']);
     rows.push(['Conduite','','','',report.conduct||'—']);
     rows.push(['Appréciation générale','','','',report.general_appreciation||'—']);
@@ -1061,7 +1062,7 @@ function PublishedReportCards({ studentId, schoolUuid, studentName, marks=[] }) 
     printWorkspaceReport({schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',
       title:'Bulletin scolaire officiel',
       subtitle:[studentName,classes[String(report.class_id)],years[String(report.school_year_id)],report.term].filter(Boolean).join(' · '),
-      headers:['Cours / rubrique','Total points attendus','Total points obtenus','Pourcentage','Appréciation'],rows});
+      headers:['Cours / rubrique','Évaluations','Total points attendus','Total points obtenus','Pourcentage','Appréciation'],rows});
   }
 
   if(loading)return <p style={styles.muted}>Chargement des bulletins officiels...</p>;
@@ -1074,9 +1075,11 @@ function PublishedReportCards({ studentId, schoolUuid, studentName, marks=[] }) 
         <span style={styles.duration}>{classes[String(report.class_id)]||'Classe'} · {years[String(report.school_year_id)]||'Année scolaire'}</span></div>
         <span style={styles.activeBadge}>Publié</span></div>
       {calculated?<div style={{marginTop:10,overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12}}>
-        <thead><tr><th style={{textAlign:'left',padding:7,borderBottom:'1px solid #dbe3ee'}}>Matière</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Points obtenus / maximum</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Résultat (%)</th></tr></thead>
-        <tbody>{calculated.subjects.map(row=><tr key={row.subject}><td style={{padding:7,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.total.toFixed(2)} / {row.maximum.toFixed(2)}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.percentage.toFixed(2)+' %'}</td></tr>)}</tbody>
-      </table><p style={styles.planDescription}>Moyenne générale pondérée : <strong>{calculated.general===null?'—':calculated.general.toFixed(2)+' %'}</strong></p></div>:<p style={styles.planDescription}>Aucune note publiée pour cette période.</p>}
+        <thead><tr><th style={{textAlign:'left',padding:7,borderBottom:'1px solid #dbe3ee'}}>Matière</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Total attendu</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Total obtenu</th><th style={{padding:7,borderBottom:'1px solid #dbe3ee'}}>Résultat (%)</th></tr></thead>
+        <tbody>{calculated.subjects.map(row=><tr key={row.subject}><td style={{padding:7,borderBottom:'1px solid #edf1f6'}}>{row.subject}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.maximum.toFixed(2)}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.total.toFixed(2)}</td><td style={{textAlign:'right',padding:7,borderBottom:'1px solid #edf1f6'}}>{row.percentage.toFixed(2)+' %'}</td></tr>)}
+        <tr><td style={{padding:7,borderTop:'2px solid #cbd5e1'}}><strong>TOTAL GÉNÉRAL</strong></td><td style={{textAlign:'right',padding:7,borderTop:'2px solid #cbd5e1'}}><strong>{calculated.maximum.toFixed(2)}</strong></td><td style={{textAlign:'right',padding:7,borderTop:'2px solid #cbd5e1'}}><strong>{calculated.total.toFixed(2)}</strong></td><td style={{textAlign:'right',padding:7,borderTop:'2px solid #cbd5e1'}}>—</td></tr></tbody>
+      </table><p style={styles.planDescription}>Moyenne générale (moyenne simple des pourcentages des matières) : <strong>{calculated.general===null?'—':calculated.general.toFixed(2)+' %'}</strong></p>
+      <p style={styles.planDescription}><strong>Place en classe :</strong> {report.class_rank?`${report.class_rank}e / ${report.class_size||'—'}`:'Non enregistrée'}</p></div>:<p style={styles.planDescription}>Aucune note publiée pour cette période.</p>}
       <p style={styles.planDescription}><strong>Décision :</strong> {report.decision}</p>
       {report.conduct&&<p style={styles.planDescription}><strong>Conduite :</strong> {report.conduct}</p>}
       {report.general_appreciation&&<p style={styles.planDescription}><strong>Appréciation générale :</strong> {report.general_appreciation}</p>}
@@ -1186,10 +1189,14 @@ function BulletinWorkspace({ profile }) {
   const classRankings=students.map(st=>({studentId:st.id,average:calculateReportCards(selectedMarks.filter(x=>x.student_id===st.id))[0]?.general??null}))
     .filter(x=>Number.isFinite(x.average))
     .sort((a,b)=>b.average-a.average);
-  const placeFor=st=>{
+  const rankDataFor=st=>{
     const average=calculateReportCards(selectedMarks.filter(x=>x.student_id===st.id))[0]?.general;
-    if(!Number.isFinite(average))return '—';
-    return String(classRankings.findIndex(x=>x.average===average)+1)+'e / '+classRankings.length;
+    if(!Number.isFinite(average))return {rank:null,size:classRankings.length};
+    return {rank:classRankings.findIndex(x=>x.average===average)+1,size:classRankings.length};
+  };
+  const placeFor=st=>{
+    const rank=rankDataFor(st);
+    return rank.rank?String(rank.rank)+'e / '+rank.size:'—';
   };
 
   function updateDraft(st,field,value){
@@ -1213,8 +1220,10 @@ function BulletinWorkspace({ profile }) {
     },{onConflict:'school_uuid,school_year_id,class_id,student_id,term'}).select('id').single();
     if(saveError){setError('Enregistrement de la décision impossible : '+saveError.message);setSavingId('');return;}
     if(publish&&!alreadyPublished){
+      const rank=rankDataFor(st);
       const {error:publishError}=await supabase.from('student_term_decisions').update({
-        is_published:true,published_at:new Date().toISOString(),published_by:profile.id
+        is_published:true,published_at:new Date().toISOString(),published_by:profile.id,
+        class_rank:rank.rank,class_size:rank.rank?rank.size:null
       }).eq('id',row.id).eq('school_uuid',profile.school_id);
       if(publishError){setError('Publication impossible : '+publishError.message);setSavingId('');return;}
     }
