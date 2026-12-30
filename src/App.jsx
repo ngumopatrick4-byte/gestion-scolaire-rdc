@@ -1378,7 +1378,7 @@ function ParentDashboard({ profile, onLogout }) {
 
 function SchoolFinanceWorkspace({ profile }) {
   const canCreateCharges = ['chef_etablissement','comptable'].includes(profile.role);
-  const canRecordPayments = ['chef_etablissement','comptable','percepteur'].includes(profile.role);
+  const canRecordPayments = profile.role === 'percepteur';
   const canApprove = ['chef_etablissement','comptable'].includes(profile.role);
   const [school,setSchool]=useState(null);
   const [years,setYears]=useState([]);
@@ -1699,7 +1699,7 @@ function SchoolFinanceWorkspace({ profile }) {
         </form>
       </article>:<p style={styles.planDescription}>Cette opération est réservée au comptable et au préfet. Le percepteur ne fixe pas les frais : il encaisse les frais approuvés dans la rubrique « Enregistrer un versement ».</p>}</div>
       </details>}
-      <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
+      {profile.role==='percepteur'&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>3. Enregistrer un versement <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}>{canRecordPayments&&<article style={styles.planCard}>
         
@@ -1762,7 +1762,7 @@ function SchoolFinanceWorkspace({ profile }) {
         </form>
         <p style={styles.planDescription}>{profile.role==='percepteur'?'Le percepteur valide immédiatement chaque somme effectivement reçue. Le reçu est disponible après enregistrement.':'Les versements enregistrés par le comptable ou le préfet restent en attente des validations requises.'}</p>
       </article>}</div>
-      </details>
+      </details>}
       {profile.role!=='percepteur'&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>4. Validation des versements <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}><article style={styles.planCard}>
@@ -1777,7 +1777,7 @@ function SchoolFinanceWorkspace({ profile }) {
           </article>;})}</div>}
       </article></div>
       </details>}
-      <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
+      {profile.role==='percepteur'&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>5. Bordereau de remise des fonds <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}>{profile.role==='percepteur'&&<article style={styles.planCard}>
         
@@ -1789,7 +1789,7 @@ function SchoolFinanceWorkspace({ profile }) {
           <button type="submit" disabled={saving||!remittanceAmount} style={styles.primaryButton}>Transmettre le bordereau</button>
         </form>
       </article>}</div>
-      </details>
+      </details>}
       <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>6. Suivi des remises de fonds <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}>{(profile.role==='comptable'||profile.role==='chef_etablissement'||profile.role==='percepteur')&&<article style={styles.planCard}>
