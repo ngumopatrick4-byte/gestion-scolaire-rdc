@@ -1396,6 +1396,7 @@ function SchoolFinanceWorkspace({ profile }) {
   const [scheduleDueDate,setScheduleDueDate]=useState('');
   const [remittances,setRemittances]=useState([]);
   const [remittanceActions,setRemittanceActions]=useState([]);
+  const [remittanceStaff,setRemittanceStaff]=useState([]);
   const [remittanceAmount,setRemittanceAmount]=useState('');
   const [remittancePeriodFrom,setRemittancePeriodFrom]=useState(new Date().toISOString().slice(0,10));
   const [remittancePeriodTo,setRemittancePeriodTo]=useState(new Date().toISOString().slice(0,10));
@@ -1430,6 +1431,7 @@ function SchoolFinanceWorkspace({ profile }) {
   const studentById = id => students.find(s=>String(s.id)===String(id));
   const chargeById = id => charges.find(x=>x.id===id);
   const classById = id => classes.find(x=>String(x.id)===String(id));
+  const remittanceActorName = id => { const person=remittanceStaff.find(x=>String(x.profile_id)===String(id)); return person?[person.nom,person.post_nom,person.prenom].filter(Boolean).join(' ')||person.fonction||'Personnel de l’établissement':'Compte utilisateur'; };
 
   async function loadFinance(){
     if(!profile.school_id)return;
@@ -1448,6 +1450,8 @@ function SchoolFinanceWorkspace({ profile }) {
     ]);
     const failed=[yearResult,classResult,enrollmentResult,chargeResult,paymentResult,remittanceResult,remittanceActionResult,scheduleResult,proposalResult].find(x=>x.error);
     if(failed){setError('Chargement de la comptabilité impossible : '+failed.error.message);setLoading(false);return;}
+    const staffDirectoryResult = await supabase.from('staff').select('profile_id,nom,post_nom,prenom,fonction').eq('school_uuid',profile.school_id);
+    setRemittanceStaff(staffDirectoryResult.error?[]:(staffDirectoryResult.data||[]));
     const enrolledIds=[...new Set((enrollmentResult.data||[]).map(x=>x.student_id))];
     const studentResult=enrolledIds.length
       ? await supabase.from('students').select('id,matricule,nom,post_nom,prenom').eq('school_uuid',profile.school_id).in('id',enrolledIds).order('nom')
@@ -1840,6 +1844,11 @@ function SchoolFinanceWorkspace({ profile }) {
         {!remittances.length?<div style={styles.empty}>Aucun bordereau de remise enregistré.</div>:<div style={styles.planList}>{remittances.map(r=>{const received=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='received');const validated=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='validated');const difference=received?Number(received.amount_received)-Number(r.amount_declared):null;return <article key={r.id} style={styles.planCard}>
           <div style={styles.planTop}><strong>{money(r.amount_declared)} · Bordereau transmis le {new Date(r.created_at).toLocaleString('fr-FR')}</strong><span style={validated?styles.activeBadge:styles.pendingBadge}>{validated?'Validation définitive effectuée':received?'Contrôle comptable effectué':'En attente du contrôle comptable'}</span></div>
           <p style={styles.planDescription}>Bordereau : {r.id.slice(0,8)} · Période : {r.period_from?new Date(r.period_from+'T00:00:00').toLocaleDateString('fr-FR'):'—'} au {r.period_to?new Date(r.period_to+'T00:00:00').toLocaleDateString('fr-FR'):'—'} · {r.note||'Sans observation'}</p>
+          <div style={{margin:'8px 0',padding:'10px 12px',borderRadius:8,background:'#f8fafc',border:'1px solid #e2e8f0'}}>
+            <p style={styles.planDescription}>Bordereau transmis par le percepteur : <strong>{remittanceActorName(r.submitted_by)}</strong></p>
+            {received&&<p style={styles.planDescription}>Contrôle effectué par le comptable : <strong>{remittanceActorName(received.action_by)}</strong></p>}
+            {validated&&<p style={styles.planDescription}>Validation définitive par le Chef d’établissement : <strong>{remittanceActorName(validated.action_by)}</strong></p>}
+          </div>
           {received&&<div style={{margin:'10px 0',padding:12,borderRadius:9,background:'#f8fafc',border:'1px solid #e2e8f0'}}>
             <p style={styles.planDescription}>Montant déclaré par le percepteur : <strong>{money(r.amount_declared)}</strong></p>
             <p style={styles.planDescription}>Fonds réellement reçus et confirmés par le comptable : <strong>{money(received.amount_received)}</strong></p>
