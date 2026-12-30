@@ -2035,6 +2035,7 @@ function PayrollWorkspace({ profile }) {
   const [absenceCounts,setAbsenceCounts]=useState({});
   const [children,setChildren]=useState({});
   const [dependents,setDependents]=useState([]);
+  const [dependentAmounts,setDependentAmounts]=useState({});
   const [enrolledStudents,setEnrolledStudents]=useState([]);
   const [studentFeeCharges,setStudentFeeCharges]=useState([]);
   const [studentFeePayments,setStudentFeePayments]=useState([]);
@@ -2094,6 +2095,7 @@ function PayrollWorkspace({ profile }) {
       .eq('school_uuid',profile.school_id).eq('is_active',true).order('created_at');
     if(dependentError){setError('Lecture des enfants en charge impossible : '+dependentError.message);setLoading(false);return;}
     setDependents(dependentRows||[]);
+    const amountDrafts={};(dependentRows||[]).forEach(x=>amountDrafts[String(x.id)]=x.monthly_amount_cdf===null?'':String(x.monthly_amount_cdf));setDependentAmounts(amountDrafts);
     const countByStaff={};people.forEach(x=>countByStaff[String(x.id)]=0);
     (dependentRows||[]).filter(x=>x.student_id!==null).forEach(x=>countByStaff[String(x.staff_id)]=(countByStaff[String(x.staff_id)]||0)+1);
     setChildren(countByStaff);
@@ -2291,6 +2293,18 @@ function PayrollWorkspace({ profile }) {
     if(e)setError('Suppression de l’enfant impossible : '+e.message);
     else{setNotice('Association de l’élève retirée pour les prochaines paies. Les retenues déjà enregistrées restent dans l’historique.');await load();}
   }
+  async function saveDependentAmount(item){
+    if(!canManage)return;
+    const raw=dependentAmounts[String(item.id)]??'';
+    const amount=raw===''?null:Number(raw);
+    if(amount!==null&&(!Number.isFinite(amount)||amount<=0)){setError('Le montant mensuel doit être positif ou vide pour le calcul automatique.');return;}
+    setSaving(true);setError('');setNotice('');
+    const {error:e}=await supabase.from('staff_dependents').update({monthly_amount_cdf:amount,updated_at:new Date().toISOString()})
+      .eq('id',item.id).eq('school_uuid',profile.school_id);
+    if(e)setError('Modification du montant mensuel impossible : '+e.message);
+    else{setNotice('Montant mensuel de retenue mis à jour.');await load();}
+    setSaving(false);
+  }
   async function addPrime(e){
     e.preventDefault();if(!canManage)return;
     if(!newPrime.staff_id||Number(newPrime.amount)<=0){setError('Choisissez un bénéficiaire et un montant de prime valide.');return;}
@@ -2410,7 +2424,13 @@ function PayrollWorkspace({ profile }) {
               return <div key={d.id} style={{padding:9,background:'#f8fafc',borderRadius:8}}>
                 <div style={styles.planTop}><strong>{student?.display_name||'Élève non trouvé'}</strong>{canManage&&<button type="button" disabled={saving} onClick={()=>removeStaffDependent(d)} style={styles.secondaryButton}>Retirer</button>}</div>
                 <p style={styles.planDescription}>{student?.matricule||'Sans matricule'} · {student?.class_name||'Classe non précisée'}</p>
-                <p style={styles.planDescription}>Frais annuels : {money(annual)} CDF · Retenue mensuelle : <strong>{money(monthly)} CDF</strong> · Solde estimé : {money(Math.max(0,annual-paid))} CDF</p>
+                <p style={styles.planDescription}>Frais annuels : {money(annual)} CDF · Retenue mensuelle : <strong>{money(monthly)} CDF</strong> · Solde après paiements confirmés : {money(Math.max(0,annual-paid))} CDF</p>
+                {canManage&&<div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginTop:8}}>
+                  <input type="number" min="1" step="1" style={{...styles.textInput,flex:'1 1 180px'}} value={dependentAmounts[String(d.id)]??''}
+                    onChange={e=>setDependentAmounts(v=>({...v,[String(d.id)]:e.target.value}))}
+                    placeholder="Montant mensuel personnalisé (vide = frais annuels ÷ 10)"/>
+                  <button type="button" disabled={saving} onClick={()=>saveDependentAmount(d)} style={styles.secondaryButton}>Enregistrer le montant</button>
+                </div>}
               </div>;
             })}
           </div>:<p style={styles.planDescription}>Aucun élève rattaché.</p>}
