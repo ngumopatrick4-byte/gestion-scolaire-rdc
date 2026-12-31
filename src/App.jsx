@@ -371,6 +371,110 @@ function ModernTheme() {
   ].join('\n');
   return <style>{css}</style>;
 }
+
+function UserProfileControl({ profile, onLogout }) {
+  const [open, setOpen] = useState(false);
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [photoMessage, setPhotoMessage] = useState('');
+  const fileInput = useRef(null);
+  const roleLabels = {
+    super_admin:'Super administrateur', chef_etablissement:'Chef d’établissement',
+    directeur_etudes:'Directeur des études', prefet_etudes:'Préfet des études',
+    comptable:'Comptable', percepteur:'Percepteur', charge_discipline:'Chargé de discipline',
+    enseignant:'Enseignant', eleve:'Élève', parent:'Parent / responsable',
+    promoteur:'Promoteur', institution_account:'Compte institutionnel'
+  };
+  const fullName = profile?.full_name || profile?.email || 'Utilisateur';
+  const initials = fullName.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]?.toUpperCase()).join('') || 'U';
+
+  useEffect(() => {
+    let active = true;
+    async function loadPhoto() {
+      if (!supabase || !profile?.id) return;
+      const { data, error } = await supabase.from('user_profile_photos')
+        .select('storage_path').eq('user_id', profile.id).maybeSingle();
+      if (!active || error || !data?.storage_path) return;
+      const { data: signed, error: signedError } = await supabase.storage
+        .from('profile-photos').createSignedUrl(data.storage_path, 3600);
+      if (active && !signedError && signed?.signedUrl) setPhotoUrl(signed.signedUrl);
+    }
+    loadPhoto();
+    return () => { active = false; };
+  }, [profile?.id]);
+
+  async function uploadPhoto(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setPhotoMessage('');
+    if (!['image/jpeg','image/png','image/webp'].includes(file.type)) {
+      setPhotoMessage('Format accepté : JPG, PNG ou WEBP.');
+      event.target.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setPhotoMessage('La photo ne doit pas dépasser 5 Mo.');
+      event.target.value = '';
+      return;
+    }
+    setUploading(true);
+    try {
+      const safeName = file.name.toLowerCase().replace(/[^a-z0-9.-]/g,'-').slice(-70) || 'photo';
+      const path = profile.id + '/' + Date.now() + '-' + safeName;
+      const { data: uploaded, error: uploadError } = await supabase.storage
+        .from('profile-photos').upload(path, file, { contentType:file.type, upsert:false, cacheControl:'3600' });
+      if (uploadError) throw uploadError;
+      const { error: saveError } = await supabase.from('user_profile_photos').upsert({
+        user_id:profile.id, storage_path:uploaded.path, updated_at:new Date().toISOString()
+      }, { onConflict:'user_id' });
+      if (saveError) throw saveError;
+      const { data: signed, error: signedError } = await supabase.storage
+        .from('profile-photos').createSignedUrl(uploaded.path, 3600);
+      if (signedError) throw signedError;
+      setPhotoUrl(signed.signedUrl);
+      setPhotoMessage('Photo de profil mise à jour.');
+    } catch (error) {
+      setPhotoMessage('Enregistrement impossible : ' + (error?.message || 'erreur inconnue'));
+    } finally {
+      setUploading(false);
+      event.target.value = '';
+    }
+  }
+
+  return <div style={{position:'relative',display:'flex',alignItems:'center',gap:9,flexShrink:0}}>
+    <button type="button" onClick={()=>setOpen(value=>!value)} aria-expanded={open}
+      style={{display:'flex',alignItems:'center',gap:10,border:'1px solid #dbe6f2',borderRadius:30,
+        padding:'5px 10px 5px 5px',background:'#fff',color:'#102c62',cursor:'pointer',maxWidth:'min(340px,55vw)'}}>
+      <span style={{width:44,height:44,borderRadius:'50%',overflow:'hidden',display:'grid',placeItems:'center',
+        background:'#dcecff',color:'#123b70',fontWeight:800,flexShrink:0,border:'2px solid #d9e7f7'}}>
+        {photoUrl?<img src={photoUrl} alt="Photo de profil" style={{width:'100%',height:'100%',objectFit:'cover'}}/>:initials}
+      </span>
+      <span style={{display:'flex',flexDirection:'column',alignItems:'flex-start',minWidth:0,textAlign:'left'}}>
+        <strong style={{fontSize:13,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis',maxWidth:'190px'}}>{fullName}</strong>
+        <small style={{fontSize:11,color:'#45617f'}}>{roleLabels[profile?.role] || 'Utilisateur'}</small>
+      </span>
+      <span aria-hidden="true">⌄</span>
+    </button>
+    {open && <div style={{position:'absolute',zIndex:1000,right:0,top:'calc(100% + 8px)',width:255,
+      background:'#fff',border:'1px solid #dce6f1',borderRadius:14,padding:10,
+      boxShadow:'0 14px 34px rgba(12,38,75,.2)',color:'#102c62'}}>
+      <div style={{display:'flex',alignItems:'center',gap:9,padding:'7px 6px 11px',borderBottom:'1px solid #e8eef5',marginBottom:7}}>
+        <span style={{width:42,height:42,borderRadius:'50%',overflow:'hidden',display:'grid',placeItems:'center',background:'#dcecff',fontWeight:800}}>
+          {photoUrl?<img src={photoUrl} alt="" style={{width:'100%',height:'100%',objectFit:'cover'}}/>:initials}
+        </span>
+        <span style={{minWidth:0}}><strong style={{display:'block',fontSize:12}}>{fullName}</strong><small>{roleLabels[profile?.role] || 'Utilisateur'}</small></span>
+      </div>
+      <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadPhoto} style={{display:'none'}}/>
+      <button type="button" disabled={uploading} onClick={()=>fileInput.current?.click()}
+        style={{width:'100%',textAlign:'left',border:0,borderRadius:9,padding:'10px',background:'#087bea',color:'#fff',fontWeight:700,cursor:'pointer'}}>
+        {uploading?'Envoi de la photo...':'📷  Changer ma photo'}
+      </button>
+      {photoMessage&&<p role="status" style={{fontSize:11,lineHeight:1.4,margin:'8px 4px',color:photoMessage.startsWith('Photo')?'#087a4a':'#b42318'}}>{photoMessage}</p>}
+      <button type="button" onClick={onLogout} style={{width:'100%',textAlign:'left',border:0,borderRadius:9,padding:'10px',marginTop:5,background:'#fff',color:'#b42318',fontWeight:700,cursor:'pointer'}}>↪ Déconnexion</button>
+    </div>}
+  </div>;
+}
+
 function App() {
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -1154,7 +1258,7 @@ function TeacherDashboard({ profile, onLogout }) {
     <main style={styles.adminPage}>
       <header style={styles.adminHeader}><div style={styles.headerInner}>
         <div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25}/></div><div><strong>Gestion Scolaire RDC</strong><span>Espace enseignant · {schoolName || 'Établissement'}</span></div><EducationEmblem compact/></div>
-        <button onClick={onLogout} style={styles.logoutButton}><LogOut size={17}/> Déconnexion</button>
+        <UserProfileControl profile={profile} onLogout={onLogout} />
       </div></header>
       <div style={styles.adminContent}>
         <section style={styles.welcome}><div><p style={styles.eyebrow}>ESPACE PROFESSIONNEL</p><h1 style={styles.pageHeading}>Bienvenue {fullName}</h1><p style={styles.welcomeMeta}>{schoolName || 'Votre établissement'} · {staff?.academic_grade || 'Enseignant'}</p></div><div style={styles.welcomeIcon}><BookOpen size={28}/></div></section>
@@ -1836,7 +1940,7 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
   const sorted=[...timetable].sort((a,b)=>(days[a.day]-days[b.day])||a.period_no-b.period_no);
   return (
     <main style={styles.adminPage}>
-      <header style={styles.adminHeader}><div style={styles.headerInner}><div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25}/></div><div><strong>Gestion Scolaire RDC</strong><span>Espace {viewerLabel} · {schoolName||'Établissement'}</span></div><EducationEmblem compact/></div><div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>{onBack&&<button type="button" onClick={onBack} style={styles.secondaryButton}>← Retour à mes enfants</button>}<button onClick={onLogout} style={styles.logoutButton}><LogOut size={17}/> Déconnexion</button></div></div></header>
+      <header style={styles.adminHeader}><div style={styles.headerInner}><div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25}/></div><div><strong>Gestion Scolaire RDC</strong><span>Espace {viewerLabel} · {schoolName||'Établissement'}</span></div><EducationEmblem compact/></div><div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>{onBack&&<button type="button" onClick={onBack} style={styles.secondaryButton}>← Retour à mes enfants</button>}<UserProfileControl profile={profile} onLogout={onLogout} /></div></div></header>
       <div style={styles.adminContent}>
         <section style={styles.welcome}><div><p style={styles.eyebrow}>{viewerLabel==='parent'?'SUIVI SCOLAIRE DE VOTRE ENFANT':'ESPACE PERSONNEL DE L’ÉLÈVE'}</p><h1 style={styles.pageHeading}>Bienvenue {fullName}</h1><p style={styles.welcomeMeta}>{schoolName||'Votre établissement'} · {className||'Dossier scolaire'}</p></div><div style={styles.welcomeIcon}><BookOpen size={28}/></div></section>
         {error&&<p style={styles.error}>{error}</p>}
@@ -2021,7 +2125,7 @@ function ParentDashboard({ profile, onLogout }) {
             <div style={styles.smallLogo}><Users size={24}/></div>
             <div><strong>Gestion Scolaire RDC</strong><span style={{display:'block',fontSize:12,opacity:.8}}>Espace parent / responsable</span></div>
           </div>
-          <button type="button" onClick={onLogout} style={styles.logoutButton}><LogOut size={16}/> Déconnexion</button>
+          <UserProfileControl profile={profile} onLogout={onLogout} />
         </div>
       </header>
       <div style={styles.adminContent}>
@@ -3462,7 +3566,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
     <main style={styles.adminPage}>
       <header style={styles.adminHeader}><div style={styles.headerInner}>
         <div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25} /></div><div><strong>Gestion Scolaire RDC</strong><span>Espace établissement · Mr-pen</span></div><EducationEmblem compact /></div>
-        <button onClick={onLogout} style={styles.logoutButton}><LogOut size={17} /> Déconnexion</button>
+        <UserProfileControl profile={profile} onLogout={onLogout} />
       </div></header>
       <div className="adminContent" style={styles.adminContent}>
         <section style={styles.welcome}>
@@ -4156,7 +4260,7 @@ function AdminDashboard({ profile, onLogout }) {
             <div><strong>Gestion Scolaire RDC</strong><span>Administration Mr-pen</span></div>
             <EducationEmblem compact />
           </div>
-          <button onClick={onLogout} style={styles.logoutButton}><LogOut size={17} /> Déconnexion</button>
+          <UserProfileControl profile={profile} onLogout={onLogout} />
         </div>
       </header>
 
