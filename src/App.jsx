@@ -6549,6 +6549,8 @@ function DisciplineWorkspace({ profile }) {
   const [classes, setClasses] = useState([]);
   const [assignedClassIds, setAssignedClassIds] = useState([]);
   const [incidents, setIncidents] = useState([]);
+  const [attendanceRows,setAttendanceRows] = useState([]);
+  const [abandonmentReports,setAbandonmentReports] = useState([]);
   const [convocationAcksByIncident, setConvocationAcksByIncident] = useState({});
   const [activeTab, setActiveTab] = useState('dashboard');
   const [studentId, setStudentId] = useState('');
@@ -6577,12 +6579,15 @@ function DisciplineWorkspace({ profile }) {
       supabase.from('students').select('id,matricule,nom,post_nom,prenom,classe_id').eq('school_uuid',profile.school_id).order('nom'),
       supabase.from('classes').select('id,name,level_type,grade,section,option').eq('school_uuid',profile.school_id).order('name'),
       supabase.from('discipline_incidents').select('id,student_id,class_id,reported_by,incident_date,description,severity,measure,status,direction_decision,convocation_date,convocation_time,convocation_location,convocation_status,created_at').eq('school_uuid',profile.school_id).order('created_at',{ascending:false}).limit(200),
-      supabase.from('schools').select('name').eq('school_uuid',profile.school_id).maybeSingle()
+      supabase.from('schools').select('name').eq('school_uuid',profile.school_id).maybeSingle(),
+      supabase.from('student_attendance_records').select('student_id,class_id,attendance_date,status,note').eq('school_uuid',profile.school_id).gte('attendance_date',new Date(Date.now()-90*86400000).toISOString().slice(0,10)).order('attendance_date',{ascending:false}),
+      supabase.from('student_abandonment_reports').select('*').eq('school_uuid',profile.school_id).order('created_at',{ascending:false}).limit(100)
     ]);
     if (school.data?.name) setSchoolName(school.data.name);
-    if (s.error || cl.error || inc.error) setError((s.error || cl.error || inc.error).message);
+    if (s.error || cl.error || inc.error || arguments[0]?.error) setError((s.error || cl.error || inc.error || arguments[0]?.error).message);
     else {
       setStudents(s.data || []); setClasses(cl.data || []); setIncidents(inc.data || []);
+      setAttendanceRows(arguments[0]?.data||[]); setAbandonmentReports(arguments[1]?.data||[]);
       const convocationIncidentIds = (inc.data || []).filter(row => row.measure === 'parent_meeting').map(row => row.id);
       if (convocationIncidentIds.length) {
         const {data: ackRows, error: ackError} = await supabase.from('parent_convocation_acknowledgements')
