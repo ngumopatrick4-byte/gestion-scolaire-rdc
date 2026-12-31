@@ -2974,6 +2974,78 @@ function DashboardMetricGrid({ title, metrics }) {
   </section>;
 }
 
+
+function ChefEstablishmentDashboard({profile}) {
+  const [v,setV]=useState({year:'',school:'',active:0,abandoned:0,staff:0,classes:0,options:0,due:0,paid:0,pending:0});
+  const [busy,setBusy]=useState(true),[error,setError]=useState('');
+  async function load(){
+    setBusy(true);setError('');
+    const sid=profile.school_id;
+    const [school,year,staff]=await Promise.all([
+      supabase.from('schools').select('name').eq('school_uuid',sid).maybeSingle(),
+      supabase.from('school_years').select('id,name').eq('school_uuid',sid).eq('is_current',true).order('start_date',{ascending:false}).limit(1).maybeSingle(),
+      supabase.from('staff').select('id',{count:'exact',head:true}).eq('school_uuid',sid)
+    ]);
+    const bad=[school,year,staff].find(x=>x.error);
+    if(bad){setError(bad.error.message);setBusy(false);return;}
+    if(!year.data){setError('Aucune année scolaire courante définie.');setBusy(false);return;}
+    const y=year.data.id;
+    const [classes,enrollments,charges]=await Promise.all([
+      supabase.from('classes').select('id,option').eq('school_uuid',sid).eq('school_year_id',y),
+      supabase.from('enrollments').select('status').eq('school_uuid',sid).eq('school_year_id',y).in('status',['inscrit','abandon']),
+      supabase.from('student_fee_charges').select('id,amount_due').eq('school_uuid',sid).eq('school_year_id',y)
+    ]);
+    const bad2=[classes,enrollments,charges].find(x=>x.error);
+    if(bad2){setError(bad2.error.message);setBusy(false);return;}
+    const ch=charges.data||[], ids=ch.map(x=>x.id); let payments=[];
+    if(ids.length){const p=await supabase.from('student_fee_payments').select('amount_paid,status').eq('school_uuid',sid).in('charge_id',ids);if(p.error){setError(p.error.message);setBusy(false);return;}payments=p.data||[];}
+    const e=enrollments.data||[], active=e.filter(x=>x.status==='inscrit').length, abandoned=e.filter(x=>x.status==='abandon').length;
+    setV({year:year.data.name,school:school.data?.name||'Établissement',active,abandoned,staff:staff.count||0,classes:(classes.data||[]).length,
+      options:new Set((classes.data||[]).map(x=>(x.option||'').trim()).filter(Boolean)).size,
+      due:ch.reduce((s,x)=>s+Number(x.amount_due||0),0),
+      paid:payments.filter(x=>x.status==='confirmed').reduce((s,x)=>s+Number(x.amount_paid||0),0),
+      pending:payments.filter(x=>x.status==='pending').length});
+    setBusy(false);
+  }
+  useEffect(()=>{load();},[profile.id,profile.school_id]);
+  const money=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:0})+' CDF';
+  const total=v.active+v.abandoned, balance=Math.max(0,v.due-v.paid);
+  const bar=(n,max,color)=><div className="mrpen-overview-bar-track"><span style={{width:`${max?Math.min(100,n/max*100):0}%`,background:color}}/></div>;
+  return <section style={styles.panel}>
+    <div className={styles.panelTitle}><div><h2>Tableau de bord du chef d’établissement</h2><p>{v.school} · Année scolaire {v.year||'courante'} · Consultation uniquement</p></div><button type="button" onClick={load} disabled={busy} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+    {error&&<p style={styles.error}>{error}</p>}
+    {busy?<p style={styles.muted}>Chargement des indicateurs...</p>:<>
+      <DashboardMetricGrid title="Situation scolaire" metrics={[
+        {label:'Élèves inscrits',value:total,icon:Users,tone:'#1687df'},
+        {label:'Effectif actif',value:v.active,icon:CheckCircle2,tone:'#12a76a'},
+        {label:'Abandons déclarés',value:v.abandoned,icon:XCircle,tone:'#d9485f'},
+        {label:'Personnel',value:v.staff,icon:Users,tone:'#7550d8'},
+        {label:'Classes',value:v.classes,icon:School,tone:'#ef9412'},
+        {label:'Options',value:v.options,icon:BookOpen,tone:'#0f9caa'}
+      ]}/>
+      <DashboardMetricGrid title="Situation financière" metrics={[
+        {label:'Frais attendus',value:money(v.due),icon:Wallet,tone:'#1687df'},
+        {label:'Paiements confirmés',value:money(v.paid),icon:TrendingUp,tone:'#12a76a'},
+        {label:'Reste à payer',value:money(balance),icon:Calculator,tone:'#7550d8'},
+        {label:'Versements en attente',value:v.pending,icon:Clock,tone:'#ef9412'}
+      ]}/>
+      <div className="mrpen-overview-charts">
+        <article className="mrpen-overview-chart-card"><div className="mrpen-overview-chart-heading"><div><h3>Répartition des effectifs</h3><p>Année scolaire en cours</p></div><Users size={20}/></div>
+          <div className="mrpen-overview-finance-line"><span>Effectif actif</span><strong>{v.active}</strong></div>{bar(v.active,total,'#1687df')}
+          <div className="mrpen-overview-finance-line"><span>Abandons confirmés</span><strong>{v.abandoned}</strong></div>{bar(v.abandoned,total,'#d9485f')}
+          <small>Les transferts ne sont pas comptés comme abandons. Les signalements non confirmés restent distincts.</small>
+        </article>
+        <article className="mrpen-overview-chart-card"><div className="mrpen-overview-chart-heading"><div><h3>Recouvrement des frais</h3><p>Seuls les paiements confirmés sont comptés</p></div><Wallet size={20}/></div>
+          <div className="mrpen-overview-finance-line"><span>Payé</span><strong>{money(v.paid)}</strong></div>{bar(v.paid,v.due,'#12a76a')}
+          <div className="mrpen-overview-finance-line"><span>Reste à payer</span><strong>{money(balance)}</strong></div>{bar(balance,v.due,'#ef9412')}
+          <div className="mrpen-overview-chart-foot">Taux de recouvrement : {v.due?(v.paid/v.due*100).toLocaleString('fr-FR',{maximumFractionDigits:1}):'0'} %</div>
+        </article>
+      </div>
+      <p style={styles.planDescription}>Tableau de bord sans modification de données. Pour toute opération, utilisez le menu contextuel et les rubriques autorisées.</p>
+    </>}
+  </section>;
+}
+
 function PromoterOverviewWorkspace({ profile, onNavigate }) {
   const [school,setSchool]=useState(null);
   const [stats,setStats]=useState({students:0,staff:0,classes:0,enrolled:0,due:0,paid:0,balance:0,pending:0});
@@ -3828,11 +3900,11 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
         </section>
         {error && <p style={styles.error}>{error}</p>}
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
-        {activeSection === 'menu' ? <section style={styles.panel}>
+        {activeSection === 'menu' ? <>{profile.role === 'chef_etablissement' && <ChefEstablishmentDashboard profile={profile} />}<section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>{roleWorkspace.title}</h2><p>{roleWorkspace.description}</p></div></div>
           {schoolSections.length === 0 ? <div style={styles.empty}>Aucune rubrique n’est encore activée pour votre fonction. Les accès seront ajoutés selon les responsabilités définies par la direction. Vous ne pouvez pas consulter les fonctions financières ou administratives réservées aux autres rôles.</div> : null}
-          <p style={{...styles.muted,marginTop:12}}>Utilisez le menu de navigation pour ouvrir directement la rubrique souhaitée.</p>
-        </section> : <>
+          <p style={{...styles.muted,marginTop:12}}>Utilisez le menu contextuel pour ouvrir les rubriques autorisées à votre fonction.</p>
+        </section></> : <>
         <div style={styles.sectionToolbar}><button type="button" onClick={() => setActiveSection('menu')} style={styles.secondaryButton}><ArrowLeft size={16} /> Retour au menu</button><span style={styles.sectionVisualIcon}>{React.createElement(schoolSections.find(item => item.id === activeSection)?.icon || School, {size:27, strokeWidth:2})}</span><strong>{schoolSections.find(item => item.id === activeSection)?.title}</strong><button type="button" onClick={()=>printVisibleWorkspaceReport({schoolName,title:schoolSections.find(item=>item.id===activeSection)?.title||'Rapport de travail'})} style={styles.secondaryButton}>Imprimer le rapport</button></div>
         {activeSection === 'subscription' && <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>Votre abonnement</h2><p>État de l’accès aux services.</p></div><button onClick={loadData} style={styles.secondaryButton}><RefreshCw size={16} /> Actualiser</button></div>
