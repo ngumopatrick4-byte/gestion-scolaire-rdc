@@ -2975,6 +2975,47 @@ function DashboardMetricGrid({ title, metrics }) {
 }
 
 
+function RoleHomeDashboard({profile}) {
+  const [stats,setStats]=useState({year:'',students:0,staff:0,classes:0,incidents:0,absences:0,assigned:0});
+  const [busy,setBusy]=useState(true),[error,setError]=useState('');
+  async function load(){
+    setBusy(true);setError('');
+    const sid=profile.school_id, today=new Date().toISOString().slice(0,10);
+    const [year,students,staff,classes,incidents,absences]=await Promise.all([
+      supabase.from('school_years').select('id,name').eq('school_uuid',sid).eq('is_current',true).limit(1).maybeSingle(),
+      supabase.from('enrollments').select('student_id',{count:'exact',head:true}).eq('school_uuid',sid).eq('status','inscrit'),
+      supabase.from('staff').select('id',{count:'exact',head:true}).eq('school_uuid',sid),
+      supabase.from('classes').select('id',{count:'exact',head:true}).eq('school_uuid',sid),
+      supabase.from('discipline_incidents').select('id',{count:'exact',head:true}).eq('school_uuid',sid),
+      supabase.from('student_attendance_records').select('id',{count:'exact',head:true}).eq('school_uuid',sid).eq('attendance_date',today).eq('status','absent')
+    ]);
+    const bad=[year,students,staff,classes,incidents,absences].find(x=>x.error);
+    if(bad){setError(bad.error.message);setBusy(false);return;}
+    let assigned=0;
+    if(profile.role==='enseignant'){
+      const st=await teacherStaffQuery(profile,'id');
+      if(!st.error&&st.data?.length===1){
+        const a=await supabase.from('teacher_assignments').select('class_id',{count:'exact',head:true}).eq('school_uuid',sid).eq('staff_id',st.data[0].id).eq('is_active',true);
+        if(!a.error)assigned=a.count||0;
+      }
+    }
+    setStats({year:year.data?.name||'Année courante',students:students.count||0,staff:staff.count||0,classes:classes.count||0,incidents:incidents.count||0,absences:absences.count||0,assigned});
+    setBusy(false);
+  }
+  useEffect(()=>{load();},[profile.id,profile.school_id,profile.role]);
+  const title=({directeur_etudes:'Tableau de bord pédagogique',prefet_etudes:'Tableau de bord du préfet des études',enseignant:'Tableau de bord de l’enseignant',charge_discipline:'Tableau de bord de discipline',secretaire:'Tableau de bord du secrétariat',eleve:'Mon tableau de bord',parent:'Tableau de bord parent'})[profile.role]||'Tableau de bord';
+  let metrics=[];
+  if(profile.role==='directeur_etudes'||profile.role==='prefet_etudes')metrics=[{label:'Élèves actifs',value:stats.students,icon:Users},{label:'Enseignants et personnel',value:stats.staff,icon:GraduationCap},{label:'Classes',value:stats.classes,icon:School}];
+  else if(profile.role==='enseignant')metrics=[{label:'Classes attribuées',value:stats.assigned,icon:School},{label:'Élèves actifs de l’école',value:stats.students,icon:Users}];
+  else if(profile.role==='charge_discipline')metrics=[{label:'Incidents enregistrés',value:stats.incidents,icon:ClipboardList},{label:'Absences aujourd’hui',value:stats.absences,icon:Clock},{label:'Classes de l’établissement',value:stats.classes,icon:School}];
+  else if(profile.role==='secretaire')metrics=[{label:'Élèves actifs',value:stats.students,icon:Users},{label:'Dossiers du personnel',value:stats.staff,icon:GraduationCap},{label:'Classes',value:stats.classes,icon:School}];
+  else metrics=[{label:'Élèves actifs',value:stats.students,icon:Users},{label:'Classes',value:stats.classes,icon:School}];
+  return <section style={styles.panel}><div style={styles.panelTitle}><div><h2>{title}</h2><p>Année scolaire {stats.year} · Informations de votre établissement selon vos attributions.</p></div><button type="button" style={styles.secondaryButton} onClick={load} disabled={busy}><RefreshCw size={16}/> Actualiser</button></div>
+    {error&&<p style={styles.error}>{error}</p>}{busy?<p style={styles.muted}>Chargement des indicateurs...</p>:<DashboardMetricGrid title="Vue d’ensemble" metrics={metrics.map((m,i)=>({...m,tone:['#1687df','#12a76a','#7550d8'][i]}))}/>}
+    <p style={styles.planDescription}>Les opérations et modifications restent accessibles uniquement depuis les rubriques autorisées du menu contextuel.</p>
+  </section>;
+}
+
 function SchoolCalendarWorkspace({profile}) {
   const [events,setEvents]=useState([]),[title,setTitle]=useState(''),[type,setType]=useState('vacation');
   const [from,setFrom]=useState(''),[to,setTo]=useState(''),[busy,setBusy]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
@@ -3953,7 +3994,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
         </section>
         {error && <p style={styles.error}>{error}</p>}
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
-        {activeSection === 'menu' ? <>{profile.role === 'chef_etablissement' && <ChefEstablishmentDashboard profile={profile} />}<section style={styles.panel}>
+        {activeSection === 'menu' ? <>{profile.role === 'chef_etablissement' && <ChefEstablishmentDashboard profile={profile} />}{['directeur_etudes','prefet_etudes','enseignant','charge_discipline','secretaire','eleve','parent'].includes(profile.role) && <RoleHomeDashboard profile={profile} />}{['comptable','percepteur','promoteur','institution_account'].includes(profile.role) && <PromoterOverviewWorkspace profile={profile} onNavigate={setActiveSection} />}<section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>{roleWorkspace.title}</h2><p>{roleWorkspace.description}</p></div></div>
           {schoolSections.length === 0 ? <div style={styles.empty}>Aucune rubrique n’est encore activée pour votre fonction. Les accès seront ajoutés selon les responsabilités définies par la direction. Vous ne pouvez pas consulter les fonctions financières ou administratives réservées aux autres rôles.</div> : null}
           <p style={{...styles.muted,marginTop:12}}>Utilisez le menu contextuel pour ouvrir les rubriques autorisées à votre fonction.</p>
