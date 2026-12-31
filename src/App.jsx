@@ -407,6 +407,17 @@ function ModernTheme() {
     '.mrpen-modern-surface th { background:#edf4fa; color:#244d76; font-weight:800; }',
     '.mrpen-modern-surface td, .mrpen-modern-surface th { border-color:#e4ebf2; }',
     '.mrpen-modern-surface [style*=min-height\\: 78px], .mrpen-modern-surface [style*=min-height\\: 82px] { min-height:70px !important; border-radius:14px !important; border-color:#dce7f1 !important; box-shadow:0 4px 14px rgba(25,58,91,.055) !important; }',
+    '.mrpen-overview-charts,.mrpen-overview-bottom { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0 0 20px; }',
+    '.mrpen-overview-chart-card,.mrpen-overview-quick-card,.mrpen-overview-alert-card { min-width:0;padding:18px;border:1px solid #dce7f2;border-radius:16px;background:#fff;box-shadow:0 5px 18px rgba(27,62,96,.055); }',
+    '.mrpen-overview-chart-heading { display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;color:#0870bd; } .mrpen-overview-chart-heading h3 { margin:0;color:#123b70;font-size:16px;font-weight:850; } .mrpen-overview-chart-heading p { margin:4px 0 0;color:#71849a;font-size:11px; }',
+    '.mrpen-overview-bar-row,.mrpen-overview-finance-line { display:flex;justify-content:space-between;align-items:center;gap:10px;margin:13px 0 7px;color:#36516e;font-size:12px; } .mrpen-overview-bar-row strong,.mrpen-overview-finance-line strong { color:#102d59;font-variant-numeric:tabular-nums; }',
+    '.mrpen-overview-bar-track { height:11px;overflow:hidden;border-radius:999px;background:#eaf0f6; } .mrpen-overview-bar-track span { display:block;height:100%;border-radius:999px;transition:width .25s ease; } .mrpen-overview-chart-foot { margin-top:8px;color:#75869a;font-size:10px; }',
+    '.mrpen-overview-mini-stats { display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:18px; } .mrpen-overview-mini-stats div { display:grid;gap:4px;padding:11px;border-radius:11px;background:#f3f8fd; } .mrpen-overview-mini-stats strong { color:#123b70;font-size:21px; } .mrpen-overview-mini-stats span { color:#6b7f93;font-size:11px; }',
+    '.mrpen-overview-finance-line span { display:flex;align-items:center;gap:7px; } .mrpen-overview-finance-line i { width:9px;height:9px;border-radius:50%; } .mrpen-finance-track { height:9px;margin-bottom:13px; }',
+    '.mrpen-overview-quick-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px; } .mrpen-overview-quick-grid button { display:flex;align-items:center;justify-content:flex-start;gap:8px;min-width:0;padding:12px 10px;border:1px solid #e0eaf3;border-radius:11px;background:#f7fbff;color:#1766a8;text-align:left;font-weight:750;font-size:11px;cursor:pointer; } .mrpen-overview-quick-grid button span { flex:1; } .mrpen-overview-quick-grid button:hover { background:#eaf5ff;border-color:#b6d7f2; }',
+    '.mrpen-overview-alert-row { display:flex;align-items:flex-start;gap:10px;padding:12px 0;border-top:1px solid #edf2f7; } .mrpen-overview-alert-row div { display:grid;gap:4px;min-width:0; } .mrpen-overview-alert-row strong { color:#233f60;font-size:12px; } .mrpen-overview-alert-row small { color:#77889a;font-size:10px;line-height:1.45; } .mrpen-alert-dot { flex:0 0 9px;height:9px;margin-top:4px;border-radius:50%; } .mrpen-alert-dot.amber { background:#ef9412; } .mrpen-alert-dot.blue { background:#1687df; } .mrpen-alert-dot.green { background:#12a76a; }',
+    '@media (max-width:900px) { .mrpen-overview-quick-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }',
+    '@media (max-width:760px) { .mrpen-overview-charts,.mrpen-overview-bottom { grid-template-columns:1fr;gap:12px; } .mrpen-overview-chart-card,.mrpen-overview-quick-card,.mrpen-overview-alert-card { padding:14px; } .mrpen-overview-quick-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .mrpen-overview-quick-grid button { padding:10px 8px;font-size:10px; } }',
     '.mrpen-overview-hero { margin-bottom:22px; }',
     '@media (max-width:760px) { .mrpen-overview-hero .mrpen-hero-school-mark { min-height:120px; } .mrpen-overview-hero .mrpen-hero-copy h1 { font-size:18px; } .mrpen-overview-hero .mrpen-hero-user { display:none; } }',
     '.mrpen-hero-banner { position:relative;display:grid;grid-template-columns:minmax(150px,24%) minmax(0,1fr) 110px;align-items:stretch;gap:22px;overflow:hidden;margin:0 0 22px;border:1px solid #c6dff5;border-radius:18px;background:linear-gradient(110deg,#dceeff 0%,#eef7ff 56%,#cfe7ff 100%);box-shadow:0 8px 24px rgba(22,77,132,.09);min-height:176px; }',
@@ -2917,7 +2928,7 @@ function DashboardMetricGrid({ title, metrics }) {
   </section>;
 }
 
-function PromoterOverviewWorkspace({ profile }) {
+function PromoterOverviewWorkspace({ profile, onNavigate }) {
   const [school,setSchool]=useState(null);
   const [stats,setStats]=useState({students:0,staff:0,classes:0,enrolled:0,due:0,paid:0,balance:0,pending:0});
   const [loading,setLoading]=useState(true);
@@ -2996,6 +3007,44 @@ function PromoterOverviewWorkspace({ profile }) {
         {label:'Frais attendus',value:money(stats.due),icon:Wallet,tone:'#1687df'},{label:'Total déjà payé',value:money(stats.paid),icon:TrendingUp,tone:'#12a76a'},
         {label:'Reste à payer',value:money(stats.balance),icon:Calculator,tone:'#7550d8'},{label:'Versements en attente',value:stats.pending,icon:Clock,tone:'#ef9412'}
       ]}/>
+      <section className="mrpen-overview-charts">
+        <article className="mrpen-overview-chart-card">
+          <div className="mrpen-overview-chart-heading"><div><h3>Répartition des effectifs</h3><p>Situation actuelle de l’établissement</p></div><Users size={20}/></div>
+          <div className="mrpen-overview-bar-row"><span>Élèves inscrits</span><strong>{stats.enrolled}</strong></div>
+          <div className="mrpen-overview-bar-track"><span style={{width:`${stats.students ? Math.min(100,stats.enrolled/stats.students*100) : 0}%`,background:'#1687df'}}/></div>
+          <div className="mrpen-overview-chart-foot">{stats.students} dossier(s) élève(s) enregistré(s)</div>
+          <div className="mrpen-overview-mini-stats"><div><strong>{stats.staff}</strong><span>Personnel</span></div><div><strong>{stats.classes}</strong><span>Classes</span></div></div>
+        </article>
+        <article className="mrpen-overview-chart-card">
+          <div className="mrpen-overview-chart-heading"><div><h3>Situation des frais scolaires</h3><p>Frais enregistrés et paiements confirmés</p></div><Wallet size={20}/></div>
+          <div className="mrpen-overview-finance-line"><span><i style={{background:'#12a76a'}}/>Payé</span><strong>{money(stats.paid)}</strong></div>
+          <div className="mrpen-overview-bar-track mrpen-finance-track"><span style={{width:`${stats.due ? Math.min(100,stats.paid/stats.due*100) : 0}%`,background:'#12a76a'}}/></div>
+          <div className="mrpen-overview-finance-line"><span><i style={{background:'#ef9412'}}/>Reste à payer</span><strong>{money(stats.balance)}</strong></div>
+          <div className="mrpen-overview-bar-track mrpen-finance-track"><span style={{width:`${stats.due ? Math.min(100,stats.balance/stats.due*100) : 0}%`,background:'#ef9412'}}/></div>
+          <div className="mrpen-overview-chart-foot">Taux de recouvrement : {stats.due ? (stats.paid/stats.due*100).toLocaleString('fr-FR',{maximumFractionDigits:1}) : '0'} %</div>
+        </article>
+      </section>
+      <section className="mrpen-overview-bottom">
+        <article className="mrpen-overview-quick-card">
+          <div className="mrpen-overview-chart-heading"><div><h3>Raccourcis rapides</h3><p>Accès aux rubriques autorisées</p></div><LayoutGrid size={20}/></div>
+          <div className="mrpen-overview-quick-grid">
+            {[
+              {id:'students',label:'Gestion des élèves',icon:Users,roles:['chef_etablissement','directeur_etudes','prefet_etudes']},
+              {id:'personnel',label:'Personnel',icon:ClipboardList,roles:['chef_etablissement','directeur_etudes','prefet_etudes']},
+              {id:'school_finance',label:'Comptabilité scolaire',icon:Wallet,roles:['chef_etablissement','comptable','percepteur','prefet_etudes']},
+              {id:'payroll',label:'Gestion de la paie',icon:Calculator,roles:['chef_etablissement','comptable','prefet_etudes']},
+              {id:'academics',label:'Classes et années',icon:School,roles:['chef_etablissement','directeur_etudes','prefet_etudes']},
+              {id:'parents',label:'Parents et responsables',icon:Users,roles:['chef_etablissement','directeur_etudes','prefet_etudes']}
+            ].filter(item=>item.roles.includes(profile.role)).map(item=>{const Icon=item.icon;return <button key={item.id} type="button" onClick={()=>onNavigate?.(item.id)}><Icon size={21}/><span>{item.label}</span><ArrowLeft size={14}/></button>;})}
+          </div>
+        </article>
+        <article className="mrpen-overview-alert-card">
+          <div className="mrpen-overview-chart-heading"><div><h3>Points à suivre</h3><p>Indicateurs nécessitant une attention</p></div><Bell size={20}/></div>
+          <div className="mrpen-overview-alert-row"><span className="mrpen-alert-dot amber"/><div><strong>{stats.pending} versement(s) en attente</strong><small>À vérifier dans l’espace financier autorisé.</small></div></div>
+          <div className="mrpen-overview-alert-row"><span className="mrpen-alert-dot blue"/><div><strong>{money(stats.balance)} de frais restant à payer</strong><small>Montant calculé sur les frais enregistrés et paiements confirmés.</small></div></div>
+          <div className="mrpen-overview-alert-row"><span className="mrpen-alert-dot green"/><div><strong>{stats.enrolled} élève(s) inscrit(s)</strong><small>Effectif actuel enregistré dans l’établissement.</small></div></div>
+        </article>
+      </section>
       <p style={styles.planDescription}>Les recettes affichées correspondent uniquement aux versements confirmés. Le reste à payer est calculé sur les frais enregistrés moins les paiements confirmés. Les versements en attente ne sont pas comptabilisés comme argent reçu. Cet aperçu ne permet pas d’enregistrer les encaissements.</p>
       <button type="button" onClick={loadOverview} style={styles.secondaryButton}>Actualiser les indicateurs</button>
     </>}
@@ -3812,7 +3861,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
         {activeSection === 'bulletins' && ['directeur_etudes','chef_etablissement'].includes(profile.role) && <BulletinWorkspace profile={profile} />}
         {activeSection === 'service_book' && canViewServiceBook && <TeacherServiceBook profile={profile} />}
         {activeSection === 'pedagogical_docs' && canReviewPedagogicalDocs && <PedagogicalDocumentsWorkspace profile={profile} />}
-        {activeSection === 'promoter_overview' && ['promoteur','chef_etablissement','percepteur','comptable','institution_account'].includes(profile.role) && <PromoterOverviewWorkspace profile={profile} />}
+        {activeSection === 'promoter_overview' && ['promoteur','chef_etablissement','percepteur','comptable','institution_account'].includes(profile.role) && <PromoterOverviewWorkspace profile={profile} onNavigate={setActiveSection} />}
         {activeSection === 'school_finance' && canViewSchoolFinance && <SchoolFinanceWorkspace profile={profile} />}
         {activeSection === 'payroll' && canViewPayroll && <PayrollWorkspace profile={profile} />}
         {activeSection === 'school_settings' && canManageTeam && <SchoolTypeSettings profile={profile} />}
