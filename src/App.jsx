@@ -527,17 +527,23 @@ function UserProfileControl({ profile, onLogout }) {
 
   useEffect(() => {
     let active = true;
-    async function loadPhoto() {
+    let storagePath = '';
+    async function refreshPhoto() {
       if (!supabase || !profile?.id) return;
-      const { data, error } = await supabase.from('user_profile_photos')
-        .select('storage_path').eq('user_id', profile.id).maybeSingle();
-      if (!active || error || !data?.storage_path) return;
+      if (!storagePath) {
+        const { data, error } = await supabase.from('user_profile_photos')
+          .select('storage_path').eq('user_id', profile.id).maybeSingle();
+        if (!active || error || !data?.storage_path) return;
+        storagePath = data.storage_path;
+      }
       const { data: signed, error: signedError } = await supabase.storage
-        .from('profile-photos').createSignedUrl(data.storage_path, 3600);
+        .from('profile-photos').createSignedUrl(storagePath, 3600);
       if (active && !signedError && signed?.signedUrl) setPhotoUrl(signed.signedUrl);
     }
-    loadPhoto();
-    return () => { active = false; };
+    refreshPhoto();
+    // Renouveler avant l'expiration de l'URL signée (valable une heure).
+    const refreshTimer = setInterval(refreshPhoto, 50 * 60 * 1000);
+    return () => { active = false; clearInterval(refreshTimer); };
   }, [profile?.id]);
 
   async function uploadPhoto(event) {
