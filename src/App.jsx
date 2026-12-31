@@ -3117,30 +3117,45 @@ function ChefEstablishmentDashboard({profile}) {
     <div style={styles.panelTitle}><div><h2>Tableau de bord du chef d’établissement</h2><p>{v.school} · Année scolaire {v.year||'courante'} · Consultation uniquement</p></div><button type="button" onClick={load} disabled={busy} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
     {error&&<p style={styles.error}>{error}</p>}
     {busy?<p style={styles.muted}>Chargement des indicateurs...</p>:<>
-      <DashboardMetricGrid title="Situation scolaire" metrics={[
-        {label:'Élèves inscrits',value:total,icon:Users,tone:'#1687df'},
-        {label:'Effectif actif',value:v.active,icon:CheckCircle2,tone:'#12a76a'},
-        {label:'Abandons déclarés',value:v.abandoned,icon:XCircle,tone:'#d9485f'},
-        {label:'Personnel',value:v.staff,icon:Users,tone:'#7550d8'},
-        {label:'Classes',value:v.classes,icon:School,tone:'#ef9412'},
-        {label:'Options',value:v.options,icon:BookOpen,tone:'#0f9caa'}
-      ]}/>
-      <DashboardMetricGrid title="Situation financière" metrics={[
-        {label:'Frais attendus',value:money(v.due),icon:Wallet,tone:'#1687df'},
-        {label:'Paiements confirmés',value:money(v.paid),icon:TrendingUp,tone:'#12a76a'},
-        {label:'Reste à payer',value:money(balance),icon:Calculator,tone:'#7550d8'},
-        {label:'Versements en attente',value:v.pending,icon:Clock,tone:'#ef9412'}
-      ]}/>
-      <div className="mrpen-overview-charts">
-        <article className="mrpen-overview-chart-card"><div className="mrpen-overview-chart-heading"><div><h3>Répartition des effectifs</h3><p>Année scolaire en cours</p></div><Users size={20}/></div>
-          <div className="mrpen-overview-finance-line"><span>Effectif actif</span><strong>{v.active}</strong></div>{bar(v.active,total,'#1687df')}
-          <div className="mrpen-overview-finance-line"><span>Abandons confirmés</span><strong>{v.abandoned}</strong></div>{bar(v.abandoned,total,'#d9485f')}
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,300px),1fr))',gap:16,margin:'8px 0 20px'}}>
+        <article className="mrpen-overview-chart-card" style={{padding:18}}>
+          <div className="mrpen-overview-chart-heading"><div><h3>Répartition des élèves</h3><p>Effectif de l’année scolaire</p></div><Users size={20}/></div>
+          <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:22,flexWrap:'wrap',padding:'12px 0'}}>
+            <div style={{width:154,height:154,borderRadius:'50%',background:`conic-gradient(#1687df 0% ${total?v.active/total*100:0}%, #d9485f ${total?v.active/total*100:0}% 100%)`,display:'grid',placeItems:'center',position:'relative'}}>
+              <div style={{width:104,height:104,borderRadius:'50%',background:'#fff',display:'grid',placeItems:'center',alignContent:'center',boxShadow:'inset 0 0 0 1px #e5edf5'}}>
+                <strong style={{fontSize:29,color:'#123b70',lineHeight:1.1}}>{total}</strong><span style={{fontSize:10,color:'#64748b'}}>ÉLÈVES</span>
+              </div>
+            </div>
+            <div style={{display:'grid',gap:13,minWidth:130}}>
+              <div><span style={{display:'inline-block;width:10,height:10,borderRadius:3,background:'#1687df',marginRight:7}}/><strong>{v.active}</strong><div style={{fontSize:12,color:'#64748b'}}>Actifs</div></div>
+              <div><span style={{display:'inline-block',width:10,height:10,borderRadius:3,background:'#d9485f',marginRight:7}}/><strong>{v.abandoned}</strong><div style={{fontSize:12,color:'#64748b'}}>Abandons déclarés</div></div>
+            </div>
+          </div>
           <small>Les transferts ne sont pas comptés comme abandons. Les signalements non confirmés restent distincts.</small>
         </article>
-        <article className="mrpen-overview-chart-card"><div className="mrpen-overview-chart-heading"><div><h3>Recouvrement des frais</h3><p>Seuls les paiements confirmés sont comptés</p></div><Wallet size={20}/></div>
-          <div className="mrpen-overview-finance-line"><span>Payé</span><strong>{money(v.paid)}</strong></div>{bar(v.paid,v.due,'#12a76a')}
-          <div className="mrpen-overview-finance-line"><span>Reste à payer</span><strong>{money(balance)}</strong></div>{bar(balance,v.due,'#ef9412')}
-          <div className="mrpen-overview-chart-foot">Taux de recouvrement : {v.due?(v.paid/v.due*100).toLocaleString('fr-FR',{maximumFractionDigits:1}):'0'} %</div>
+        <article className="mrpen-overview-chart-card" style={{padding:18}}>
+          <div className="mrpen-overview-chart-heading"><div><h3>Indicateurs de l’établissement</h3><p>Comparaison des volumes enregistrés</p></div><School size={20}/></div>
+          <div style={{height:190,display:'flex',alignItems:'end',justifyContent:'space-around',gap:10,padding:'18px 4px 0',borderBottom:'1px solid #dbe5ef'}}>
+            {[{label:'Personnel',value:v.staff,color:'#7550d8'},{label:'Classes',value:v.classes,color:'#ef9412'},{label:'Options',value:v.options,color:'#0f9caa'}].map(item=><div key={item.label} style={{height:'100%',flex:1,display:'flex',flexDirection:'column',justifyContent:'end',alignItems:'center',gap:7}}>
+              <strong style={{fontSize:15,color:'#173b63'}}>{item.value}</strong><div style={{width:'min(48px,70%)',height:`${Math.max(4,item.value/Math.max(1,v.staff,v.classes,v.options)*125)}px`,background:item.color,borderRadius:'8px 8px 2px 2px'}}/><span style={{fontSize:11,color:'#64748b',textAlign:'center'}}>{item.label}</span>
+            </div>)}
+          </div>
+        </article>
+        <article className="mrpen-overview-chart-card" style={{padding:18}}>
+          <div className="mrpen-overview-chart-heading"><div><h3>Recouvrement des frais</h3><p>Comparaison des montants en CDF</p></div><Wallet size={20}/></div>
+          <div style={{display:'flex',alignItems:'center',gap:20,flexWrap:'wrap',padding:'16px 0'}}>
+            <div style={{width:142,height:142,borderRadius:'50%',background:`conic-gradient(#12a76a 0% ${v.due?Math.min(100,v.paid/v.due*100):0}%, #f0a12e ${v.due?Math.min(100,v.paid/v.due*100):0}% 100%)`,display:'grid',placeItems:'center',flexShrink:0}}>
+              <div style={{width:96,height:96,borderRadius:'50%',background:'#fff',display:'grid',placeItems:'center',alignContent:'center'}}>
+                <strong style={{fontSize:22,color:'#123b70'}}>{v.due?(v.paid/v.due*100).toLocaleString('fr-FR',{maximumFractionDigits:1}):'0'}%</strong><span style={{fontSize:10,color:'#64748b'}}>RECOUVRÉ</span>
+              </div>
+            </div>
+            <div style={{flex:1,minWidth:145,display:'grid',gap:12}}>
+              <div><strong style={{color:'#087b52'}}>{money(v.paid)}</strong><div style={{fontSize:12,color:'#64748b'}}>Paiements confirmés</div></div>
+              <div><strong style={{color:'#b66a08'}}>{money(balance)}</strong><div style={{fontSize:12,color:'#64748b'}}>Reste à payer</div></div>
+              <div><strong>{money(v.due)}</strong><div style={{fontSize:12,color:'#64748b'}}>Frais attendus</div></div>
+            </div>
+          </div>
+          <div style={{fontSize:12,color:'#64748b',borderTop:'1px solid #e8eef5',paddingTop:10}}>Versements en attente de validation : <strong style={{color:'#173b63'}}>{v.pending}</strong></div>
         </article>
       </div>
       <p style={styles.planDescription}>Tableau de bord sans modification de données. Pour toute opération, utilisez le menu contextuel et les rubriques autorisées.</p>
