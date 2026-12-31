@@ -505,6 +505,8 @@ function ModernTheme() {
     '.mrpen-modern-surface .panel tbody tr:hover { background:#f0f7ff; }',
     '.mrpen-modern-surface .panel form { display:block; }',
     '.mrpen-modern-surface .primaryButton,.mrpen-modern-surface .secondaryButton { min-height:42px; }',
+    '.mrpen-modern-surface button:focus-visible,.mrpen-modern-surface input:focus-visible,.mrpen-modern-surface select:focus-visible,.mrpen-modern-surface textarea:focus-visible { outline:3px solid #60a5fa;outline-offset:2px; } .mrpen-modern-surface button:disabled { opacity:.58;cursor:not-allowed;filter:saturate(.65); }',
+    '@media (prefers-reduced-motion:reduce) { .mrpen-modern-surface *, .mrpen-modern-surface *:before, .mrpen-modern-surface *:after { scroll-behavior:auto !important;animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important; } }',
     '.mrpen-modern-surface .empty { border:1px dashed #cfdeed;border-radius:12px;background:#f8fbff;color:#71849a;line-height:1.55; }',
     '.mrpen-modern-surface .planCard { border-color:#e0e9f3;box-shadow:0 4px 14px rgba(20,55,90,.045); }',
     '@media (max-width:640px) { .mrpen-modern-surface { overflow-x:hidden; } .mrpen-modern-surface section { padding-left:14px !important; padding-right:14px !important; } .mrpen-modern-surface h1 { font-size:clamp(22px,6vw,29px) !important; } .mrpen-modern-surface h2 { font-size:clamp(18px,5vw,23px) !important; } .mrpen-modern-surface table { display:block;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch; } .mrpen-modern-surface .panelTitle { align-items:flex-start;flex-wrap:wrap; } .mrpen-modern-surface .panelTitle > button { max-width:100%; } .mrpen-modern-surface [style*=grid-template-columns] { min-width:0; } }'
