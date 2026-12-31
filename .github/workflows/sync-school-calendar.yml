@@ -52,7 +52,7 @@ jobs:
           for link in parser.links:
               href=html.unescape(link["href"])
               decoded=html.unescape(href).replace("%20"," ").replace("%E2%80%93","–").replace("–","-").replace("—","-")
-              decoded=re.sub(r"\\s*-\\s*","-",decoded)
+              decoded=re.sub(r"\s*-\s*","-",decoded)
               if ".pdf" in href.lower() and "calendrier" in decoded.lower() and expected in decoded:
                   candidates.append(urljoin(page,href))
           if not candidates:
