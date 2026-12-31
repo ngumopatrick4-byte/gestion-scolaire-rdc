@@ -406,6 +406,19 @@ function ModernTheme() {
     '.mrpen-modern-surface th { background:#edf4fa; color:#244d76; font-weight:800; }',
     '.mrpen-modern-surface td, .mrpen-modern-surface th { border-color:#e4ebf2; }',
     '.mrpen-modern-surface [style*=min-height\\: 78px], .mrpen-modern-surface [style*=min-height\\: 82px] { min-height:70px !important; border-radius:14px !important; border-color:#dce7f1 !important; box-shadow:0 4px 14px rgba(25,58,91,.055) !important; }',
+    '.mrpen-hero-banner { position:relative;display:grid;grid-template-columns:minmax(150px,24%) minmax(0,1fr) 110px;align-items:stretch;gap:22px;overflow:hidden;margin:0 0 22px;border:1px solid #c6dff5;border-radius:18px;background:linear-gradient(110deg,#dceeff 0%,#eef7ff 56%,#cfe7ff 100%);box-shadow:0 8px 24px rgba(22,77,132,.09);min-height:176px; }',
+    '.mrpen-hero-school-mark { min-height:176px;display:grid;place-items:center;padding:16px;background:linear-gradient(145deg,#d1e8fb,#a9d0f0); }',
+    '.mrpen-hero-school-mark img { display:block;width:100%;height:100%;max-height:190px;object-fit:contain;border-radius:12px; }',
+    '.mrpen-hero-logo-placeholder { width:100%;height:100%;min-height:130px;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#0c4b91,#087acb);border-radius:12px; }',
+    '.mrpen-hero-copy { min-width:0;align-self:center;padding:20px 0; }',
+    '.mrpen-hero-eyebrow { display:block;margin-bottom:8px;color:#15518c;font-size:11px;font-weight:850;letter-spacing:.09em; }',
+    '.mrpen-hero-copy h1 { margin:0;color:#073b83;font-size:clamp(21px,2.4vw,32px);line-height:1.15;font-weight:850; }',
+    '.mrpen-hero-school-name { display:inline-flex;margin-top:12px;padding:8px 17px;border-radius:999px;background:#0755a5;color:#fff;font-size:clamp(14px,1.4vw,18px); }',
+    '.mrpen-hero-copy p { margin:10px 0 0;color:#143f70;font-size:14px;font-weight:650;font-style:italic; }',
+    '.mrpen-hero-user { display:block;margin-top:9px;color:#486b8e;font-size:11px; }',
+    '.mrpen-hero-switch { display:block;margin-top:10px;color:#173f6d;font-size:12px;font-weight:750; } .mrpen-hero-switch select { display:block;margin-top:4px;max-width:100%;padding:8px 10px;border:1px solid #b8d1e8;border-radius:8px;background:#fff; }',
+    '.mrpen-hero-flag { align-self:center;justify-self:center;width:88px;height:64px;display:grid;place-items:start end;padding:6px 9px;background:linear-gradient(150deg,transparent 0 42%,#f6d21a 42% 47%,#d9272e 47% 57%,#f6d21a 57% 62%,transparent 62%),#0785d1;clip-path:polygon(0 0,100% 0,100% 100%,0 100%);border-radius:8px;transform:skewY(-4deg); } .mrpen-hero-flag span { color:#f6d21a;font-size:21px;line-height:1; }',
+    '@media (max-width:760px) { .mrpen-hero-banner { grid-template-columns:82px minmax(0,1fr);gap:12px;min-height:132px;border-radius:13px; } .mrpen-hero-school-mark { min-height:132px;padding:8px; } .mrpen-hero-logo-placeholder { min-height:100px; } .mrpen-hero-copy { padding:13px 12px 13px 0; } .mrpen-hero-copy h1 { font-size:19px; } .mrpen-hero-copy p { font-size:12px;margin-top:7px; } .mrpen-hero-school-name { margin-top:8px;padding:6px 11px;font-size:13px; } .mrpen-hero-flag { display:none; } }',
     '.mrpen-workspace-layout { display:grid !important; grid-template-columns:246px minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); align-items:start; min-height:100vh; }',
     '.mrpen-workspace-sidebar { grid-column:1;grid-row:1 / span 2;position:sticky;top:0;height:100vh;min-height:100vh;overflow-y:auto;display:flex;flex-direction:column;padding:18px 12px 16px;color:#fff;background:linear-gradient(180deg,#073b83 0%,#052f70 100%);box-shadow:4px 0 18px rgba(3,35,82,.13);z-index:5; }',
     '.mrpen-sidebar-brand { display:flex;flex-direction:column;align-items:center;gap:5px;padding:4px 6px 22px;text-align:center;border-bottom:1px solid rgba(255,255,255,.18); }',
@@ -3572,6 +3585,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
   const [activeSection, setActiveSection] = useState('menu');
   const [planView, setPlanView] = useState('offers');
   const [schoolName, setSchoolName] = useState('');
+  const [schoolLogoUrl, setSchoolLogoUrl] = useState('');
   const canPay = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
   const canViewSchoolFinance = ['chef_etablissement', 'prefet_etudes', 'comptable', 'percepteur', 'promoteur', 'institution_account'].includes(profile.role);
   const canViewSubscription = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
@@ -3643,8 +3657,8 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
 
   useEffect(() => { loadData(); }, []);
   useEffect(() => {
-    supabase.from('schools').select('name').eq('school_uuid', profile.school_id).maybeSingle()
-      .then(({ data }) => { if (data?.name) setSchoolName(data.name); });
+    supabase.from('schools').select('name,logo_url').eq('school_uuid', profile.school_id).maybeSingle()
+      .then(({ data }) => { if (data?.name) setSchoolName(data.name); setSchoolLogoUrl(data?.logo_url || ''); });
   }, [profile.school_id]);
 
   async function submitPayment(e) {
@@ -3683,14 +3697,19 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
         <UserProfileControl profile={profile} onLogout={onLogout} />
       </div></header>
       <div className="adminContent" style={styles.adminContent}>
-        <section style={styles.welcome}>
-          <div style={{minWidth:0}}>
-            <p style={styles.eyebrow}>ESPACE DE L’ÉTABLISSEMENT</p>
-            <h1 style={styles.pageHeading}>{currentSectionTitle}</h1>
-            <p style={styles.welcomeMeta}>{schoolName || 'Votre établissement'} <span style={styles.metaDot}>•</span> Bienvenue {profile.full_name || profile.email}</p>
-            {profile.role === 'promoteur' && availableWorkspaces.length > 1 && <label style={{display:'block',marginTop:10,fontSize:13,fontWeight:700}}>Structure active<select value={profile.school_id} onChange={event => { onSwitchSchool(event.target.value); setActiveSection('menu'); setError(''); setNotice('Espace de travail changé.'); }} style={{display:'block',marginTop:5,padding:'9px 12px',borderRadius:8,border:'1px solid #cbd5e1',background:'#fff',maxWidth:'100%'}}>{availableWorkspaces.map(item => <option key={item.school_uuid} value={item.school_uuid}>{item.name} · {item.school_type}</option>)}</select></label>}
+        <section className="mrpen-hero-banner">
+          <div className="mrpen-hero-school-mark">
+            {schoolLogoUrl ? <img src={schoolLogoUrl} alt={`Logo de ${schoolName || 'l’établissement'}`} /> : <div className="mrpen-hero-logo-placeholder"><School size={36}/></div>}
           </div>
-          <div style={styles.welcomeIcon}><School size={30} /></div>
+          <div className="mrpen-hero-copy">
+            <span className="mrpen-hero-eyebrow">ESPACE DE L’ÉTABLISSEMENT</span>
+            <h1>{currentSectionTitle === 'Tableau de bord' ? 'Bienvenue dans votre espace d’établissement !' : currentSectionTitle}</h1>
+            <strong className="mrpen-hero-school-name">{schoolName || 'Votre établissement'}</strong>
+            <p>Ensemble pour une éducation de qualité</p>
+            {profile.role === 'promoteur' && availableWorkspaces.length > 1 && <label className="mrpen-hero-switch">Structure active<select value={profile.school_id} onChange={event => { onSwitchSchool(event.target.value); setActiveSection('menu'); setError(''); setNotice('Espace de travail changé.'); }}>{availableWorkspaces.map(item => <option key={item.school_uuid} value={item.school_uuid}>{item.name} · {item.school_type}</option>)}</select></label>}
+            <span className="mrpen-hero-user">Connecté : {profile.full_name || profile.email}</span>
+          </div>
+          <div className="mrpen-hero-flag" aria-label="Drapeau de la République démocratique du Congo"><span>★</span></div>
         </section>
         {error && <p style={styles.error}>{error}</p>}
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
