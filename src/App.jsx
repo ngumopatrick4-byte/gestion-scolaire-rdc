@@ -135,6 +135,7 @@ function ConversationCenter({ profile }) {
   const [messages, setMessages] = useState([]);
   const [people, setPeople] = useState([]);
   const [students, setStudents] = useState([]);
+  const [directoryLoading, setDirectoryLoading] = useState(false);
   const [recipientId, setRecipientId] = useState('');
   const [studentId, setStudentId] = useState('');
   const [subject, setSubject] = useState('');
@@ -164,50 +165,64 @@ function ConversationCenter({ profile }) {
   }
 
   async function loadDirectory() {
-    if (!profile?.school_id) return;
-    if (isParent) {
-      const {data: links, error: linkError} = await supabase.from('student_guardians')
-        .select('student_id').eq('profile_id', profile.id).eq('school_uuid', profile.school_id);
-      if (linkError) throw linkError;
-      const ids = [...new Set((links || []).map(x => x.student_id))];
-      if (ids.length) {
-        const {data: rows, error: studentError} = await supabase.from('students')
-          .select('id,nom,post_nom,prenom').eq('school_uuid', profile.school_id).in('id', ids);
-        if (studentError) throw studentError;
-        setStudents(rows || []);
+    if (!supabase || !profile?.school_id || !profile?.id) return;
+    setDirectoryLoading(true);
+    setError('');
+    try {
+      if (isParent) {
+        const {data: links, error: linkError} = await supabase.from('student_guardians')
+          .select('student_id').eq('profile_id', profile.id).eq('school_uuid', profile.school_id);
+        if (linkError) throw linkError;
+        const ids = [...new Set((links || []).map(x => x.student_id))];
+        let linkedStudents = [];
+        if (ids.length) {
+          const {data: rows, error: studentError} = await supabase.from('students')
+            .select('id,nom,post_nom,prenom').eq('school_uuid', profile.school_id).in('id', ids);
+          if (studentError) throw studentError;
+          linkedStudents = rows || [];
+        }
+        const {data: dirs, error: dirError} = await supabase.from('Profiles')
+          .select('id,full_name,role').eq('school_id', profile.school_id).eq('is_active', true)
+          .in('role', ['chef_etablissement','directeur_etudes','prefet_etudes']);
+        if (dirError) throw dirError;
+        const directionPeople = (dirs || []).map(x => ({id:x.id, name:x.full_name || accountRoleLabel(x.role), role:x.role}));
+        setStudents(linkedStudents);
+        setPeople(directionPeople);
+        if (directionPeople.length === 1) setRecipientId(directionPeople[0].id);
+      } else if (isStudent) {
+        const {data: account, error: accountError} = await supabase.from('student_accounts')
+          .select('student_id').eq('profile_id', profile.id).eq('school_uuid', profile.school_id).maybeSingle();
+        if (accountError) throw accountError;
+        if (!account) { setPeople([]); return; }
+        setStudentId(String(account.student_id));
+        const {data: enrollments, error: enrollError} = await supabase.from('enrollments')
+          .select('class_id').eq('student_id', account.student_id).eq('school_uuid', profile.school_id)
+          .in('status', ['inscrit','active']);
+        if (enrollError) throw enrollError;
+        const classIds = [...new Set((enrollments || []).map(x => x.class_id))];
+        if (!classIds.length) { setPeople([]); return; }
+        const {data: assignments, error: assignError} = await supabase.from('teacher_assignments')
+          .select('staff_id').eq('school_uuid', profile.school_id).eq('is_active', true).in('class_id', classIds);
+        if (assignError) throw assignError;
+        const staffIds = [...new Set((assignments || []).map(x => x.staff_id))];
+        if (!staffIds.length) { setPeople([]); return; }
+        const {data: staffRows, error: staffError} = await supabase.from('staff')
+          .select('id,profile_id,nom,post_nom,prenom').eq('school_uuid', profile.school_id)
+          .eq('statut','actif').in('id', staffIds);
+        if (staffError) throw staffError;
+        const profileIds = [...new Set((staffRows || []).map(x => x.profile_id).filter(Boolean))];
+        if (!profileIds.length) { setPeople([]); return; }
+        const {data: teacherProfiles, error: teacherError} = await supabase.from('Profiles')
+          .select('id,full_name,role').in('id', profileIds).eq('role','enseignant').eq('is_active',true);
+        if (teacherError) throw teacherError;
+        setPeople((teacherProfiles || []).map(x => ({id:x.id,name:x.full_name || 'Enseignant',role:x.role})));
       }
-      const {data: dirs, error: dirError} = await supabase.from('Profiles')
-        .select('id,full_name,role').eq('school_id', profile.school_id).eq('is_active', true)
-        .in('role', ['chef_etablissement','directeur_etudes','prefet_etudes']);
-      if (dirError) throw dirError;
-      setPeople((dirs || []).map(x => ({id:x.id, name:x.full_name || accountRoleLabel(x.role), role:x.role})));
-    } else if (isStudent) {
-      const {data: account, error: accountError} = await supabase.from('student_accounts')
-        .select('student_id').eq('profile_id', profile.id).eq('school_uuid', profile.school_id).maybeSingle();
-      if (accountError) throw accountError;
-      if (!account) { setPeople([]); return; }
-      setStudentId(String(account.student_id));
-      const {data: enrollments, error: enrollError} = await supabase.from('enrollments')
-        .select('class_id').eq('student_id', account.student_id).eq('school_uuid', profile.school_id)
-        .in('status', ['inscrit','active']);
-      if (enrollError) throw enrollError;
-      const classIds = [...new Set((enrollments || []).map(x => x.class_id))];
-      if (!classIds.length) { setPeople([]); return; }
-      const {data: assignments, error: assignError} = await supabase.from('teacher_assignments')
-        .select('staff_id').eq('school_uuid', profile.school_id).eq('is_active', true).in('class_id', classIds);
-      if (assignError) throw assignError;
-      const staffIds = [...new Set((assignments || []).map(x => x.staff_id))];
-      if (!staffIds.length) { setPeople([]); return; }
-      const {data: staffRows, error: staffError} = await supabase.from('staff')
-        .select('id,profile_id,nom,post_nom,prenom').eq('school_uuid', profile.school_id)
-        .eq('statut','actif').in('id', staffIds);
-      if (staffError) throw staffError;
-      const profileIds = [...new Set((staffRows || []).map(x => x.profile_id).filter(Boolean))];
-      if (!profileIds.length) { setPeople([]); return; }
-      const {data: teacherProfiles, error: teacherError} = await supabase.from('Profiles')
-        .select('id,full_name,role').in('id', profileIds).eq('role','enseignant').eq('is_active',true);
-      if (teacherError) throw teacherError;
-      setPeople((teacherProfiles || []).map(x => ({id:x.id,name:x.full_name || 'Enseignant',role:x.role})));
+    } catch (e) {
+      setError(e.message || 'Impossible de charger les destinataires.');
+      setStudents([]);
+      setPeople([]);
+    } finally {
+      setDirectoryLoading(false);
     }
   }
 
@@ -292,7 +307,7 @@ function ConversationCenter({ profile }) {
         {error && <div style={{padding:9,color:'#b42318',fontSize:12,background:'#fff1f0'}}>{error}</div>}
         {notice && <div style={{padding:8,color:'#067647',fontSize:12}}>{notice}</div>}
         <div style={{display:'flex',flex:1,minHeight:0}}>
-          <aside style={{width:selected?'38%':'100%',overflowY:'auto',borderRight:'1px solid #e5eaf0'}}>
+          {!creating && <aside style={{width:selected?'38%':'100%',overflowY:'auto',borderRight:'1px solid #e5eaf0'}}>
             {(isParent || isStudent) && <button onClick={()=>{setCreating(true);setSelected(null);setMessages([]);setBody('');}} style={{width:'100%',padding:11,border:0,background:'#eaf2fb',color:'#123b68',fontWeight:700}}>+ Nouveau message</button>}
             {threads.map(t=><button key={t.id} onClick={()=>loadMessages(t)} style={{display:'block',width:'100%',textAlign:'left',padding:10,border:0,borderBottom:'1px solid #edf0f4',background:selected?.id===t.id?'#eef5ff':'#fff',cursor:'pointer'}}>
               <div style={{fontWeight:700,fontSize:12}}>{t.subject || 'Conversation'}</div>
@@ -300,19 +315,21 @@ function ConversationCenter({ profile }) {
               <div style={{fontSize:10,color:'#98a2b3',marginTop:3}}>{new Date(t.last_message_at || t.created_at).toLocaleDateString('fr-FR')}</div>
             </button>)}
             {!threads.length && <p style={{padding:12,fontSize:12,color:'#667085'}}>Aucune conversation pour le moment.</p>}
-          </aside>
+          </aside>}
           {(selected || creating) && <div style={{flex:1,minWidth:0,display:'flex',flexDirection:'column'}}>
             <div style={{padding:8,borderBottom:'1px solid #e5eaf0',display:'flex',justifyContent:'space-between',fontSize:12}}>
               <strong>{creating?'Nouveau message':selected?.subject}</strong>
               <button onClick={()=>{setSelected(null);setCreating(false);}} style={{border:0,background:'transparent',color:'#475467'}}>Retour</button>
             </div>
-            {creating ? <form onSubmit={startConversation} style={{padding:9,display:'flex',flexDirection:'column',gap:8,overflowY:'auto'}}>
-              {isParent && <select value={studentId} onChange={e=>setStudentId(e.target.value)} required style={{padding:8,border:'1px solid #cbd5e1',borderRadius:8}}><option value="">Choisir l’enfant</option>{students.map(x=><option key={x.id} value={x.id}>{[x.nom,x.post_nom,x.prenom].filter(Boolean).join(' ')}</option>)}</select>}
-              <select value={recipientId} onChange={e=>setRecipientId(e.target.value)} required style={{padding:8,border:'1px solid #cbd5e1',borderRadius:8}}><option value="">Choisir le destinataire</option>{people.map(x=><option key={x.id} value={x.id}>{x.name} — {accountRoleLabel(x.role)}</option>)}</select>
+            {creating ? <form onSubmit={startConversation} style={{flex:1,minWidth:0,width:'100%',boxSizing:'border-box',padding:12,display:'flex',flexDirection:'column',gap:10,overflowY:'auto'}}>
+              {directoryLoading && <small style={{color:'#475467'}}>Chargement des enfants et de la direction…</small>}
+              {isParent && <select value={studentId} onChange={e=>setStudentId(e.target.value)} required disabled={directoryLoading || !students.length} style={{width:'100%',boxSizing:'border-box',padding:11,border:'1px solid #cbd5e1',borderRadius:8,background:'#fff',color:'#172033'}}><option value="">Choisir l’enfant</option>{students.map(x=><option key={x.id} value={x.id}>{[x.nom,x.post_nom,x.prenom].filter(Boolean).join(' ')}</option>)}</select>}
+              <select value={recipientId} onChange={e=>setRecipientId(e.target.value)} required disabled={directoryLoading || !people.length} style={{width:'100%',boxSizing:'border-box',padding:11,border:'1px solid #cbd5e1',borderRadius:8,background:'#fff',color:'#172033'}}><option value="">Choisir le destinataire</option>{people.map(x=><option key={x.id} value={x.id}>{x.name} — {accountRoleLabel(x.role)}</option>)}</select>
               <input value={subject} onChange={e=>setSubject(e.target.value)} placeholder="Objet (facultatif)" style={{padding:8,border:'1px solid #cbd5e1',borderRadius:8}}/>
               <textarea value={body} onChange={e=>setBody(e.target.value)} placeholder="Écrire votre message..." required rows={5} style={{padding:8,border:'1px solid #cbd5e1',borderRadius:8,resize:'vertical'}}/>
-              <button disabled={busy || !people.length} type="submit" style={{padding:10,border:0,borderRadius:8,background:'#123b68',color:'#fff',fontWeight:700}}>{busy?'Envoi…':'Envoyer'}</button>
-              {!people.length && <small style={{color:'#667085'}}>Aucun destinataire autorisé ou disponible.</small>}
+              <button disabled={busy || directoryLoading || !people.length || (isParent && !students.length)} type="submit" style={{padding:12,border:0,borderRadius:8,background:'#123b68',color:'#fff',fontWeight:700,cursor:'pointer'}}>{busy?'Envoi…':'Envoyer'}</button>
+              {!directoryLoading && isParent && !students.length && <small style={{color:'#b42318'}}>Aucun enfant rattaché à ce compte n’a été chargé.</small>}
+              {!directoryLoading && !people.length && <small style={{color:'#b42318'}}>Aucun membre de la direction disponible. Vérifiez le compte de direction de l’établissement.</small>}
             </form> : <>
               <div style={{flex:1,overflowY:'auto',padding:9,display:'flex',flexDirection:'column',gap:8}}>
                 {messages.map(m=><div key={m.id} style={{alignSelf:m.sender_id===profile.id?'flex-end':'flex-start',maxWidth:'92%',background:m.sender_id===profile.id?'#e7f1ff':'#f2f4f7',borderRadius:10,padding:9,fontSize:12,whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>
