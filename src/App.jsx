@@ -3012,7 +3012,7 @@ function ChefEstablishmentDashboard({profile}) {
   const total=v.active+v.abandoned, balance=Math.max(0,v.due-v.paid);
   const bar=(n,max,color)=><div className="mrpen-overview-bar-track"><span style={{width:`${max?Math.min(100,n/max*100):0}%`,background:color}}/></div>;
   return <section style={styles.panel}>
-    <div className={styles.panelTitle}><div><h2>Tableau de bord du chef d’établissement</h2><p>{v.school} · Année scolaire {v.year||'courante'} · Consultation uniquement</p></div><button type="button" onClick={load} disabled={busy} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+    <div style={styles.panelTitle}><div><h2>Tableau de bord du chef d’établissement</h2><p>{v.school} · Année scolaire {v.year||'courante'} · Consultation uniquement</p></div><button type="button" onClick={load} disabled={busy} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
     {error&&<p style={styles.error}>{error}</p>}
     {busy?<p style={styles.muted}>Chargement des indicateurs...</p>:<>
       <DashboardMetricGrid title="Situation scolaire" metrics={[
@@ -3797,7 +3797,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
   const canViewParents = ['chef_etablissement', 'prefet_etudes', 'directeur_etudes', 'charge_discipline'].includes(profile.role);
   const canViewDiscipline = ['chef_etablissement','prefet_etudes','directeur_etudes','charge_discipline','enseignant'].includes(profile.role);
   const schoolSections = [
-    ...(['promoteur','institution_account','comptable','chef_etablissement','percepteur'].includes(profile.role) ? [{ id: 'promoter_overview', title: ['promoteur','institution_account'].includes(profile.role) ? 'Vue générale de l’établissement' : 'Aperçu général des frais scolaires', description: ['promoteur','institution_account'].includes(profile.role) ? 'Consulter les effectifs, le personnel, les classes et les indicateurs financiers' : 'Consulter les effectifs, les frais attendus, les paiements reçus et les soldes restant dus, sans enregistrer de versement depuis cet aperçu', icon: LayoutGrid }] : []),
+    ...(['promoteur','institution_account','comptable','percepteur'].includes(profile.role) ? [{ id: 'promoter_overview', title: ['promoteur','institution_account'].includes(profile.role) ? 'Vue générale de l’établissement' : 'Aperçu général des frais scolaires', description: ['promoteur','institution_account'].includes(profile.role) ? 'Consulter les effectifs, le personnel, les classes et les indicateurs financiers' : 'Consulter les effectifs, les frais attendus, les paiements reçus et les soldes restant dus, sans enregistrer de versement depuis cet aperçu', icon: LayoutGrid }] : []),
     ...(canViewParents ? [{ id: 'parents', title: 'Parents et responsables d’élèves', description: 'Consulter les parents et les enfants rattachés', icon: Users }] : []),
     ...(canViewDiscipline ? [{ id: 'discipline', title: profile.role === 'enseignant' ? 'Discipline de ma classe' : 'Discipline scolaire', description: profile.role === 'enseignant' ? 'Signaler et suivre les incidents de votre classe au primaire' : 'Enregistrer les incidents, suivre les dossiers et transmettre les cas graves à la direction', icon: ClipboardList }] : []),
     ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
