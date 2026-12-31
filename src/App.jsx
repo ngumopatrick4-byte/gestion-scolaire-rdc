@@ -128,7 +128,6 @@ function MenuPhoto({ title = '' }) {
     </div>
   );
 }
-export default 
 function ConversationCenter({ profile }) {
   const [opened, setOpened] = useState(false);
   const [threads, setThreads] = useState([]);
@@ -6721,3 +6720,5 @@ const styles = {
   sectionToolbar: { display: 'flex', alignItems: 'center', gap: '14px', background: '#fff', borderRadius: '12px', padding: '12px 15px', marginBottom: '14px', flexWrap: 'wrap' },
   sectionVisualIcon: { width: '52px', height: '52px', borderRadius: '15px', background: 'linear-gradient(145deg,#e6f1ff,#cfe3fb)', color: '#174f88', border: '1px solid #bfd7f2', display: 'grid', placeItems: 'center', flexShrink: 0, boxShadow: '0 3px 10px rgba(18,59,112,.10)' }
 };
+
+export default App;
