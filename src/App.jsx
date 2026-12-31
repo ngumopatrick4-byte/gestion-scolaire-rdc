@@ -5,7 +5,7 @@ import {
   GraduationCap, Eye, EyeOff, Lock, Mail, LogOut, School, CalendarDays, BookOpen,
   ShieldCheck, LoaderCircle, CreditCard, Plus, Pencil, RefreshCw,
   CheckCircle2, XCircle, LayoutGrid, ArrowLeft, Building2, Users, Wallet, Gift, ClipboardList,
-  Calculator, Clock, TrendingUp, Bell
+  Calculator, Clock, TrendingUp, Bell, Menu, X
 } from 'lucide-react';
 
 const emptyPlan = {
@@ -97,6 +97,7 @@ function EducationEmblem({ compact = false }) {
 
 
 function WorkspaceSidebar({ profile, sections, active, onSelect, label = 'ESPACE DE TRAVAIL', homeId = 'menu', homeTitle = 'Tableau de bord' }) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const home = { id: homeId, title: homeTitle, icon: LayoutGrid };
   const groupFor = title => {
     const t = String(title || '').toLowerCase();
@@ -116,12 +117,15 @@ function WorkspaceSidebar({ profile, sections, active, onSelect, label = 'ESPACE
     const Icon = item.icon || School;
     return <button type="button" key={item.id} aria-current={active === item.id ? 'page' : undefined}
       className={active === item.id ? 'mrpen-sidebar-link is-active' : 'mrpen-sidebar-link'}
-      onClick={() => onSelect(item.id)}><Icon size={19} strokeWidth={2.1}/><span>{item.title}</span></button>;
+      onClick={() => { onSelect(item.id); setMobileMenuOpen(false); }}><Icon size={19} strokeWidth={2.1}/><span>{item.title}</span></button>;
   };
-  return <aside className="mrpen-workspace-sidebar">
+  return <aside className={mobileMenuOpen ? "mrpen-workspace-sidebar is-mobile-menu-open" : "mrpen-workspace-sidebar"}>
     <div className="mrpen-sidebar-brand">
       <div className="mrpen-sidebar-emblem"><EducationEmblem compact /></div>
       <strong>Gestion Scolaire RDC</strong><span>Mr-pen</span>
+      <button type="button" className="mrpen-mobile-menu-toggle" aria-label={mobileMenuOpen ? "Fermer le menu" : "Ouvrir le menu"} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(value => !value)}>
+        {mobileMenuOpen ? <X size={23}/> : <Menu size={23}/>}<span>Menu</span>
+      </button>
     </div>
     <div className="mrpen-sidebar-label">{label}</div>
     <nav aria-label="Navigation principale" className="mrpen-sidebar-nav">
@@ -462,6 +466,8 @@ function ModernTheme() {
     '@media (min-width:1280px) { .mrpen-modern-surface .adminContent { padding-left:28px !important;padding-right:28px !important; } .mrpen-modern-surface .welcome { min-height:172px; } .mrpen-modern-surface .panelTitle { gap:18px; } .mrpen-modern-surface .mrpen-workspace-layout { grid-template-columns:258px minmax(0,1fr); } }',
     '@media (min-width:761px) and (max-width:1024px) { .mrpen-modern-surface .mrpen-workspace-layout { grid-template-columns:210px minmax(0,1fr); } .mrpen-modern-surface .mrpen-workspace-sidebar { padding-left:9px;padding-right:9px; } .mrpen-modern-surface .mrpen-sidebar-link { font-size:13px;gap:9px; } .mrpen-modern-surface .adminContent { padding:14px 12px 30px !important; } }',
     '.mrpen-modern-surface .adminContent > * { min-width:0; } .mrpen-modern-surface .panel, .mrpen-modern-surface .welcome { max-width:100%; } .mrpen-modern-surface img { max-width:100%; }',
+    '.mrpen-mobile-menu-toggle { display:none; }',
+    '@media (max-width:760px) { .mrpen-workspace-sidebar { position:sticky;top:0; } .mrpen-sidebar-brand { position:relative;min-height:43px;padding-right:88px; } .mrpen-mobile-menu-toggle { display:inline-flex;align-items:center;justify-content:center;gap:6px;position:absolute;right:4px;top:2px;min-height:38px;padding:7px 10px;border:1px solid rgba(255,255,255,.35);border-radius:8px;background:rgba(255,255,255,.10);color:#fff;font-size:13px;font-weight:750; } .mrpen-sidebar-nav { display:none;position:fixed;top:68px;left:10px;right:10px;z-index:1000;max-height:calc(100dvh - 88px);overflow-y:auto;flex-direction:column;align-items:stretch;gap:2px;padding:10px;border:1px solid rgba(255,255,255,.18);border-radius:12px;background:#073b83;box-shadow:0 14px 34px rgba(3,24,55,.32); } .mrpen-workspace-sidebar.is-mobile-menu-open .mrpen-sidebar-nav { display:flex; } .mrpen-sidebar-group { display:flex !important;flex-direction:column;gap:2px;margin:0; } .mrpen-sidebar-group-title { display:block !important;padding:10px 10px 4px;color:#bcdcff;font-size:11px;letter-spacing:.07em;text-transform:uppercase; } .mrpen-sidebar-link { width:100%;min-width:0;min-height:42px;justify-content:flex-start;padding:8px 10px;font-size:14px;border-radius:7px; } .mrpen-sidebar-link.is-active { background:#168cf5;box-shadow:inset 3px 0 0 #ffe15b; } }',
     '.mrpen-modern-surface { --mrpen-navy:#073b83; --mrpen-blue:#087be8; --mrpen-green:#08a85b; --mrpen-purple:#7045e8; --mrpen-orange:#f28a00; }',
     '.mrpen-modern-surface header[style], .mrpen-modern-surface header { background:linear-gradient(100deg,#ffffff 0%,#f2f7ff 100%) !important; color:#082c67 !important; border-bottom:1px solid #d9e6f5; box-shadow:0 3px 14px rgba(8,44,103,.09) !important; }',
     '.mrpen-modern-surface .headerInner { max-width:none !important; min-height:68px; }',
@@ -3825,14 +3831,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
         {activeSection === 'menu' ? <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>{roleWorkspace.title}</h2><p>{roleWorkspace.description}</p></div></div>
           {schoolSections.length === 0 ? <div style={styles.empty}>Aucune rubrique n’est encore activée pour votre fonction. Les accès seront ajoutés selon les responsabilités définies par la direction. Vous ne pouvez pas consulter les fonctions financières ou administratives réservées aux autres rôles.</div> : null}
-          <div style={styles.schoolMenuGrid}>{schoolSections.map(item => {
-            const Icon = item.icon || School;
-            return <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} style={{...styles.schoolMenuCard,alignItems:'stretch',padding:12}}>
-              <MenuPhoto title={item.title} />
-              <span style={styles.schoolMenuIcon}><Icon size={23} strokeWidth={2.1}/></span>
-              <strong>{item.title}</strong>
-            </button>;
-          })}</div>
+          <p style={{...styles.muted,marginTop:12}}>Utilisez le menu de navigation pour ouvrir directement la rubrique souhaitée.</p>
         </section> : <>
         <div style={styles.sectionToolbar}><button type="button" onClick={() => setActiveSection('menu')} style={styles.secondaryButton}><ArrowLeft size={16} /> Retour au menu</button><span style={styles.sectionVisualIcon}>{React.createElement(schoolSections.find(item => item.id === activeSection)?.icon || School, {size:27, strokeWidth:2})}</span><strong>{schoolSections.find(item => item.id === activeSection)?.title}</strong><button type="button" onClick={()=>printVisibleWorkspaceReport({schoolName,title:schoolSections.find(item=>item.id===activeSection)?.title||'Rapport de travail'})} style={styles.secondaryButton}>Imprimer le rapport</button></div>
         {activeSection === 'subscription' && <section style={styles.panel}>
@@ -4520,17 +4519,7 @@ function AdminDashboard({ profile, onLogout }) {
         {activeSection === 'menu' ? (
           <section style={styles.panel}>
             <div style={styles.panelTitle}><div><h2>Menu d’administration</h2><p>Choisissez une rubrique pour l’ouvrir.</p></div></div>
-            <div style={styles.adminMenuGrid}>
-              {adminSections.map(item => {
-                const Icon = item.icon;
-                return <button key={item.id} type="button" onClick={() => setActiveSection(item.id)} style={{...styles.adminMenuCard,alignItems:'stretch',padding:12}}>
-                  <MenuPhoto title={item.title} />
-                  <span style={styles.adminMenuIcon}><Icon size={25} /></span>
-                  <strong>{item.title}</strong>
-                  <span>{item.description}</span>
-                </button>;
-              })}
-            </div>
+            <p style={styles.muted}>Utilisez le menu de navigation pour accéder aux commandes d’administration.</p>
           </section>
         ) : (
           <div style={styles.sectionToolbar}>
