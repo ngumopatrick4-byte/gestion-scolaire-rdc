@@ -2114,6 +2114,16 @@ function ParentDashboard({ profile, onLogout }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [parentNavActive, setParentNavActive] = useState('children');
+  const navigateParent = id => {
+    setParentNavActive(id);
+    const target = document.getElementById(id === 'children' ? 'parent-children' : 'parent-convocations');
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const parentSections = [
+    { id: 'children', title: 'Mes enfants', icon: Users },
+    { id: 'convocations', title: 'Convocations', icon: Bell }
+  ];
 
   useEffect(() => {
     let active = true;
@@ -2195,7 +2205,8 @@ function ParentDashboard({ profile, onLogout }) {
   const unreadConvocations = parentConvocations.filter(item => !convocationAcks[item.id]?.confirmed_at).length;
 
   return (
-    <main style={styles.adminPage}>
+    <main className="mrpen-workspace-layout" style={styles.adminPage}>
+      <WorkspaceSidebar profile={profile} sections={parentSections} active={parentNavActive} onSelect={navigateParent} label="ESPACE FAMILLE" homeId="children" homeTitle="Suivi de mes enfants" />
       <header style={styles.adminHeader}>
         <div style={styles.headerInner}>
           <div className="headerBrand" style={styles.headerBrand}>
@@ -2225,7 +2236,7 @@ function ParentDashboard({ profile, onLogout }) {
           </div>
           <button type="button" onClick={()=>document.getElementById('parent-convocations')?.scrollIntoView({behavior:'smooth',block:'start'})} style={{marginTop:13,width:'100%',minHeight:42,border:0,borderRadius:9,background:'#9f1239',color:'#fff',fontWeight:800,cursor:'pointer'}}>Voir la convocation maintenant →</button>
         </section>}
-        <section style={styles.panel}>
+        <section id="parent-children" style={styles.panel}>
           <div style={styles.panelTitle}>
             <div><h2>Mes enfants</h2><p>Seuls les élèves rattachés à votre compte sont affichés.</p></div>
             <button type="button" onClick={() => window.location.reload()} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
