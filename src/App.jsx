@@ -2662,13 +2662,17 @@ function SchoolFinanceWorkspace({ profile }) {
 }
 
 function DashboardMetricGrid({ title, metrics }) {
-  return <section style={{position:'sticky',top:0,zIndex:20,margin:'0 0 18px',padding:'10px 0',background:'#f5f8fc',borderBottom:'1px solid #dbe6f2'}}>
-    {title && <h3 style={{margin:'0 0 10px',color:'#123b70',fontSize:16}}>{title}</h3>}
-    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(135px,1fr))',gap:10}}>
-      {metrics.map((item,index)=><article key={item.label||index} style={{background:'#fff',border:'1px solid #dbe6f2',borderRadius:13,padding:'14px 13px',minWidth:0,boxShadow:'0 3px 12px rgba(15,40,80,.055)'}}>
-        <span style={{display:'block',fontSize:12,color:'#64748b',fontWeight:650,lineHeight:1.35}}>{item.label}</span>
-        <strong style={{display:'block',fontSize:23,lineHeight:1.2,color:'#123b70',marginTop:8,overflowWrap:'anywhere'}}>{item.value}</strong>
-        {item.description&&<span style={{display:'block',fontSize:11,color:'#64748b',marginTop:5}}>{item.description}</span>}
+  return <section style={{margin:'0 0 22px',padding:'18px 0 2px',background:'transparent',borderBottom:'1px solid #e5edf5'}}>
+    {title && <div style={{display:'flex',alignItems:'center',gap:10,margin:'0 0 14px'}}>
+      <span style={{width:5,height:25,borderRadius:8,background:'linear-gradient(180deg,#367bb2,#183f68)',display:'inline-block'}} />
+      <h3 style={{margin:0,color:'#183f68',fontSize:18,fontWeight:800,letterSpacing:'-.02em'}}>{title}</h3>
+    </div>}
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,190px),1fr))',gap:13}}>
+      {metrics.map((item,index)=><article key={item.label||index} style={{position:'relative',overflow:'hidden',background:'linear-gradient(145deg,#ffffff 0%,#f8fbff 100%)',border:'1px solid #e0eaf4',borderRadius:16,padding:'17px 18px',minWidth:0,minHeight:112,boxShadow:'0 5px 18px rgba(27,62,96,.065)'}}>
+        <span style={{display:'block',fontSize:12,color:'#647b91',fontWeight:700,lineHeight:1.4,letterSpacing:'.015em'}}>{item.label}</span>
+        <strong style={{display:'block',fontSize:'clamp(23px,3vw,29px)',lineHeight:1.18,color:'#183f68',marginTop:11,overflowWrap:'anywhere',fontWeight:850,fontVariantNumeric:'tabular-nums'}}>{item.value}</strong>
+        {item.description&&<span style={{display:'block',fontSize:11,color:'#64748b',marginTop:7,lineHeight:1.4}}>{item.description}</span>}
+        <span aria-hidden="true" style={{position:'absolute',right:-18,bottom:-28,width:78,height:78,borderRadius:'50%',background:'rgba(73,133,184,.07)'}} />
       </article>)}
     </div>
   </section>;
