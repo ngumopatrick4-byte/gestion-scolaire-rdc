@@ -187,6 +187,7 @@ function ConversationCenter({ profile }) {
         .select('student_id').eq('profile_id', profile.id).eq('school_uuid', profile.school_id).maybeSingle();
       if (accountError) throw accountError;
       if (!account) { setPeople([]); return; }
+      setStudentId(String(account.student_id));
       const {data: enrollments, error: enrollError} = await supabase.from('enrollments')
         .select('class_id').eq('student_id', account.student_id).eq('school_uuid', profile.school_id)
         .in('status', ['inscrit','active']);
@@ -417,15 +418,15 @@ function App() {
       return <AdminDashboard profile={profile} onLogout={handleLogout} />;
     }
     if (profile.role === 'parent') {
-      return <ParentDashboard profile={profile} onLogout={handleLogout} />;
+      return <><ParentDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></>;
     }
     if (profile.role === 'enseignant') {
-      return <TeacherDashboard profile={profile} onLogout={handleLogout} />;
+      return <><TeacherDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></>;
     }
     if (profile.role === 'eleve') {
-      return <StudentDashboard profile={profile} onLogout={handleLogout} />;
+      return <><StudentDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></>;
     }
-    return <SchoolDashboard profile={workspaceSchoolId ? { ...profile, school_id: workspaceSchoolId } : profile} onLogout={handleLogout} onSwitchSchool={setWorkspaceSchoolId} />;
+    return <><SchoolDashboard profile={workspaceSchoolId ? { ...profile, school_id: workspaceSchoolId } : profile} onLogout={handleLogout} onSwitchSchool={setWorkspaceSchoolId} /><ConversationCenter profile={profile} /></>;
   }
 
   return (
