@@ -488,7 +488,23 @@ function ModernTheme() {
     '.mrpen-modern-surface .primaryButton { background:linear-gradient(100deg,#087be8,#0758b7) !important; border-radius:10px !important; }',
     '@media (max-width:760px) { .mrpen-modern-surface .headerInner { align-items:center; flex-wrap:wrap; } .mrpen-modern-surface .adminContent { padding:10px 10px 26px !important; } .mrpen-modern-surface .welcome { min-height:120px; padding:17px !important; } .mrpen-modern-surface .welcomeIcon { display:none !important; } .mrpen-modern-surface .schoolMenuGrid, .mrpen-modern-surface .adminMenuGrid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; } .mrpen-modern-surface .panel { padding:15px !important; } }',
     '@media (max-width:390px) { .mrpen-modern-surface .schoolMenuGrid, .mrpen-modern-surface .adminMenuGrid { grid-template-columns:1fr !important; } .mrpen-modern-surface .headerBrand:before { width:38px;height:30px;font-size:25px; } }',
-    '@media (max-width:640px) { .mrpen-modern-surface { overflow-x:hidden; } .mrpen-modern-surface section { padding-left:14px !important; padding-right:14px !important; } .mrpen-modern-surface h1 { font-size:clamp(22px,6vw,29px) !important; } .mrpen-modern-surface h2 { font-size:clamp(18px,5vw,23px) !important; } .mrpen-modern-surface table { display:block; overflow-x:auto; white-space:nowrap; } .mrpen-modern-surface [style*=grid-template-columns] { min-width:0; } }'
+    '.mrpen-modern-surface .panelTitle { align-items:flex-start;gap:12px; }',
+    '.mrpen-modern-surface .panelTitle h2,.mrpen-modern-surface .panelHeader h2 { margin:0;color:#123b70;font-size:clamp(17px,2vw,21px);font-weight:850; }',
+    '.mrpen-modern-surface .panelTitle p,.mrpen-modern-surface .panelHeader p { margin:5px 0 0;color:#71849a;font-size:12px;line-height:1.5; }',
+    '.mrpen-modern-surface .field { min-width:0;margin-bottom:10px; }',
+    '.mrpen-modern-surface .field label { display:block;margin:0 0 7px;color:#36516e;font-size:12px;font-weight:800; }',
+    '.mrpen-modern-surface .field input:not([type=checkbox]):not([type=radio]),.mrpen-modern-surface .field select,.mrpen-modern-surface .field textarea { width:100%;min-height:44px;padding:10px 12px;border:1px solid #cbd9e8;border-radius:10px;background:#fff;color:#18324f;font:inherit;font-size:14px; }',
+    '.mrpen-modern-surface .field textarea { min-height:104px;resize:vertical;line-height:1.5; }',
+    '.mrpen-modern-surface .panel table { min-width:620px;border:1px solid #e1e9f2;border-radius:11px;overflow:hidden;background:#fff;font-size:13px; }',
+    '.mrpen-modern-surface .panel th { padding:12px 13px;background:#edf4fb;color:#234d75;text-align:left;font-size:11px;font-weight:850;letter-spacing:.025em; }',
+    '.mrpen-modern-surface .panel td { padding:11px 13px;border-top:1px solid #edf1f6;color:#344e68;vertical-align:middle; }',
+    '.mrpen-modern-surface .panel tbody tr:nth-child(even) { background:#fbfdff; }',
+    '.mrpen-modern-surface .panel tbody tr:hover { background:#f0f7ff; }',
+    '.mrpen-modern-surface .panel form { display:block; }',
+    '.mrpen-modern-surface .primaryButton,.mrpen-modern-surface .secondaryButton { min-height:42px; }',
+    '.mrpen-modern-surface .empty { border:1px dashed #cfdeed;border-radius:12px;background:#f8fbff;color:#71849a;line-height:1.55; }',
+    '.mrpen-modern-surface .planCard { border-color:#e0e9f3;box-shadow:0 4px 14px rgba(20,55,90,.045); }',
+    '@media (max-width:640px) { .mrpen-modern-surface { overflow-x:hidden; } .mrpen-modern-surface section { padding-left:14px !important; padding-right:14px !important; } .mrpen-modern-surface h1 { font-size:clamp(22px,6vw,29px) !important; } .mrpen-modern-surface h2 { font-size:clamp(18px,5vw,23px) !important; } .mrpen-modern-surface table { display:block;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch; } .mrpen-modern-surface .panelTitle { align-items:flex-start;flex-wrap:wrap; } .mrpen-modern-surface .panelTitle > button { max-width:100%; } .mrpen-modern-surface [style*=grid-template-columns] { min-width:0; } }'
   ].join('\n');
   return <style>{css}</style>;
 }
