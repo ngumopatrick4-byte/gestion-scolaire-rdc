@@ -5244,12 +5244,16 @@ function StudentManagement({ profile }) {
   }
 
   async function markAbandon(enrollmentId) {
-    if (!window.confirm('Confirmer l’enregistrement de l’abandon de cet élève pour cette année scolaire ?')) return;
+    if (!window.confirm('Confirmer la déclaration officielle de l’abandon de cet élève pour cette année scolaire ? Vérifiez que la famille a été contactée et que le dossier est complet.')) return;
     setError(''); setNotice('');
+    const {data:enrollment,error:readError}=await supabase.from('enrollments').select('student_id').eq('id',enrollmentId).eq('school_uuid',profile.school_id).maybeSingle();
+    if(readError||!enrollment){setError('Dossier d’inscription introuvable : '+(readError?.message||'aucune inscription correspondante.'));return;}
     const { error: updateError } = await supabase.from('enrollments').update({ status: 'abandon' }).eq('id', enrollmentId).eq('school_uuid', profile.school_id);
     if (updateError) setError('Modification impossible : ' + updateError.message);
     else {
-      setNotice('Abandon enregistré. La fiche de l’élève et son historique sont conservés.');
+      await supabase.from('student_abandonment_reports').update({status:'declared',reviewed_by:profile.id,reviewed_at:new Date().toISOString(),review_note:'Abandon officiellement déclaré par le responsable des inscriptions.'})
+        .eq('school_uuid',profile.school_id).eq('student_id',enrollment.student_id).in('status',['pending','verified']);
+      setNotice('Abandon officiellement déclaré. La fiche de l’élève et son historique sont conservés.');
       await loadStudents();
     }
   }
