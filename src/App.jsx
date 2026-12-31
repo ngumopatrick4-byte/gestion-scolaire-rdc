@@ -2981,16 +2981,23 @@ function RoleHomeDashboard({profile}) {
   async function load(){
     setBusy(true);setError('');
     const sid=profile.school_id, today=new Date().toISOString().slice(0,10);
-    const [year,students,staff,classes,incidents,absences]=await Promise.all([
+    const [year,students,staff,classes]=await Promise.all([
       supabase.from('school_years').select('id,name').eq('school_uuid',sid).eq('is_current',true).limit(1).maybeSingle(),
       supabase.from('enrollments').select('student_id',{count:'exact',head:true}).eq('school_uuid',sid).eq('status','inscrit'),
       supabase.from('staff').select('id',{count:'exact',head:true}).eq('school_uuid',sid),
-      supabase.from('classes').select('id',{count:'exact',head:true}).eq('school_uuid',sid),
-      supabase.from('discipline_incidents').select('id',{count:'exact',head:true}).eq('school_uuid',sid),
-      supabase.from('student_attendance_records').select('id',{count:'exact',head:true}).eq('school_uuid',sid).eq('attendance_date',today).eq('status','absent')
+      supabase.from('classes').select('id',{count:'exact',head:true}).eq('school_uuid',sid)
     ]);
-    const bad=[year,students,staff,classes,incidents,absences].find(x=>x.error);
+    const bad=[year,students,staff,classes].find(x=>x.error);
     if(bad){setError(bad.error.message);setBusy(false);return;}
+    let incidentsCount=0,absencesCount=0;
+    if(profile.role==='charge_discipline'){
+      const [inc,abs]=await Promise.all([
+        supabase.from('discipline_incidents').select('id',{count:'exact',head:true}).eq('school_uuid',sid),
+        supabase.from('student_attendance_records').select('student_id',{count:'exact',head:true}).eq('school_uuid',sid).eq('attendance_date',today).eq('status','absent')
+      ]);
+      if(inc.error||abs.error){setError((inc.error||abs.error).message);setBusy(false);return;}
+      incidentsCount=inc.count||0;absencesCount=abs.count||0;
+    }
     let assigned=0;
     if(profile.role==='enseignant'){
       const st=await teacherStaffQuery(profile,'id');
@@ -2999,7 +3006,7 @@ function RoleHomeDashboard({profile}) {
         if(!a.error)assigned=a.count||0;
       }
     }
-    setStats({year:year.data?.name||'Année courante',students:students.count||0,staff:staff.count||0,classes:classes.count||0,incidents:incidents.count||0,absences:absences.count||0,assigned});
+    setStats({year:year.data?.name||'Année courante',students:students.count||0,staff:staff.count||0,classes:classes.count||0,incidents:incidentsCount,absences:absencesCount,assigned});
     setBusy(false);
   }
   useEffect(()=>{load();},[profile.id,profile.school_id,profile.role]);
@@ -3994,7 +4001,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
         </section>
         {error && <p style={styles.error}>{error}</p>}
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
-        {activeSection === 'menu' ? <>{profile.role === 'chef_etablissement' && <ChefEstablishmentDashboard profile={profile} />}{['directeur_etudes','prefet_etudes','enseignant','charge_discipline','secretaire','eleve','parent'].includes(profile.role) && <RoleHomeDashboard profile={profile} />}{['comptable','percepteur','promoteur','institution_account'].includes(profile.role) && <PromoterOverviewWorkspace profile={profile} onNavigate={setActiveSection} />}<section style={styles.panel}>
+        {activeSection === 'menu' ? <>{profile.role === 'chef_etablissement' && <ChefEstablishmentDashboard profile={profile} />}{['directeur_etudes','prefet_etudes','enseignant','charge_discipline','secretaire'].includes(profile.role) && <RoleHomeDashboard profile={profile} />}{['comptable','percepteur','promoteur','institution_account'].includes(profile.role) && <PromoterOverviewWorkspace profile={profile} onNavigate={setActiveSection} />}<section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>{roleWorkspace.title}</h2><p>{roleWorkspace.description}</p></div></div>
           {schoolSections.length === 0 ? <div style={styles.empty}>Aucune rubrique n’est encore activée pour votre fonction. Les accès seront ajoutés selon les responsabilités définies par la direction. Vous ne pouvez pas consulter les fonctions financières ou administratives réservées aux autres rôles.</div> : null}
           <p style={{...styles.muted,marginTop:12}}>Utilisez le menu contextuel pour ouvrir les rubriques autorisées à votre fonction.</p>
