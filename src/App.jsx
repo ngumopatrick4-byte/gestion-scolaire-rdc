@@ -2981,13 +2981,14 @@ function RoleHomeDashboard({profile}) {
   async function load(){
     setBusy(true);setError('');
     const sid=profile.school_id, today=new Date().toISOString().slice(0,10);
-    const [year,students,staff,classes]=await Promise.all([
-      supabase.from('school_years').select('id,name').eq('school_uuid',sid).eq('is_current',true).limit(1).maybeSingle(),
-      supabase.from('enrollments').select('student_id',{count:'exact',head:true}).eq('school_uuid',sid).eq('status','inscrit'),
+    const year=await supabase.from('school_years').select('id,name').eq('school_uuid',sid).eq('is_current',true).limit(1).maybeSingle();
+    if(year.error){setError(year.error.message);setBusy(false);return;}
+    const [students,staff,classes]=await Promise.all([
+      supabase.from('enrollments').select('student_id',{count:'exact',head:true}).eq('school_uuid',sid).eq('school_year_id',year.data?.id||-1).eq('status','inscrit'),
       supabase.from('staff').select('id',{count:'exact',head:true}).eq('school_uuid',sid),
-      supabase.from('classes').select('id',{count:'exact',head:true}).eq('school_uuid',sid)
+      supabase.from('classes').select('id',{count:'exact',head:true}).eq('school_uuid',sid).eq('school_year_id',year.data?.id||-1)
     ]);
-    const bad=[year,students,staff,classes].find(x=>x.error);
+    const bad=[students,staff,classes].find(x=>x.error);
     if(bad){setError(bad.error.message);setBusy(false);return;}
     let incidentsCount=0,absencesCount=0;
     if(profile.role==='charge_discipline'){
