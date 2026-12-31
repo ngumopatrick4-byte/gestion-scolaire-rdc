@@ -128,7 +128,210 @@ function MenuPhoto({ title = '' }) {
     </div>
   );
 }
-export default function App() {
+export default 
+function ConversationCenter({ profile }) {
+  const [opened, setOpened] = useState(false);
+  const [threads, setThreads] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [people, setPeople] = useState([]);
+  const [students, setStudents] = useState([]);
+  const [recipientId, setRecipientId] = useState('');
+  const [studentId, setStudentId] = useState('');
+  const [subject, setSubject] = useState('');
+  const [body, setBody] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const role = profile?.role;
+  const isParent = role === 'parent';
+  const isStudent = role === 'eleve';
+  const isTeacher = role === 'enseignant';
+  const isDirection = ['chef_etablissement','directeur_etudes','prefet_etudes'].includes(role);
+  const eligible = isParent || isStudent || isTeacher || isDirection;
+
+  async function loadThreads() {
+    if (!supabase || !profile?.id) return;
+    const [a, b] = await Promise.all([
+      supabase.from('conversation_threads').select('*').eq('participant_a', profile.id).order('last_message_at', {ascending:false}),
+      supabase.from('conversation_threads').select('*').eq('participant_b', profile.id).order('last_message_at', {ascending:false})
+    ]);
+    if (a.error || b.error) throw (a.error || b.error);
+    const combined = [...(a.data || []), ...(b.data || [])];
+    const unique = Array.from(new Map(combined.map(x => [x.id, x])).values())
+      .sort((x,y) => new Date(y.last_message_at || y.created_at) - new Date(x.last_message_at || x.created_at));
+    setThreads(unique);
+  }
+
+  async function loadDirectory() {
+    if (!profile?.school_id) return;
+    if (isParent) {
+      const {data: links, error: linkError} = await supabase.from('student_guardians')
+        .select('student_id').eq('profile_id', profile.id).eq('school_uuid', profile.school_id);
+      if (linkError) throw linkError;
+      const ids = [...new Set((links || []).map(x => x.student_id))];
+      if (ids.length) {
+        const {data: rows, error: studentError} = await supabase.from('students')
+          .select('id,nom,post_nom,prenom').eq('school_uuid', profile.school_id).in('id', ids);
+        if (studentError) throw studentError;
+        setStudents(rows || []);
+      }
+      const {data: dirs, error: dirError} = await supabase.from('Profiles')
+        .select('id,full_name,role').eq('school_id', profile.school_id).eq('is_active', true)
+        .in('role', ['chef_etablissement','directeur_etudes','prefet_etudes']);
+      if (dirError) throw dirError;
+      setPeople((dirs || []).map(x => ({id:x.id, name:x.full_name || accountRoleLabel(x.role), role:x.role})));
+    } else if (isStudent) {
+      const {data: account, error: accountError} = await supabase.from('student_accounts')
+        .select('student_id').eq('profile_id', profile.id).eq('school_uuid', profile.school_id).maybeSingle();
+      if (accountError) throw accountError;
+      if (!account) { setPeople([]); return; }
+      const {data: enrollments, error: enrollError} = await supabase.from('enrollments')
+        .select('class_id').eq('student_id', account.student_id).eq('school_uuid', profile.school_id)
+        .in('status', ['inscrit','active']);
+      if (enrollError) throw enrollError;
+      const classIds = [...new Set((enrollments || []).map(x => x.class_id))];
+      if (!classIds.length) { setPeople([]); return; }
+      const {data: assignments, error: assignError} = await supabase.from('teacher_assignments')
+        .select('staff_id').eq('school_uuid', profile.school_id).eq('is_active', true).in('class_id', classIds);
+      if (assignError) throw assignError;
+      const staffIds = [...new Set((assignments || []).map(x => x.staff_id))];
+      if (!staffIds.length) { setPeople([]); return; }
+      const {data: staffRows, error: staffError} = await supabase.from('staff')
+        .select('id,profile_id,nom,post_nom,prenom').eq('school_uuid', profile.school_id)
+        .eq('statut','actif').in('id', staffIds);
+      if (staffError) throw staffError;
+      const profileIds = [...new Set((staffRows || []).map(x => x.profile_id).filter(Boolean))];
+      if (!profileIds.length) { setPeople([]); return; }
+      const {data: teacherProfiles, error: teacherError} = await supabase.from('Profiles')
+        .select('id,full_name,role').in('id', profileIds).eq('role','enseignant').eq('is_active',true);
+      if (teacherError) throw teacherError;
+      setPeople((teacherProfiles || []).map(x => ({id:x.id,name:x.full_name || 'Enseignant',role:x.role})));
+    }
+  }
+
+  async function loadMessages(thread) {
+    setSelected(thread);
+    setCreating(false);
+    const {data, error: msgError} = await supabase.from('conversation_messages')
+      .select('id,sender_id,body,created_at').eq('thread_id', thread.id).order('created_at',{ascending:true});
+    if (msgError) { setError(msgError.message); return; }
+    setMessages(data || []);
+  }
+
+  useEffect(() => {
+    if (!eligible || !profile?.id) return;
+    loadThreads().catch(e => setError(e.message));
+  }, [eligible, profile?.id]);
+
+  useEffect(() => {
+    if (!opened || !eligible) return;
+    setError('');
+    loadDirectory().catch(e => setError(e.message));
+    loadThreads().catch(e => setError(e.message));
+  }, [opened, eligible, profile?.id]);
+
+  async function startConversation(e) {
+    e.preventDefault();
+    if (!recipientId || !body.trim() || (isParent && !studentId)) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const {data: thread, error: threadError} = await supabase.from('conversation_threads').insert({
+        school_uuid: profile.school_id,
+        conversation_type: isParent ? 'parent_direction' : 'student_teacher',
+        student_id: Number(isParent ? studentId : studentId),
+        participant_a: profile.id,
+        participant_b: recipientId,
+        subject: subject.trim() || (isParent ? 'Message à la direction' : 'Échange avec un enseignant')
+      }).select('*').single();
+      if (threadError) throw threadError;
+      const {error: sendError} = await supabase.from('conversation_messages').insert({
+        thread_id: thread.id, sender_id: profile.id, body: body.trim()
+      });
+      if (sendError) throw sendError;
+      setBody(''); setSubject(''); setRecipientId(''); setStudentId('');
+      setNotice('Message envoyé.');
+      await loadThreads();
+      await loadMessages(thread);
+    } catch(e) { setError(e.message || 'Envoi impossible.'); }
+    finally { setBusy(false); }
+  }
+
+  async function sendReply(e) {
+    e.preventDefault();
+    if (!selected || !body.trim()) return;
+    setBusy(true); setError('');
+    try {
+      const {error: sendError} = await supabase.from('conversation_messages').insert({
+        thread_id:selected.id, sender_id:profile.id, body:body.trim()
+      });
+      if (sendError) throw sendError;
+      setBody('');
+      await loadMessages(selected);
+      await loadThreads();
+    } catch(e) { setError(e.message || 'Envoi impossible.'); }
+    finally { setBusy(false); }
+  }
+
+  if (!eligible) return null;
+  const heading = isParent ? 'Messagerie avec la direction' : isStudent ? 'Échanges avec les enseignants' : isTeacher ? 'Messages des élèves' : 'Messagerie des parents';
+  const help = isParent ? 'Votre compte communique uniquement avec la direction.' : isStudent ? 'Choisissez un enseignant affecté à votre classe.' : isTeacher ? 'Répondez aux élèves qui vous écrivent.' : 'Répondez aux parents de votre établissement.';
+  const studentName = id => { const st = students.find(x => String(x.id) === String(id)); return st ? [st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ') : 'Élève'; };
+  const otherName = t => people.find(x => x.id === (t.participant_a === profile.id ? t.participant_b : t.participant_a))?.name || (t.participant_a === profile.id ? 'Destinataire' : 'Expéditeur');
+
+  return (
+    <div style={{position:'fixed',right:14,bottom:14,zIndex:9998,fontFamily:'inherit'}}>
+      <button onClick={() => setOpened(v=>!v)} style={{border:0,borderRadius:28,padding:'12px 17px',background:'#123b68',color:'#fff',fontWeight:700,boxShadow:'0 5px 22px #0003',cursor:'pointer'}}>
+        {opened ? 'Fermer' : '✉ Conversations'}{threads.length ? ' · '+threads.length : ''}
+      </button>
+      {opened && <section style={{position:'absolute',right:0,bottom:56,width:'min(92vw,410px)',height:'min(72vh,590px)',background:'#fff',color:'#172033',borderRadius:16,boxShadow:'0 10px 35px #0004',border:'1px solid #dbe3ed',display:'flex',flexDirection:'column',overflow:'hidden'}}>
+        <header style={{padding:14,background:'#123b68',color:'#fff'}}>
+          <strong>{heading}</strong><div style={{fontSize:12,opacity:.9,marginTop:4}}>{help}</div>
+        </header>
+        {error && <div style={{padding:9,color:'#b42318',fontSize:12,background:'#fff1f0'}}>{error}</div>}
+        {notice && <div style={{padding:8,color:'#067647',fontSize:12}}>{notice}</div>}
+        <div style={{display:'flex',flex:1,minHeight:0}}>
+          <aside style={{width:selected?'38%':'100%',overflowY:'auto',borderRight:'1px solid #e5eaf0'}}>
+            {(isParent || isStudent) && <button onClick={()=>{setCreating(true);setSelected(null);setMessages([]);setBody('');}} style={{width:'100%',padding:11,border:0,background:'#eaf2fb',color:'#123b68',fontWeight:700}}>+ Nouveau message</button>}
+            {threads.map(t=><button key={t.id} onClick={()=>loadMessages(t)} style={{display:'block',width:'100%',textAlign:'left',padding:10,border:0,borderBottom:'1px solid #edf0f4',background:selected?.id===t.id?'#eef5ff':'#fff',cursor:'pointer'}}>
+              <div style={{fontWeight:700,fontSize:12}}>{t.subject || 'Conversation'}</div>
+              <div style={{fontSize:11,color:'#667085',marginTop:4}}>{isParent ? studentName(t.student_id) : isStudent ? 'Enseignant' : t.conversation_type==='parent_direction' ? 'Parent' : 'Élève'}</div>
+              <div style={{fontSize:10,color:'#98a2b3',marginTop:3}}>{new Date(t.last_message_at || t.created_at).toLocaleDateString('fr-FR')}</div>
+            </button>)}
+            {!threads.length && <p style={{padding:12,fontSize:12,color:'#667085'}}>Aucune conversation pour le moment.</p>}
+          </aside>
+          {(selected || creating) && <div style={{flex:1,minWidth:0,display:'flex',flexDirection:'column'}}>
+            <div style={{padding:8,borderBottom:'1px solid #e5eaf0',display:'flex',justifyContent:'space-between',fontSize:12}}>
+              <strong>{creating?'Nouveau message':selected?.subject}</strong>
+              <button onClick={()=>{setSelected(null);setCreating(false);}} style={{border:0,background:'transparent',color:'#475467'}}>Retour</button>
+            </div>
+            {creating ? <form onSubmit={startConversation} style={{padding:9,display:'flex',flexDirection:'column',gap:8,overflowY:'auto'}}>
+              {isParent && <select value={studentId} onChange={e=>setStudentId(e.target.value)} required style={{padding:8,border:'1px solid #cbd5e1',borderRadius:8}}><option value="">Choisir l’enfant</option>{students.map(x=><option key={x.id} value={x.id}>{[x.nom,x.post_nom,x.prenom].filter(Boolean).join(' ')}</option>)}</select>}
+              <select value={recipientId} onChange={e=>setRecipientId(e.target.value)} required style={{padding:8,border:'1px solid #cbd5e1',borderRadius:8}}><option value="">Choisir le destinataire</option>{people.map(x=><option key={x.id} value={x.id}>{x.name} — {accountRoleLabel(x.role)}</option>)}</select>
+              <input value={subject} onChange={e=>setSubject(e.target.value)} placeholder="Objet (facultatif)" style={{padding:8,border:'1px solid #cbd5e1',borderRadius:8}}/>
+              <textarea value={body} onChange={e=>setBody(e.target.value)} placeholder="Écrire votre message..." required rows={5} style={{padding:8,border:'1px solid #cbd5e1',borderRadius:8,resize:'vertical'}}/>
+              <button disabled={busy || !people.length} type="submit" style={{padding:10,border:0,borderRadius:8,background:'#123b68',color:'#fff',fontWeight:700}}>{busy?'Envoi…':'Envoyer'}</button>
+              {!people.length && <small style={{color:'#667085'}}>Aucun destinataire autorisé ou disponible.</small>}
+            </form> : <>
+              <div style={{flex:1,overflowY:'auto',padding:9,display:'flex',flexDirection:'column',gap:8}}>
+                {messages.map(m=><div key={m.id} style={{alignSelf:m.sender_id===profile.id?'flex-end':'flex-start',maxWidth:'92%',background:m.sender_id===profile.id?'#e7f1ff':'#f2f4f7',borderRadius:10,padding:9,fontSize:12,whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>
+                  {m.body}<div style={{fontSize:9,color:'#667085',marginTop:5}}>{new Date(m.created_at).toLocaleString('fr-FR')}</div>
+                </div>)}
+              </div>
+              <form onSubmit={sendReply} style={{padding:8,borderTop:'1px solid #e5eaf0',display:'flex',gap:6}}>
+                <textarea value={body} onChange={e=>setBody(e.target.value)} placeholder="Votre réponse..." rows={2} required style={{flex:1,minWidth:0,padding:8,border:'1px solid #cbd5e1',borderRadius:8,resize:'none'}}/>
+                <button disabled={busy} type="submit" style={{border:0,borderRadius:8,padding:'0 11px',background:'#123b68',color:'#fff'}}>➤</button>
+              </form>
+            </>}
+          </div>}
+        </div>
+      </section>}
+    </div>
+  );
+}
+
+function App() {
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
