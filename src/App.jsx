@@ -3018,9 +3018,26 @@ function RoleHomeDashboard({profile}) {
   else if(profile.role==='charge_discipline')metrics=[{label:'Incidents enregistrés',value:stats.incidents,icon:ClipboardList},{label:'Absences aujourd’hui',value:stats.absences,icon:Clock},{label:'Classes de l’établissement',value:stats.classes,icon:School}];
   else if(profile.role==='secretaire')metrics=[{label:'Élèves actifs',value:stats.students,icon:Users},{label:'Dossiers du personnel',value:stats.staff,icon:GraduationCap},{label:'Classes',value:stats.classes,icon:School}];
   else metrics=[{label:'Élèves actifs',value:stats.students,icon:Users},{label:'Classes',value:stats.classes,icon:School}];
+  const maxMetric=Math.max(1,...metrics.map(m=>Number(m.value)||0));
+  const palette=['#1687df','#12a76a','#7550d8','#ef9412'];
   return <section style={styles.panel}><div style={styles.panelTitle}><div><h2>{title}</h2><p>Année scolaire {stats.year} · Informations de votre établissement selon vos attributions.</p></div><button type="button" style={styles.secondaryButton} onClick={load} disabled={busy}><RefreshCw size={16}/> Actualiser</button></div>
-    {error&&<p style={styles.error}>{error}</p>}{busy?<p style={styles.muted}>Chargement des indicateurs...</p>:<DashboardMetricGrid title="Vue d’ensemble" metrics={metrics.map((m,i)=>({...m,tone:['#1687df','#12a76a','#7550d8'][i]}))}/>}
-    <p style={styles.planDescription}>Les opérations et modifications restent accessibles uniquement depuis les rubriques autorisées du menu contextuel.</p>
+    {error&&<p style={styles.error}>{error}</p>}
+    {busy?<p style={styles.muted}>Chargement des indicateurs...</p>:<section className="mrpen-overview-charts" aria-label="Graphiques du tableau de bord">
+      <article className="mrpen-overview-chart-card">
+        <div className="mrpen-overview-chart-heading"><div><h3>Vue graphique d’ensemble</h3><p>Indicateurs correspondant à votre fonction</p></div><BarChart3 size={20}/></div>
+        {metrics.map((m,i)=><div key={m.label} style={{marginTop:16}}>
+          <div className="mrpen-overview-bar-row"><span>{m.label}</span><strong>{Number(m.value||0).toLocaleString('fr-FR')}</strong></div>
+          <div className="mrpen-overview-bar-track"><span style={{display:'block',height:'100%',width:`${Math.max(Number(m.value)>0?3:0,Math.min(100,(Number(m.value||0)/maxMetric)*100))}%`,background:palette[i%palette.length],borderRadius:999,transition:'width .35s ease'}}/></div>
+        </div>)}
+        <div className="mrpen-overview-chart-foot">Les barres comparent les volumes des indicateurs affichés.</div>
+      </article>
+      <article className="mrpen-overview-chart-card">
+        <div className="mrpen-overview-chart-heading"><div><h3>Repères clés</h3><p>Chiffres exacts de votre espace</p></div><Activity size={20}/></div>
+        <div className="mrpen-overview-mini-stats">{metrics.map((m,i)=><div key={m.label}><strong>{Number(m.value||0).toLocaleString('fr-FR')}</strong><span>{m.label}</span></div>)}</div>
+        <div className="mrpen-overview-chart-foot">Données de l’année scolaire {stats.year||'courante'}.</div>
+      </article>
+    </section>}
+    <p className={styles.planDescription}>Les opérations et modifications restent accessibles uniquement depuis les rubriques autorisées du menu contextuel.</p>
   </section>;
 }
 
@@ -3234,14 +3251,7 @@ function PromoterOverviewWorkspace({ profile, onNavigate }) {
         </div>
         <div className="mrpen-hero-flag" aria-label="Drapeau de la République démocratique du Congo"><span>★</span></div>
       </section>
-      <DashboardMetricGrid title="Situation scolaire" metrics={[
-        {label:'Élèves inscrits',value:stats.enrolled,icon:Users,tone:'#1687df'},{label:'Dossiers élèves',value:stats.students,icon:ClipboardList,tone:'#12a76a'},
-        {label:'Personnel',value:stats.staff,icon:Users,tone:'#7550d8'},{label:'Classes',value:stats.classes,icon:School,tone:'#ef9412'}
-      ]}/>
-      <DashboardMetricGrid title="Situation financière" metrics={[
-        {label:'Frais attendus',value:money(stats.due),icon:Wallet,tone:'#1687df'},{label:'Total déjà payé',value:money(stats.paid),icon:TrendingUp,tone:'#12a76a'},
-        {label:'Reste à payer',value:money(stats.balance),icon:Calculator,tone:'#7550d8'},{label:'Versements en attente',value:stats.pending,icon:Clock,tone:'#ef9412'}
-      ]}/>
+
       <section className="mrpen-overview-charts">
         <article className="mrpen-overview-chart-card">
           <div className="mrpen-overview-chart-heading"><div><h3>Répartition des effectifs</h3><p>Situation actuelle de l’établissement</p></div><Users size={20}/></div>
