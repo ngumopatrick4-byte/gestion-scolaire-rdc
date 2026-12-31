@@ -1494,7 +1494,7 @@ function BulletinWorkspace({ profile }) {
   </section>;
 }
 
-function StudentDashboard({ profile, onLogout }) {
+function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null, schoolUuid: linkedSchoolUuid = null, onBack = null, viewerLabel = 'élève' }) {
   const [schoolName, setSchoolName] = useState('');
   const [schoolUuid, setSchoolUuid] = useState('');
   const [student, setStudent] = useState(null);
@@ -1511,10 +1511,18 @@ function StudentDashboard({ profile, onLogout }) {
 
   async function loadStudentData() {
     setLoading(true); setError('');
-    const { data: link, error: linkError } = await supabase.from('student_accounts')
-      .select('student_id,school_uuid').eq('profile_id', profile.id).maybeSingle();
-    if (linkError) { setError('Chargement du rattachement impossible : ' + linkError.message); setLoading(false); return; }
-    if (!link) { setError('Votre compte n’est pas encore lié à un dossier élève. Contactez le secrétariat de votre établissement.'); setLoading(false); return; }
+    let link = null;
+    if (linkedStudentId && linkedSchoolUuid) {
+      // Vue en lecture seule du dossier d'un enfant depuis le compte de son parent.
+      // Le lien parent-enfant est déjà contrôlé par student_guardians dans l'espace famille.
+      link = { student_id: linkedStudentId, school_uuid: linkedSchoolUuid };
+    } else {
+      const { data: accountLink, error: linkError } = await supabase.from('student_accounts')
+        .select('student_id,school_uuid').eq('profile_id', profile.id).maybeSingle();
+      if (linkError) { setError('Chargement du rattachement impossible : ' + linkError.message); setLoading(false); return; }
+      link = accountLink;
+    }
+    if (!link) { setError('Votre compte n’est pas encore lié à un dossier élève. Contactez la direction de votre établissement.'); setLoading(false); return; }
     setSchoolUuid(link.school_uuid);
     const [schoolResult, studentResult, enrollmentResult] = await Promise.all([
       supabase.from('schools').select('name').eq('school_uuid', link.school_uuid).maybeSingle(),
@@ -1578,18 +1586,18 @@ function StudentDashboard({ profile, onLogout }) {
     } else setClassName('Aucune inscription active');
     setLoading(false);
   }
-  useEffect(()=>{loadStudentData();},[profile.id]);
+  useEffect(()=>{loadStudentData();},[profile.id, linkedStudentId, linkedSchoolUuid]);
   const fullName=student?[student.nom,student.post_nom,student.prenom].filter(Boolean).join(' '):(profile.full_name||'Élève');
   const days={Lundi:1,Mardi:2,Mercredi:3,Jeudi:4,Vendredi:5,Samedi:6};
   const sorted=[...timetable].sort((a,b)=>(days[a.day]-days[b.day])||a.period_no-b.period_no);
   return (
     <main style={styles.adminPage}>
-      <header style={styles.adminHeader}><div style={styles.headerInner}><div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25}/></div><div><strong>Gestion Scolaire RDC</strong><span>Espace élève · {schoolName||'Établissement'}</span></div><EducationEmblem compact/></div><button onClick={onLogout} style={styles.logoutButton}><LogOut size={17}/> Déconnexion</button></div></header>
+      <header style={styles.adminHeader}><div style={styles.headerInner}><div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25}/></div><div><strong>Gestion Scolaire RDC</strong><span>Espace {viewerLabel} · {schoolName||'Établissement'}</span></div><EducationEmblem compact/></div><div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>{onBack&&<button type="button" onClick={onBack} style={styles.secondaryButton}>← Retour à mes enfants</button>}<button onClick={onLogout} style={styles.logoutButton}><LogOut size={17}/> Déconnexion</button></div></div></header>
       <div style={styles.adminContent}>
-        <section style={styles.welcome}><div><p style={styles.eyebrow}>ESPACE PERSONNEL DE L’ÉLÈVE</p><h1 style={styles.pageHeading}>Bienvenue {fullName}</h1><p style={styles.welcomeMeta}>{schoolName||'Votre établissement'} · {className||'Dossier scolaire'}</p></div><div style={styles.welcomeIcon}><BookOpen size={28}/></div></section>
+        <section style={styles.welcome}><div><p style={styles.eyebrow}>{viewerLabel==='parent'?'SUIVI SCOLAIRE DE VOTRE ENFANT':'ESPACE PERSONNEL DE L’ÉLÈVE'}</p><h1 style={styles.pageHeading}>Bienvenue {fullName}</h1><p style={styles.welcomeMeta}>{schoolName||'Votre établissement'} · {className||'Dossier scolaire'}</p></div><div style={styles.welcomeIcon}><BookOpen size={28}/></div></section>
         {error&&<p style={styles.error}>{error}</p>}
         <section style={styles.panel}>
-          <div style={styles.panelTitle}><div><h2>Mon dossier scolaire</h2><p>Informations de votre propre dossier uniquement.</p></div><button type="button" onClick={loadStudentData} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+          <div style={styles.panelTitle}><div><h2>{viewerLabel==='parent'?'Dossier scolaire de votre enfant':'Mon dossier scolaire'}</h2><p>{viewerLabel==='parent'?'Consultation en lecture seule depuis votre compte parent.':'Informations de votre propre dossier uniquement.'}</p></div><button type="button" onClick={loadStudentData} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
           {loading?<p style={styles.muted}>Chargement de votre dossier...</p>:student&&<>
             <DashboardMetricGrid title="Mon dossier scolaire" metrics={[
               {label:'Matricule',value:student.matricule||'Non attribué'},
@@ -1638,15 +1646,16 @@ function StudentDashboard({ profile, onLogout }) {
               </div>;
             })()}
             {tab==='attendance'&&(()=>{
-              const counts=attendanceRecords.reduce((result,row)=>{const status=String(row.status||'').toLowerCase();if(status==='present')result.present++;else if(status==='absent')result.absent++;else if(status==='late'||status==='retard')result.late++;return result;},{present:0,absent:0,late:0});
+              const counts=attendanceRecords.reduce((result,row)=>{const status=String(row.status||'').toLowerCase();if(status==='present')result.present++;else if(status==='absent')result.absent++;else if(status==='late'||status==='retard')result.late++;else if(status==='excused')result.excused++;return result;},{present:0,absent:0,late:0,excused:0});
               return <div style={{display:'grid',gap:12}}>
                 <DashboardMetricGrid title="Mon suivi des présences" metrics={[
                   {label:'Présences',value:counts.present},
                   {label:'Absences',value:counts.absent},
-                  {label:'Retards',value:counts.late}
+                  {label:'Retards',value:counts.late},
+                  {label:'Absences justifiées',value:counts.excused}
                 ]}/>
                 {attendanceRecords.length?attendanceRecords.map(row=><article key={row.id} style={styles.planCard}>
-                  <div style={styles.planTop}><strong>{row.attendance_date}</strong><span style={styles.duration}>{row.status==='present'?'Présent':row.status==='absent'?'Absent':row.status==='late'||row.status==='retard'?'En retard':row.status||'Non précisé'}</span></div>
+                  <div style={styles.planTop}><strong>{row.attendance_date}</strong><span style={styles.duration}>{row.status==='present'?'Présent':row.status==='absent'?'Absent':row.status==='late'||row.status==='retard'?'En retard':row.status==='excused'?'Absence justifiée':row.status||'Non précisé'}</span></div>
                   {row.note&&<p style={styles.planDescription}>{row.note}</p>}
                 </article>):<div style={styles.empty}>Aucun relevé de présence n’est encore disponible.</div>}
               </div>;
@@ -1800,70 +1809,9 @@ function ParentDashboard({ profile, onLogout }) {
             : error ? <p style={styles.error}>{error}</p>
             : children.length === 0 ? <div style={styles.empty}>Aucun enfant n’est encore rattaché à ce compte. Veuillez contacter la direction de l’établissement pour faire vérifier le rattachement.</div>
             : selectedChildId ? <div>
-              <button type="button" onClick={() => setSelectedChildId(null)} style={{...styles.secondaryButton,marginBottom:14}}>← Retour à mes enfants</button>
               {children.filter(child => String(child.id) === String(selectedChildId)).map(child => (
-              <article key={child.id} style={styles.planCard}>
-                <div style={styles.planTop}>
-                  <div>
-                    <h3 style={{margin:'0 0 6px',color:'#123b70'}}>{childName(child) || 'Élève'}</h3>
-                    <span style={styles.duration}>Matricule : {child.matricule || 'Non renseigné'}</span>
-                  </div>
-                  <div style={styles.welcomeIcon}><GraduationCap size={22}/></div>
-                </div>
-                <p style={styles.planDescription}>Année scolaire : <strong>{child.annee_scolaire || 'Non renseignée'}</strong></p>
-                <p style={styles.planDescription}>Lien familial : {child.relationship}</p>
-                <div style={{marginTop:12,borderTop:'1px solid #e2e8f0',paddingTop:12}}>
-                  <strong>Suivi des frais scolaires</strong>
-                  {(() => {
-                    const fees=feesByStudent[child.id]||[];
-                    const payments=paymentsByStudent[child.id]||[];
-                    const totalDue=fees.reduce((sum,fee)=>sum+Number(fee.amount_due||0),0);
-                    const totalPaid=payments.reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);
-                    const money=value=>Number(value||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' CDF';
-                    const todayKey=new Date().toISOString().slice(0,10);
-                    const overdueFees=fees.filter(fee=>fee.due_date&&fee.due_date<todayKey&&Math.max(0,Number(fee.amount_due||0)-payments.filter(payment=>payment.charge_id===fee.id).reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0))>0);
-                    return <div style={{marginTop:9}}>
-                      {overdueFees.length>0&&<div style={{background:'#fff1f2',border:'1px solid #fecdd3',borderRadius:9,padding:11,marginBottom:10}}>
-                        <strong style={{color:'#9f1239'}}>⚠ Alertes de paiement : {overdueFees.length} échéance(s) en retard</strong>
-                        {overdueFees.map(fee=>{const paid=payments.filter(payment=>payment.charge_id===fee.id).reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);return <p key={fee.id} style={{fontSize:12,color:'#881337',margin:'6px 0 0'}}>{fee.fee_title} · Échéance : {new Date(fee.due_date+'T00:00:00').toLocaleDateString('fr-FR')} · Reste à payer : <strong>{money(Math.max(0,Number(fee.amount_due||0)-paid))}</strong></p>;})}
-                      </div>}
-                      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(115px,1fr))',gap:8}}>
-                        <div style={{background:'#eff6ff',borderRadius:9,padding:10}}><small>Frais prévus</small><strong style={{display:'block',marginTop:4}}>{money(totalDue)}</strong></div>
-                        <div style={{background:'#ecfdf5',borderRadius:9,padding:10}}><small>Payé et confirmé</small><strong style={{display:'block',marginTop:4}}>{money(totalPaid)}</strong></div>
-                        <div style={{background:'#fff7ed',borderRadius:9,padding:10}}><small>Solde restant</small><strong style={{display:'block',marginTop:4}}>{money(Math.max(0,totalDue-totalPaid))}</strong></div>
-                      </div>
-                      {fees.length===0?<p style={styles.muted}>Aucun frais n’a encore été communiqué par l’établissement.</p>:
-                        <div style={{marginTop:10}}>
-                          <strong style={{fontSize:13}}>Détail des frais</strong>
-                          {fees.map(fee=>{
-                            const feePayments=payments.filter(payment=>payment.charge_id===fee.id);
-                            const paid=feePayments.reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);
-                            return <div key={fee.id} style={{padding:'9px 0',borderBottom:'1px solid #e2e8f0'}}>
-                              <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
-                                <strong>{fee.fee_title}</strong><strong>{money(fee.amount_due)}</strong>
-                              </div>
-                              <small style={{color:'#64748b'}}>{fee.category||'Frais scolaires'} · Payé : {money(paid)} · Reste : {money(Math.max(0,Number(fee.amount_due||0)-paid))}</small>
-                              {fee.due_date&&<small style={{display:'block',color:'#64748b'}}>Échéance : {new Date(fee.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</small>}
-                            </div>;
-                          })}
-                        </div>}
-                      {payments.length>0&&<div style={{marginTop:10}}>
-                        <strong style={{fontSize:13}}>Historique des versements confirmés</strong>
-                        {payments.map(payment=><div key={payment.id} style={{display:'flex',justifyContent:'space-between',gap:8,padding:'6px 0',fontSize:12,borderBottom:'1px solid #f1f5f9'}}>
-                          <span>{formatPaymentDate(payment.payment_date)} · {({cash:'Espèces',mpesa:'M-Pesa',airtel_money:'Airtel Money',orange_money:'Orange Money',bank:'Banque',other:'Autre',salary_deduction:'Retenue sur salaire'})[payment.payment_method]||payment.payment_method}</span>
-                          <strong>{money(payment.amount_paid)}</strong>
-                        </div>)}
-                      </div>}
-                      <p style={{fontSize:11,color:'#64748b',marginTop:8}}>Seuls les versements confirmés par l’établissement sont comptabilisés comme payés.</p>
-                    </div>;
-                  })()}
-                </div>
-                <div style={{marginTop:12,borderTop:'1px solid #e2e8f0',paddingTop:12}}>
-                  <strong>Notes et bulletins publiés</strong>
-                  <PublishedReportCards studentId={child.id} schoolUuid={child.school_uuid} studentName={childName(child)} marks={marksByStudent[child.id]||[]}/>
-                  <ReportCardSummary marks={marksByStudent[child.id]||[]}/>
-                </div>
-              </article>
+                <StudentDashboard key={child.id} profile={profile} studentId={child.id} schoolUuid={child.school_uuid}
+                  viewerLabel="parent" onLogout={onLogout} onBack={() => setSelectedChildId(null)} />
               ))}
             </div>
             : <div style={styles.planList}>{children.map(child => (
