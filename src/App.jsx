@@ -348,6 +348,29 @@ function ConversationCenter({ profile }) {
   );
 }
 
+function ModernTheme() {
+  const css = [
+    ':root { color-scheme: light; --mrpen-ink:#18324f; --mrpen-blue:#245b91; --mrpen-blue-soft:#eaf3fb; --mrpen-line:#e2eaf2; --mrpen-bg:#f4f8fc; }',
+    'body { margin:0; background:var(--mrpen-bg); color:var(--mrpen-ink); font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif; }',
+    '* { box-sizing:border-box; }',
+    '.mrpen-modern-surface { min-height:100vh; background:linear-gradient(145deg,#f7faff 0%,#eef4fa 52%,#f8fafc 100%); }',
+    '.mrpen-modern-surface h1 { letter-spacing:-.035em; }',
+    '.mrpen-modern-surface h2 { color:#183f68; font-weight:800; letter-spacing:-.02em; }',
+    '.mrpen-modern-surface h3 { color:#244d76; }',
+    '.mrpen-modern-surface section, .mrpen-modern-surface article { border-color:var(--mrpen-line); }',
+    '.mrpen-modern-surface input:not([type=checkbox]):not([type=radio]), .mrpen-modern-surface select, .mrpen-modern-surface textarea { max-width:100%; border-color:#cfdae7; border-radius:11px; background:#fff; color:#18324f; }',
+    '.mrpen-modern-surface input:focus, .mrpen-modern-surface select:focus, .mrpen-modern-surface textarea:focus { outline:3px solid rgba(53,119,177,.15); border-color:#4b86b7; }',
+    '.mrpen-modern-surface button { transition:filter .16s ease,transform .16s ease,box-shadow .16s ease; }',
+    '.mrpen-modern-surface button:focus-visible { outline:3px solid rgba(53,119,177,.28); outline-offset:2px; }',
+    '.mrpen-modern-surface button:disabled { opacity:.58; cursor:not-allowed; }',
+    '.mrpen-modern-surface table { width:100%; border-collapse:separate; border-spacing:0; }',
+    '.mrpen-modern-surface th { background:#edf4fa; color:#244d76; font-weight:800; }',
+    '.mrpen-modern-surface td, .mrpen-modern-surface th { border-color:#e4ebf2; }',
+    '.mrpen-modern-surface [style*=min-height\\: 78px], .mrpen-modern-surface [style*=min-height\\: 82px] { min-height:70px !important; border-radius:14px !important; border-color:#dce7f1 !important; box-shadow:0 4px 14px rgba(25,58,91,.055) !important; }',
+    '@media (max-width:640px) { .mrpen-modern-surface { overflow-x:hidden; } .mrpen-modern-surface section { padding-left:14px !important; padding-right:14px !important; } .mrpen-modern-surface h1 { font-size:clamp(22px,6vw,29px) !important; } .mrpen-modern-surface h2 { font-size:clamp(18px,5vw,23px) !important; } .mrpen-modern-surface table { display:block; overflow-x:auto; white-space:nowrap; } .mrpen-modern-surface [style*=grid-template-columns] { min-width:0; } }'
+  ].join('\n');
+  return <style>{css}</style>;
+}
 function App() {
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -431,21 +454,22 @@ function App() {
 
   if (user && profile) {
     if (profile.role === 'super_admin') {
-      return <AdminDashboard profile={profile} onLogout={handleLogout} />;
+      return <div className="mrpen-modern-surface"><ModernTheme /><AdminDashboard profile={profile} onLogout={handleLogout} /></div>;
     }
     if (profile.role === 'parent') {
-      return <><ParentDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></>;
+      return <div className="mrpen-modern-surface"><ModernTheme /><ParentDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></div>;
     }
     if (profile.role === 'enseignant') {
-      return <><TeacherDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></>;
+      return <div className="mrpen-modern-surface"><ModernTheme /><TeacherDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></div>;
     }
     if (profile.role === 'eleve') {
-      return <><StudentDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></>;
+      return <div className="mrpen-modern-surface"><ModernTheme /><StudentDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></div>;
     }
-    return <><SchoolDashboard profile={workspaceSchoolId ? { ...profile, school_id: workspaceSchoolId } : profile} onLogout={handleLogout} onSwitchSchool={setWorkspaceSchoolId} /><ConversationCenter profile={profile} /></>;
+    return <div className="mrpen-modern-surface"><ModernTheme /><SchoolDashboard profile={workspaceSchoolId ? { ...profile, school_id: workspaceSchoolId } : profile} onLogout={handleLogout} onSwitchSchool={setWorkspaceSchoolId} /><ConversationCenter profile={profile} /></div>;
   }
 
   return (
+    <div className="mrpen-modern-surface"><ModernTheme />
     <main style={styles.page}>
       <section style={styles.card}>
         <div style={styles.logo}><GraduationCap size={42} /></div>
@@ -477,7 +501,7 @@ function App() {
         </form>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </section>
-    </main>
+    </main></div>
   );
 }
 
