@@ -2952,24 +2952,36 @@ function SchoolFinanceWorkspace({ profile }) {
 }
 
 function DashboardMetricGrid({ title, metrics }) {
-  return <section style={{margin:'0 0 22px',padding:'18px 0 2px',background:'transparent',borderBottom:'1px solid #e5edf5'}}>
-    {title && <div style={{display:'flex',alignItems:'center',gap:10,margin:'0 0 14px'}}>
-      <span style={{width:5,height:25,borderRadius:8,background:'linear-gradient(180deg,#367bb2,#183f68)',display:'inline-block'}} />
+  const palette=['#1687df','#12a76a','#7550d8','#ef9412','#0d9488'];
+  const numeric=metrics.map(item=>{
+    const raw=String(item.value??0).replace(/[^0-9,.-]/g,'').replace(',','.');
+    const value=Number.parseFloat(raw);
+    return Number.isFinite(value)?Math.max(0,value):0;
+  });
+  const maxValue=Math.max(1,...numeric);
+  return <section style={{margin:'0 0 22px',padding:'18px 18px 16px',background:'linear-gradient(145deg,#fff 0%,#f7faff 100%)',border:'1px solid #dce7f2',borderRadius:17,boxShadow:'0 5px 18px rgba(27,62,96,.055)',minWidth:0}}>
+    {title&&<div style={{display:'flex',alignItems:'center',gap:10,margin:'0 0 17px'}}>
+      <span style={{width:5,height:25,borderRadius:8,background:'linear-gradient(180deg,#367bb2,#183f68)',display:'inline-block'}}/>
       <h3 style={{margin:0,color:'#183f68',fontSize:18,fontWeight:800,letterSpacing:'-.02em'}}>{title}</h3>
     </div>}
-    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,190px),1fr))',gap:13}}>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,230px),1fr))',gap:'15px 22px'}}>
       {metrics.map((item,index)=>{
-        const Icon=item.icon||LayoutGrid;
-        const tone=item.tone||['#1687df','#12a76a','#7550d8','#ef9412'][index%4];
-        return <article key={item.label||index} style={{position:'relative',display:'grid',gridTemplateColumns:'68px minmax(0,1fr)',alignItems:'center',gap:15,overflow:'hidden',background:'linear-gradient(145deg,#ffffff 0%,#f8fbff 100%)',border:'1px solid #d9e6f2',borderRadius:16,padding:'15px 16px',minWidth:0,minHeight:116,boxShadow:'0 5px 18px rgba(27,62,96,.065)'}}>
-          <div style={{width:64,height:76,display:'grid',placeItems:'center',borderRadius:14,background:tone,color:'#fff',boxShadow:'0 5px 12px rgba(20,55,90,.12)'}}><Icon size={30} strokeWidth={2.2}/></div>
-          <div style={{minWidth:0,position:'relative',zIndex:1}}>
-            <span style={{display:'block',fontSize:12,color:'#647b91',fontWeight:750,lineHeight:1.4,letterSpacing:'.015em'}}>{item.label}</span>
-            <strong style={{display:'block',fontSize:'clamp(22px,2.8vw,29px)',lineHeight:1.18,color:'#102d59',marginTop:8,overflowWrap:'anywhere',fontWeight:900,fontVariantNumeric:'tabular-nums'}}>{item.value}</strong>
-            {item.description&&<span style={{display:'block',fontSize:11,color:'#64748b',marginTop:6,lineHeight:1.4}}>{item.description}</span>}
+        const tone=item.tone||palette[index%palette.length];
+        const width=numeric[index]>0?Math.max(3,Math.min(100,numeric[index]/maxValue*100)):0;
+        return <article key={item.label||index} style={{minWidth:0}}>
+          <div style={{display:'flex',alignItems:'baseline',justifyContent:'space-between',gap:10,marginBottom:8}}>
+            <span style={{fontSize:12,color:'#526b83',fontWeight:750,lineHeight:1.4}}>{item.label}</span>
+            <strong style={{fontSize:'clamp(18px,2.5vw,24px)',lineHeight:1.2,color:'#102d59',fontWeight:900,fontVariantNumeric:'tabular-nums',textAlign:'right',overflowWrap:'anywhere'}}>{item.value}</strong>
           </div>
+          <div role="img" aria-label={item.label+': '+item.value} style={{height:12,background:'#e8eff6',borderRadius:999,overflow:'hidden'}}>
+            <span style={{display:'block',height:'100%',width:width+'%',background:tone,borderRadius:999,transition:'width .35s ease'}}/>
+          </div>
+          {item.description&&<span style={{display:'block',fontSize:11,color:'#64748b',marginTop:6,lineHeight:1.4}}>{item.description}</span>}
         </article>;
       })}
+    </div>
+    <div style={{display:'flex',alignItems:'center',gap:7,marginTop:15,color:'#718399',fontSize:11}}>
+      <span style={{width:8,height:8,borderRadius:9,background:'#367bb2'}}/> Comparaison visuelle des indicateurs
     </div>
   </section>;
 }
