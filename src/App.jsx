@@ -418,6 +418,8 @@ function ModernTheme() {
     '.mrpen-overview-alert-row { display:flex;align-items:flex-start;gap:10px;padding:12px 0;border-top:1px solid #edf2f7; } .mrpen-overview-alert-row div { display:grid;gap:4px;min-width:0; } .mrpen-overview-alert-row strong { color:#233f60;font-size:12px; } .mrpen-overview-alert-row small { color:#77889a;font-size:10px;line-height:1.45; } .mrpen-alert-dot { flex:0 0 9px;height:9px;margin-top:4px;border-radius:50%; } .mrpen-alert-dot.amber { background:#ef9412; } .mrpen-alert-dot.blue { background:#1687df; } .mrpen-alert-dot.green { background:#12a76a; }',
     '@media (max-width:900px) { .mrpen-overview-quick-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }',
     '@media (max-width:760px) { .mrpen-overview-charts,.mrpen-overview-bottom { grid-template-columns:1fr;gap:12px; } .mrpen-overview-chart-card,.mrpen-overview-quick-card,.mrpen-overview-alert-card { padding:14px; } .mrpen-overview-quick-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .mrpen-overview-quick-grid button { padding:10px 8px;font-size:10px; } }',
+    '.mrpen-role-hero { margin-bottom:20px; }',
+    '@media (max-width:760px) { .mrpen-role-hero { grid-template-columns:72px minmax(0,1fr);min-height:118px;gap:10px; } .mrpen-role-hero .mrpen-hero-school-mark { min-height:118px; } .mrpen-role-hero .mrpen-hero-copy { padding:11px 9px 11px 0; } .mrpen-role-hero .mrpen-hero-copy h1 { font-size:18px; } .mrpen-role-hero .mrpen-hero-copy p { font-size:11px; } }',
     '.mrpen-overview-hero { margin-bottom:22px; }',
     '@media (max-width:760px) { .mrpen-overview-hero .mrpen-hero-school-mark { min-height:120px; } .mrpen-overview-hero .mrpen-hero-copy h1 { font-size:18px; } .mrpen-overview-hero .mrpen-hero-user { display:none; } }',
     '.mrpen-hero-banner { position:relative;display:grid;grid-template-columns:minmax(150px,24%) minmax(0,1fr) 110px;align-items:stretch;gap:22px;overflow:hidden;margin:0 0 22px;border:1px solid #c6dff5;border-radius:18px;background:linear-gradient(110deg,#dceeff 0%,#eef7ff 56%,#cfe7ff 100%);box-shadow:0 8px 24px rgba(22,77,132,.09);min-height:176px; }',
@@ -1289,6 +1291,7 @@ function PedagogicalDocumentsWorkspace({ profile }) {
 
 function TeacherDashboard({ profile, onLogout }) {
   const [schoolName, setSchoolName] = useState('');
+  const [schoolLogoUrl, setSchoolLogoUrl] = useState('');
   const [availableWorkspaces, setAvailableWorkspaces] = useState([]);
   const [canTakeAttendance, setCanTakeAttendance] = useState(false);
   useEffect(() => {
@@ -1320,9 +1323,9 @@ function TeacherDashboard({ profile, onLogout }) {
   async function loadTeacherData() {
     const requestId = ++teacherLoadRequest.current;
     setLoading(true); setError('');
-    const { data: school } = await supabase.from('schools').select('name').eq('school_uuid', profile.school_id).maybeSingle();
+    const { data: school } = await supabase.from('schools').select('name,logo_url').eq('school_uuid', profile.school_id).maybeSingle();
     if (requestId !== teacherLoadRequest.current) return;
-    if (school?.name) setSchoolName(school.name);
+    if (school?.name) setSchoolName(school.name); setSchoolLogoUrl(school?.logo_url || '');
     const { data: people, error: staffError } = await teacherStaffQuery(profile, 'id,matricule,nom,post_nom,prenom,email,telephone,academic_grade');
     if (requestId !== teacherLoadRequest.current) return;
     if (staffError) { setError('Recherche de votre dossier enseignant impossible : ' + staffError.message); setLoading(false); return; }
@@ -1382,7 +1385,7 @@ function TeacherDashboard({ profile, onLogout }) {
         <UserProfileControl profile={profile} onLogout={onLogout} />
       </div></header>
       <div style={styles.adminContent}>
-        <section style={styles.welcome}><div><p style={styles.eyebrow}>ESPACE PROFESSIONNEL</p><h1 style={styles.pageHeading}>Bienvenue {fullName}</h1><p style={styles.welcomeMeta}>{schoolName || 'Votre établissement'} · {staff?.academic_grade || 'Enseignant'}</p></div><div style={styles.welcomeIcon}><BookOpen size={28}/></div></section>
+        <section className="mrpen-hero-banner mrpen-role-hero"><div className="mrpen-hero-school-mark">{schoolLogoUrl ? <img src={schoolLogoUrl} alt={`Logo de ${schoolName || 'l’établissement'}`}/> : <div className="mrpen-hero-logo-placeholder"><School size={34}/></div>}</div><div className="mrpen-hero-copy"><span className="mrpen-hero-eyebrow">ESPACE PROFESSIONNEL</span><h1>Bienvenue {fullName}</h1><strong className="mrpen-hero-school-name">{schoolName || 'Votre établissement'}</strong><p>{staff?.academic_grade || 'Enseignant'} · Votre espace pédagogique</p></div><div className="mrpen-hero-flag" aria-label="Drapeau de la RDC"><span>★</span></div></section>
         {error && <p style={styles.error}>{error}</p>}
         <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>Mon travail scolaire</h2><p>Consultation limitée à vos propres affectations et prestations.</p></div><button type="button" onClick={loadTeacherData} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
@@ -1965,6 +1968,7 @@ function BulletinWorkspace({ profile }) {
 
 function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null, schoolUuid: linkedSchoolUuid = null, onBack = null, viewerLabel = 'élève' }) {
   const [schoolName, setSchoolName] = useState('');
+  const [schoolLogoUrl, setSchoolLogoUrl] = useState('');
   const [schoolUuid, setSchoolUuid] = useState('');
   const [student, setStudent] = useState(null);
   const [className, setClassName] = useState('');
@@ -1994,7 +1998,7 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
     if (!link) { setError('Votre compte n’est pas encore lié à un dossier élève. Contactez la direction de votre établissement.'); setLoading(false); return; }
     setSchoolUuid(link.school_uuid);
     const [schoolResult, studentResult, enrollmentResult] = await Promise.all([
-      supabase.from('schools').select('name').eq('school_uuid', link.school_uuid).maybeSingle(),
+      supabase.from('schools').select('name,logo_url').eq('school_uuid', link.school_uuid).maybeSingle(),
       supabase.from('students').select('id,matricule,nom,post_nom,prenom,sexe,annee_scolaire').eq('id', link.student_id).eq('school_uuid', link.school_uuid).maybeSingle(),
       supabase.from('enrollments').select('class_id,school_year_id,status,enrollment_date').eq('student_id', link.student_id).eq('school_uuid', link.school_uuid).eq('status','inscrit').order('created_at',{ascending:false}).limit(1).maybeSingle()
     ]);
@@ -2002,7 +2006,7 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
       setError('Chargement du dossier scolaire impossible : ' + (schoolResult.error || studentResult.error || enrollmentResult.error).message);
       setLoading(false); return;
     }
-    if (schoolResult.data?.name) setSchoolName(schoolResult.data.name);
+    if (schoolResult.data?.name) setSchoolName(schoolResult.data.name); setSchoolLogoUrl(schoolResult.data?.logo_url || '');
     if (!studentResult.data) { setError('Le dossier élève rattaché à ce compte est introuvable. Contactez la direction.'); setLoading(false); return; }
     setStudent(studentResult.data);
     const {data:publishedMarks,error:marksError}=await supabase.from('student_marks')
@@ -2071,7 +2075,7 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
       <WorkspaceSidebar profile={profile} sections={studentSections} active={tab} onSelect={setTab} label={viewerLabel==='parent'?'ESPACE FAMILLE':'ESPACE ÉLÈVE'} homeId="overview" homeTitle={viewerLabel==='parent'?'Dossier de mon enfant':'Tableau de bord'} />
       <header style={styles.adminHeader}><div style={styles.headerInner}><div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25}/></div><div><strong>Gestion Scolaire RDC</strong><span>Espace {viewerLabel} · {schoolName||'Établissement'}</span></div><EducationEmblem compact/></div><div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>{onBack&&<button type="button" onClick={onBack} style={styles.secondaryButton}>← Retour à mes enfants</button>}<UserProfileControl profile={profile} onLogout={onLogout} /></div></div></header>
       <div style={styles.adminContent}>
-        <section style={styles.welcome}><div><p style={styles.eyebrow}>{viewerLabel==='parent'?'SUIVI SCOLAIRE DE VOTRE ENFANT':'ESPACE PERSONNEL DE L’ÉLÈVE'}</p><h1 style={styles.pageHeading}>Bienvenue {fullName}</h1><p style={styles.welcomeMeta}>{schoolName||'Votre établissement'} · {className||'Dossier scolaire'}</p></div><div style={styles.welcomeIcon}><BookOpen size={28}/></div></section>
+        <section className="mrpen-hero-banner mrpen-role-hero"><div className="mrpen-hero-school-mark">{schoolLogoUrl ? <img src={schoolLogoUrl} alt={`Logo de ${schoolName || 'l’établissement'}`}/> : <div className="mrpen-hero-logo-placeholder"><School size={34}/></div>}</div><div className="mrpen-hero-copy"><span className="mrpen-hero-eyebrow">{viewerLabel==='parent'?'SUIVI SCOLAIRE DE VOTRE ENFANT':'ESPACE PERSONNEL DE L’ÉLÈVE'}</span><h1>Bienvenue {fullName}</h1><strong className="mrpen-hero-school-name">{schoolName||'Votre établissement'}</strong><p>{className||'Dossier scolaire'} · {viewerLabel==='parent'?'Consultation familiale':'Mon parcours scolaire'}</p></div><div className="mrpen-hero-flag" aria-label="Drapeau de la RDC"><span>★</span></div></section>
         {error&&<p style={styles.error}>{error}</p>}
         <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>{viewerLabel==='parent'?'Dossier scolaire de votre enfant':'Mon dossier scolaire'}</h2><p>{viewerLabel==='parent'?'Consultation en lecture seule depuis votre compte parent.':'Informations de votre propre dossier uniquement.'}</p></div><button type="button" onClick={loadStudentData} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
@@ -2163,6 +2167,7 @@ function ParentDashboard({ profile, onLogout }) {
   const [convocationAcks, setConvocationAcks] = useState({});
   const [ackSaving, setAckSaving] = useState({});
   const [schoolName, setSchoolName] = useState('');
+  const [schoolLogoUrl, setSchoolLogoUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -2240,8 +2245,8 @@ function ParentDashboard({ profile, onLogout }) {
           const schoolId = links[0]?.school_uuid;
           if (schoolId) {
             const { data: school } = await supabase.from('schools')
-              .select('name').eq('school_uuid', schoolId).maybeSingle();
-            if (active && school?.name) setSchoolName(school.name);
+              .select('name,logo_url').eq('school_uuid', schoolId).maybeSingle();
+            if (active && school?.name) setSchoolName(school.name); if (active) setSchoolLogoUrl(school?.logo_url || '');
           }
         }
       } else {
@@ -2269,13 +2274,10 @@ function ParentDashboard({ profile, onLogout }) {
         </div>
       </header>
       <div style={styles.adminContent}>
-        <section style={styles.welcome}>
-          <div>
-            <p style={styles.eyebrow}>ESPACE FAMILLE</p>
-            <h1 style={styles.pageHeading}>Bienvenue {profile.full_name || 'Parent'}</h1>
-            <p style={styles.welcomeMeta}>{schoolName || 'Votre établissement'} · Suivi scolaire de vos enfants</p>
-          </div>
-          <div style={styles.welcomeIcon}><Users size={28}/></div>
+        <section className="mrpen-hero-banner mrpen-role-hero">
+          <div className="mrpen-hero-school-mark">{schoolLogoUrl ? <img src={schoolLogoUrl} alt={`Logo de ${schoolName || 'l’établissement'}`}/> : <div className="mrpen-hero-logo-placeholder"><Users size={34}/></div>}</div>
+          <div className="mrpen-hero-copy"><span className="mrpen-hero-eyebrow">ESPACE FAMILLE</span><h1>Bienvenue {profile.full_name || 'Parent'}</h1><strong className="mrpen-hero-school-name">{schoolName || 'Votre établissement'}</strong><p>Suivi scolaire de vos enfants · Communication avec la direction</p></div>
+          <div className="mrpen-hero-flag" aria-label="Drapeau de la RDC"><span>★</span></div>
         </section>
         {unreadConvocations > 0 && <section role="alert" aria-live="assertive" style={{background:'linear-gradient(120deg,#fff1f2,#ffe4e6)',border:'2px solid #e11d48',borderLeft:'7px solid #be123c',borderRadius:15,padding:'17px 18px',marginBottom:18,boxShadow:'0 7px 22px rgba(190,18,60,.16)'}}>
           <div style={{display:'flex',alignItems:'center',gap:11}}>
