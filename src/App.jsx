@@ -3026,6 +3026,7 @@ function RoleHomeDashboard({profile}) {
 
 function SchoolCalendarWorkspace({profile}) {
   const [events,setEvents]=useState([]),[title,setTitle]=useState(''),[type,setType]=useState('vacation');
+  const [calendarDocument,setCalendarDocument]=useState(null);
   const [from,setFrom]=useState(''),[to,setTo]=useState(''),[busy,setBusy]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   async function load(){
     setBusy(true);setError('');
@@ -3037,7 +3038,7 @@ function SchoolCalendarWorkspace({profile}) {
     else setEvents([...(national.data||[]),...(local.data||[])].sort((a,b)=>a.start_date.localeCompare(b.start_date)));
     setBusy(false);
   }
-  useEffect(()=>{load();},[profile.school_id]);
+  useEffect(()=>{load();fetch('/calendriers/latest.json').then(r=>r.ok?r.json():null).then(setCalendarDocument).catch(()=>{});},[profile.school_id]);
   async function addEvent(e){
     e.preventDefault();setError('');setNotice('');
     if(!title.trim()||!from||!to||to<from){setError('Vérifiez le titre et les dates.');return;}
@@ -3056,7 +3057,7 @@ function SchoolCalendarWorkspace({profile}) {
   return <section style={styles.panel}>
     <div style={styles.panelTitle}><div><h2>Calendrier scolaire de la RDC</h2><p>Jours fériés nationaux, vacances et fermetures de votre établissement.</p></div><button type="button" style={styles.secondaryButton} onClick={load} disabled={busy}><RefreshCw size={16}/> Actualiser</button></div>
     <div style={styles.note}>Le calendrier national 2026-2027 est préchargé. Les événements nationaux sont consultatifs et ne peuvent pas être modifiés par l’école. La direction peut ajouter les fermetures propres à l’établissement.</div>
-    <p style={styles.planDescription}>Document de référence : <a href="https://lyceemodernelagrace.org/wp-content/themes/lycee-moderne-la-grace-rishi-premium-v30/assets/docs/calendrier-scolaire-2026-2027-rdc.pdf" target="_blank" rel="noreferrer">Calendrier scolaire RDC 2026-2027 (document ministériel diffusé)</a>. Les nouvelles éditions devront être vérifiées avec la publication du ministère avant validation automatique.</p>
+    <p style={styles.planDescription}>Document de référence : <a href={calendarDocument?.download_url||'https://edu-nc.gouv.cd/calendrier-scolaire'} target="_blank" rel="noreferrer">Télécharger le calendrier officiel {calendarDocument?.school_year||'publié par le ministère'}</a>. Source : <a href="https://edu-nc.gouv.cd/calendrier-scolaire" target="_blank" rel="noreferrer">Ministère de l’Éducation nationale et Nouvelle Citoyenneté</a>.</p>
     <form onSubmit={addEvent} style={{...styles.formGrid,marginTop:16}}>
       <div style={styles.field}><label style={styles.label}>Nouvelle période locale</label><input style={styles.textInput} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Ex. Fermeture exceptionnelle" required/></div>
       <div style={styles.field}><label style={styles.label}>Type</label><select style={styles.textInput} value={type} onChange={e=>setType(e.target.value)}><option value="vacation">Vacances / congé</option><option value="school_closure">Fermeture exceptionnelle</option><option value="school_day">Jour de cours exceptionnel</option><option value="other">Autre événement</option></select></div>
