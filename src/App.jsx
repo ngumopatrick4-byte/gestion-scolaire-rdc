@@ -94,6 +94,24 @@ function EducationEmblem({ compact = false }) {
 }
 
 
+function WorkspaceSidebar({ profile, sections, active, onSelect, label = 'ESPACE DE TRAVAIL' }) {
+  const navItems = [{ id: 'menu', title: 'Tableau de bord', icon: LayoutGrid }, ...sections];
+  return <aside className="mrpen-workspace-sidebar">
+    <div className="mrpen-sidebar-brand">
+      <div className="mrpen-sidebar-emblem"><GraduationCap size={38}/></div>
+      <strong>Gestion Scolaire RDC</strong><span>Mr-pen</span>
+    </div>
+    <div className="mrpen-sidebar-label">{label}</div>
+    <nav aria-label="Navigation principale" className="mrpen-sidebar-nav">
+      {navItems.map(item => { const Icon = item.icon || School; return <button type="button" key={item.id}
+        aria-current={active === item.id ? 'page' : undefined}
+        className={active === item.id ? 'mrpen-sidebar-link is-active' : 'mrpen-sidebar-link'}
+        onClick={() => onSelect(item.id)}><Icon size={19} strokeWidth={2.1}/><span>{item.title}</span></button>; })}
+    </nav>
+    <div className="mrpen-sidebar-footer">Ensemble pour une éducation de qualité en RDC</div>
+  </aside>;
+}
+
 function MenuPhoto({ title = '' }) {
   const t = String(title).toLowerCase();
   const item = /paiement|versement|transaction/.test(t)
@@ -367,6 +385,22 @@ function ModernTheme() {
     '.mrpen-modern-surface th { background:#edf4fa; color:#244d76; font-weight:800; }',
     '.mrpen-modern-surface td, .mrpen-modern-surface th { border-color:#e4ebf2; }',
     '.mrpen-modern-surface [style*=min-height\\: 78px], .mrpen-modern-surface [style*=min-height\\: 82px] { min-height:70px !important; border-radius:14px !important; border-color:#dce7f1 !important; box-shadow:0 4px 14px rgba(25,58,91,.055) !important; }',
+    '.mrpen-workspace-layout { display:grid !important; grid-template-columns:246px minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); align-items:start; min-height:100vh; }',
+    '.mrpen-workspace-sidebar { grid-column:1;grid-row:1 / span 2;position:sticky;top:0;height:100vh;min-height:100vh;overflow-y:auto;display:flex;flex-direction:column;padding:18px 12px 16px;color:#fff;background:linear-gradient(180deg,#073b83 0%,#052f70 100%);box-shadow:4px 0 18px rgba(3,35,82,.13);z-index:5; }',
+    '.mrpen-sidebar-brand { display:flex;flex-direction:column;align-items:center;gap:5px;padding:4px 6px 22px;text-align:center;border-bottom:1px solid rgba(255,255,255,.18); }',
+    '.mrpen-sidebar-emblem { width:72px;height:72px;display:grid;place-items:center;color:#fff;border:2px solid rgba(255,255,255,.65);border-radius:50%;background:rgba(255,255,255,.09);margin-bottom:5px; }',
+    '.mrpen-sidebar-brand strong { font-size:15px;line-height:1.25;color:#fff; }',
+    '.mrpen-sidebar-brand span { color:#ffe15b;font-size:16px;font-weight:800;font-style:italic; }',
+    '.mrpen-sidebar-label { padding:17px 9px 8px;color:#d8e8ff;font-size:11px;font-weight:800;letter-spacing:.08em; }',
+    '.mrpen-sidebar-nav { display:flex;flex-direction:column;gap:4px; }',
+    '.mrpen-sidebar-link { display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:9px 11px;border:0;border-radius:9px;background:transparent;color:#f4f8ff;text-align:left;font-size:14px;font-weight:650;cursor:pointer; }',
+    '.mrpen-sidebar-link:hover { background:rgba(255,255,255,.12); }',
+    '.mrpen-sidebar-link.is-active { background:linear-gradient(100deg,#087be8,#168cf5);color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.15); }',
+    '.mrpen-sidebar-link span { min-width:0; }',
+    '.mrpen-sidebar-footer { margin-top:auto;padding:22px 8px 5px;color:#d6e7ff;font-size:11px;font-style:italic;line-height:1.5;text-align:center; }',
+    '.mrpen-workspace-layout > header { grid-column:2;grid-row:1;min-width:0; }',
+    '.mrpen-workspace-layout > .adminContent { grid-column:2;grid-row:2;min-width:0;width:100%; }',
+    '@media (max-width:760px) { .mrpen-workspace-layout { grid-template-columns:1fr !important;grid-template-rows:auto auto 1fr !important; } .mrpen-workspace-sidebar { grid-column:1;grid-row:1;position:relative;height:auto;min-height:0;padding:8px 9px; } .mrpen-sidebar-brand { flex-direction:row;justify-content:flex-start;text-align:left;padding:2px 5px 9px;gap:8px; } .mrpen-sidebar-emblem { width:35px;height:35px;margin:0; } .mrpen-sidebar-emblem svg { width:23px;height:23px; } .mrpen-sidebar-brand strong { font-size:13px; } .mrpen-sidebar-brand span { font-size:13px; } .mrpen-sidebar-label,.mrpen-sidebar-footer { display:none; } .mrpen-sidebar-nav { flex-direction:row;overflow-x:auto;padding:7px 0 2px;scrollbar-width:thin; } .mrpen-sidebar-link { width:auto;min-width:max-content;min-height:38px;padding:8px 10px;font-size:12px;gap:7px; } .mrpen-workspace-layout > header { grid-column:1;grid-row:2; } .mrpen-workspace-layout > .adminContent { grid-column:1;grid-row:3; } }',
     '.mrpen-modern-surface { --mrpen-navy:#073b83; --mrpen-blue:#087be8; --mrpen-green:#08a85b; --mrpen-purple:#7045e8; --mrpen-orange:#f28a00; }',
     '.mrpen-modern-surface header[style], .mrpen-modern-surface header { background:linear-gradient(100deg,#ffffff 0%,#f2f7ff 100%) !important; color:#082c67 !important; border-bottom:1px solid #d9e6f5; box-shadow:0 3px 14px rgba(8,44,103,.09) !important; }',
     '.mrpen-modern-surface .headerInner { max-width:none !important; min-height:68px; }',
@@ -3583,7 +3617,8 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
 
   const label = s => ({ pending:'En attente', trial:'Période d’essai', active:'Actif', expired:'Expiré', suspended:'Suspendu', cancelled:'Annulé', confirmed:'Confirmé', rejected:'Rejeté' }[s] || s);
   return (
-    <main style={styles.adminPage}>
+    <main className="mrpen-workspace-layout" style={styles.adminPage}>
+      <WorkspaceSidebar profile={profile} sections={schoolSections} active={activeSection} onSelect={setActiveSection} label="NAVIGATION ÉCOLE" />
       <header style={styles.adminHeader}><div style={styles.headerInner}>
         <div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25} /></div><div><strong>Gestion Scolaire RDC</strong><span>Espace établissement · Mr-pen</span></div><EducationEmblem compact /></div>
         <UserProfileControl profile={profile} onLogout={onLogout} />
@@ -4272,7 +4307,8 @@ function AdminDashboard({ profile, onLogout }) {
   }
 
   return (
-    <main style={styles.adminPage}>
+    <main className="mrpen-workspace-layout" style={styles.adminPage}>
+      <WorkspaceSidebar profile={profile} sections={adminSections} active={activeSection} onSelect={setActiveSection} label="ADMINISTRATION" />
       <header style={styles.adminHeader}>
         <div style={styles.headerInner}>
           <div style={styles.headerBrand}>
