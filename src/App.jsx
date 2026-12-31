@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabaseClient.js';
+import { heroBannerImage } from './heroBannerImage.js';
 import {
   GraduationCap, Eye, EyeOff, Lock, Mail, LogOut, School, CalendarDays, BookOpen,
   ShieldCheck, LoaderCircle, CreditCard, Plus, Pencil, RefreshCw,
@@ -422,19 +423,19 @@ function ModernTheme() {
     '@media (max-width:760px) { .mrpen-role-hero { grid-template-columns:72px minmax(0,1fr);min-height:118px;gap:10px; } .mrpen-role-hero .mrpen-hero-school-mark { min-height:118px; } .mrpen-role-hero .mrpen-hero-copy { padding:11px 9px 11px 0; } .mrpen-role-hero .mrpen-hero-copy h1 { font-size:18px; } .mrpen-role-hero .mrpen-hero-copy p { font-size:11px; } }',
     '.mrpen-overview-hero { margin-bottom:22px; }',
     '@media (max-width:760px) { .mrpen-overview-hero .mrpen-hero-school-mark { min-height:120px; } .mrpen-overview-hero .mrpen-hero-copy h1 { font-size:18px; } .mrpen-overview-hero .mrpen-hero-user { display:none; } }',
-    '.mrpen-hero-banner { position:relative;display:grid;grid-template-columns:minmax(150px,24%) minmax(0,1fr) 110px;align-items:stretch;gap:22px;overflow:hidden;margin:0 0 22px;border:1px solid #c6dff5;border-radius:18px;background:linear-gradient(110deg,#dceeff 0%,#eef7ff 56%,#cfe7ff 100%);box-shadow:0 8px 24px rgba(22,77,132,.09);min-height:176px; }',
-    '.mrpen-hero-school-mark { min-height:176px;display:grid;place-items:center;padding:16px;background:linear-gradient(145deg,#d1e8fb,#a9d0f0); }',
-    '.mrpen-hero-school-mark img { display:block;width:100%;height:100%;max-height:190px;object-fit:contain;border-radius:12px; }',
+    `.mrpen-hero-banner { position:relative;display:block;overflow:hidden;margin:0 0 22px;border:1px solid #c6dff5;border-radius:18px;background-color:#dceeff;background-image:linear-gradient(90deg,rgba(230,243,255,.06),rgba(230,243,255,.14)),url("${heroBannerImage}");background-size:cover;background-position:center;box-shadow:0 8px 24px rgba(22,77,132,.09);min-height:176px; }`,
+    '.mrpen-hero-school-mark { position:absolute;left:31%;top:12px;width:46px;height:46px;min-height:0;display:grid;place-items:center;padding:4px;border:1px solid rgba(255,255,255,.8);border-radius:12px;background:rgba(255,255,255,.88);box-shadow:0 3px 10px rgba(10,49,91,.12); }',
+    '.mrpen-hero-school-mark img { display:block;width:100%;height:100%;max-height:38px;object-fit:contain;border-radius:8px; }',
     '.mrpen-hero-logo-placeholder { width:100%;height:100%;min-height:130px;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#0c4b91,#087acb);border-radius:12px; }',
-    '.mrpen-hero-copy { min-width:0;align-self:center;padding:20px 0; }',
+    '.mrpen-hero-copy { position:relative;width:39%;min-width:0;margin-left:30%;padding:66px 10px 18px;text-align:center; }',
     '.mrpen-hero-eyebrow { display:block;margin-bottom:8px;color:#15518c;font-size:11px;font-weight:850;letter-spacing:.09em; }',
     '.mrpen-hero-copy h1 { margin:0;color:#073b83;font-size:clamp(21px,2.4vw,32px);line-height:1.15;font-weight:850; }',
     '.mrpen-hero-school-name { display:inline-flex;margin-top:12px;padding:8px 17px;border-radius:999px;background:#0755a5;color:#fff;font-size:clamp(14px,1.4vw,18px); }',
     '.mrpen-hero-copy p { margin:10px 0 0;color:#143f70;font-size:14px;font-weight:650;font-style:italic; }',
     '.mrpen-hero-user { display:block;margin-top:9px;color:#486b8e;font-size:11px; }',
     '.mrpen-hero-switch { display:block;margin-top:10px;color:#173f6d;font-size:12px;font-weight:750; } .mrpen-hero-switch select { display:block;margin-top:4px;max-width:100%;padding:8px 10px;border:1px solid #b8d1e8;border-radius:8px;background:#fff; }',
-    '.mrpen-hero-flag { align-self:center;justify-self:center;width:88px;height:64px;display:grid;place-items:start end;padding:6px 9px;background:linear-gradient(150deg,transparent 0 42%,#f6d21a 42% 47%,#d9272e 47% 57%,#f6d21a 57% 62%,transparent 62%),#0785d1;clip-path:polygon(0 0,100% 0,100% 100%,0 100%);border-radius:8px;transform:skewY(-4deg); } .mrpen-hero-flag span { color:#f6d21a;font-size:21px;line-height:1; }',
-    '@media (max-width:760px) { .mrpen-hero-banner { grid-template-columns:82px minmax(0,1fr);gap:12px;min-height:132px;border-radius:13px; } .mrpen-hero-school-mark { min-height:132px;padding:8px; } .mrpen-hero-logo-placeholder { min-height:100px; } .mrpen-hero-copy { padding:13px 12px 13px 0; } .mrpen-hero-copy h1 { font-size:19px; } .mrpen-hero-copy p { font-size:12px;margin-top:7px; } .mrpen-hero-school-name { margin-top:8px;padding:6px 11px;font-size:13px; } .mrpen-hero-flag { display:none; } }',
+    '.mrpen-hero-flag { display:none; } .mrpen-hero-flag span { display:none; }',
+    '@media (max-width:760px) { .mrpen-hero-banner { min-height:132px;border-radius:13px;background-position:center;background-size:cover; } .mrpen-hero-school-mark { left:29%;top:7px;width:32px;height:32px;padding:3px;border-radius:8px; } .mrpen-hero-school-mark img { max-height:26px; } .mrpen-hero-logo-placeholder { min-height:0; } .mrpen-hero-copy { width:44%;margin-left:28%;padding:44px 5px 10px; } .mrpen-hero-copy h1 { font-size:15px;line-height:1.1; } .mrpen-hero-copy p { font-size:10px;margin-top:5px; } .mrpen-hero-school-name { margin-top:5px;padding:4px 7px;font-size:11px; } .mrpen-hero-user { display:none; } .mrpen-hero-eyebrow { font-size:8px;margin-bottom:4px; } .mrpen-hero-flag { display:none; } }',
     '.mrpen-workspace-layout { display:grid !important; grid-template-columns:246px minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); align-items:start; min-height:100vh; }',
     '.mrpen-workspace-sidebar { grid-column:1;grid-row:1 / span 2;position:sticky;top:0;height:100vh;min-height:100vh;overflow-y:auto;display:flex;flex-direction:column;padding:18px 12px 16px;color:#fff;background:linear-gradient(180deg,#073b83 0%,#052f70 100%);box-shadow:4px 0 18px rgba(3,35,82,.13);z-index:5; }',
     '.mrpen-sidebar-brand { display:flex;flex-direction:column;align-items:center;gap:5px;padding:4px 6px 22px;text-align:center;border-bottom:1px solid rgba(255,255,255,.18); }',
