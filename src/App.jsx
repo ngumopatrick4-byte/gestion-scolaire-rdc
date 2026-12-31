@@ -6543,7 +6543,7 @@ function StudentAttendanceWorkspace({ profile }) {
 function DisciplineWorkspace({ profile }) {
   const isTeacher = profile.role === 'enseignant';
   const isCharge = profile.role === 'charge_discipline';
-  const canDecide = profile.role === 'chef_etablissement';
+  const canDecide = ['chef_etablissement','directeur_etudes'].includes(profile.role);
   const [students, setStudents] = useState([]);
   const [schoolName, setSchoolName] = useState('Établissement scolaire');
   const [classes, setClasses] = useState([]);
@@ -6665,6 +6665,42 @@ function DisciplineWorkspace({ profile }) {
     if (updateError) setError(updateError.message);
     else { setNotice('Décision de la direction enregistrée.'); await loadData(); }
   }
+  const prolongedAbsenceCandidates = (() => {
+    const groups={};
+    attendanceRows.forEach(row=>{(groups[row.student_id] ||= []).push(row);});
+    const today=new Date();today.setHours(0,0,0,0);
+    return Object.entries(groups).map(([id,rows])=>{
+      const ordered=[...rows].sort((a,b)=>b.attendance_date.localeCompare(a.attendance_date));
+      if(!ordered.length||ordered[0].status!=='absent')return null;
+      const trailing=[];
+      for(const row of ordered){if(row.status!=='absent')break;trailing.push(row);}
+      const first=[...trailing].sort((a,b)=>a.attendance_date.localeCompare(b.attendance_date))[0];
+      const elapsed=Math.floor((today-new Date(first.attendance_date+'T00:00:00'))/86400000);
+      if(elapsed<30)return null;
+      const student=students.find(x=>String(x.id)===String(id));
+      if(!student)return null;
+      return {student,firstDate:first.attendance_date,lastDate:ordered[0].attendance_date,days:trailing.length,classId:ordered[0].class_id};
+    }).filter(Boolean);
+  })();
+  async function submitProlongedAbsence(candidate){
+    if(abandonmentReports.some(r=>String(r.student_id)===String(candidate.student.id)&&['pending','verified'].includes(r.status))){setNotice('Un signalement est déjà en cours pour cet élève.');return;}
+    setSaving(true);setError('');setNotice('');
+    const {error}=await supabase.from('student_abandonment_reports').insert({
+      school_uuid:profile.school_id,student_id:candidate.student.id,class_id:candidate.classId||null,
+      reported_by:profile.id,first_absence_date:candidate.firstDate,last_absence_date:candidate.lastDate,
+      absent_days_count:candidate.days,note:'Absence injustifiée prolongée détectée dans le registre d’appel. Vérification de la situation familiale et scolaire requise.'
+    });
+    if(error)setError('Transmission du signalement impossible : '+error.message);
+    else{setNotice('Signalement transmis à la direction. Aucun abandon officiel n’a été déclaré.');await loadData();}
+    setSaving(false);
+  }
+  async function reviewAbandonmentReport(report,status){
+    if(!canDecide)return;
+    const note=window.prompt(status==='verified'?'Observation de vérification (facultatif)':'Motif du rejet (obligatoire)')||'';
+    if(status==='rejected'&&!note.trim())return;
+    const {error}=await supabase.from('student_abandonment_reports').update({status,reviewed_by:profile.id,reviewed_at:new Date().toISOString(),review_note:note.trim()||null}).eq('id',report.id).eq('school_uuid',profile.school_id);
+    if(error)setError(error.message);else{setNotice(status==='verified'?'Signalement vérifié. La déclaration officielle reste à effectuer par le responsable des inscriptions.':'Signalement rejeté.');await loadData();}
+  }
   const tabs = [
     ['dashboard','Tableau de bord'],
     ['new','Enregistrer un incident'],
@@ -6672,7 +6708,8 @@ function DisciplineWorkspace({ profile }) {
     ['measures','Mesures disciplinaires'],
     ['direction','Cas transmis à la direction'],
     ['reports','Rapports'],
-    ...(isCharge ? [['attendance','Appel et présence']] : [])
+    ...(isCharge ? [['attendance','Registre d’appel'],['abandonments','Absences prolongées / abandons présumés']] : []),
+    ...(canDecide ? [['abandonments','Signalements d’abandon à examiner']] : [])
   ];
   return <section style={styles.panel}>
     <div style={styles.panelHeader}><div><h2>Discipline scolaire</h2><p style={styles.planDescription}>{isTeacher ? 'Primaire : gestion des incidents dans votre classe.' : isCharge ? 'Secondaire : suivi disciplinaire et transmission des cas graves.' : 'Suivi et décisions disciplinaires de l’établissement.'}</p></div></div>
@@ -6682,6 +6719,12 @@ function DisciplineWorkspace({ profile }) {
     {error && <p style={{color:'#b42318'}}>{error}</p>}{notice && <p style={{color:'#087653'}}>{notice}</p>}
     {loading ? <p>Chargement des dossiers...</p> : <>
       {activeTab === 'attendance' && isCharge && <StudentAttendanceWorkspace profile={profile}/>}
+      {activeTab === 'abandonments' && (isCharge||canDecide) && <div style={styles.panel}>
+        <h3>Signalements d’absences prolongées</h3>
+        <p style={styles.planDescription}>Un signalement est proposé après 30 jours civils depuis le début de la série d’absences injustifiées, sans présence enregistrée depuis. Les vacances et jours fériés ne génèrent aucune absence dans le registre. Le chargé de discipline transmet le signalement ; la direction vérifie avant toute déclaration officielle.</p>
+        {isCharge&&<><h4>Élèves nécessitant une vérification</h4>{prolongedAbsenceCandidates.length===0?<div style={styles.empty}>Aucun cas ne remplit actuellement le critère de 30 jours.</div>:<div style={styles.planList}>{prolongedAbsenceCandidates.map(x=><article key={x.student.id} style={styles.planCard}><strong>{[x.student.nom,x.student.post_nom,x.student.prenom].filter(Boolean).join(' ')}</strong><p style={styles.planDescription}>{className(x.classId)} · Première absence : {x.firstDate} · Dernier appel absent : {x.lastDate} · {x.days} jours de cours enregistrés absents</p><button type="button" style={styles.primaryButton} disabled={saving} onClick={()=>submitProlongedAbsence(x)}>Transmettre à la direction</button></article>)}</div>}</>}
+        <h4>Historique des signalements</h4>{abandonmentReports.length===0?<div style={styles.empty}>Aucun signalement transmis.</div>:<div style={styles.planList}>{abandonmentReports.map(r=><article key={r.id} style={styles.planCard}><div className={styles.planTop}><strong>{studentName(r.student_id)}</strong><span style={r.status==='pending'?styles.pendingBadge:r.status==='rejected'?styles.inactiveBadge:styles.activeBadge}>{({pending:'À examiner',verified:'Vérifié',rejected:'Rejeté',declared:'Abandon déclaré'})[r.status]||r.status}</span></div><p style={styles.planDescription}>Absences du {r.first_absence_date} au {r.last_absence_date} · {r.absent_days_count} appels absents.</p>{r.note&&<p style={styles.planDescription}>{r.note}</p>}{r.review_note&&<p style={styles.planDescription}>Observation de la direction : {r.review_note}</p>}{canDecide&&r.status==='pending'&&<div style={styles.planActions}><button type="button" style={styles.primaryButton} onClick={()=>reviewAbandonmentReport(r,'verified')}>Vérifier le signalement</button><button type="button" style={styles.secondaryButton} onClick={()=>reviewAbandonmentReport(r,'rejected')}>Rejeter</button></div>}</article>)}</div>}
+      </div>}
       {activeTab === 'dashboard' && <DashboardMetricGrid title="Indicateurs de discipline" metrics={[
         {label:'Incidents enregistrés',value:visibleIncidents.length},
         {label:'Incidents ordinaires',value:ordinaryCount},
