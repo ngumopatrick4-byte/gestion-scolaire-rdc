@@ -3037,7 +3037,7 @@ function RoleHomeDashboard({profile}) {
         <div className="mrpen-overview-chart-foot">Données de l’année scolaire {stats.year||'courante'}.</div>
       </article>
     </section>}
-    <p className={styles.planDescription}>Les opérations et modifications restent accessibles uniquement depuis les rubriques autorisées du menu contextuel.</p>
+    <p style={styles.planDescription}>Les opérations et modifications restent accessibles uniquement depuis les rubriques autorisées du menu contextuel.</p>
   </section>;
 }
 
