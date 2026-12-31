@@ -3156,7 +3156,7 @@ function ChefEstablishmentDashboard({profile}) {
               </div>
             </div>
             <div style={{display:'grid',gap:13,minWidth:130}}>
-              <div><span style={{display:'inline-block;width:10,height:10,borderRadius:3,background:'#1687df',marginRight:7}}/><strong>{v.active}</strong><div style={{fontSize:12,color:'#64748b'}}>Actifs</div></div>
+              <div><span style={{display:'inline-block',width:10,height:10,borderRadius:3,background:'#1687df',marginRight:7}}/><strong>{v.active}</strong><div style={{fontSize:12,color:'#64748b'}}>Actifs</div></div>
               <div><span style={{display:'inline-block',width:10,height:10,borderRadius:3,background:'#d9485f',marginRight:7}}/><strong>{v.abandoned}</strong><div style={{fontSize:12,color:'#64748b'}}>Abandons déclarés</div></div>
             </div>
           </div>
