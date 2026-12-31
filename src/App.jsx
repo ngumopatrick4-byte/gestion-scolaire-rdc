@@ -406,6 +406,8 @@ function ModernTheme() {
     '.mrpen-modern-surface th { background:#edf4fa; color:#244d76; font-weight:800; }',
     '.mrpen-modern-surface td, .mrpen-modern-surface th { border-color:#e4ebf2; }',
     '.mrpen-modern-surface [style*=min-height\\: 78px], .mrpen-modern-surface [style*=min-height\\: 82px] { min-height:70px !important; border-radius:14px !important; border-color:#dce7f1 !important; box-shadow:0 4px 14px rgba(25,58,91,.055) !important; }',
+    '.mrpen-overview-hero { margin-bottom:22px; }',
+    '@media (max-width:760px) { .mrpen-overview-hero .mrpen-hero-school-mark { min-height:120px; } .mrpen-overview-hero .mrpen-hero-copy h1 { font-size:18px; } .mrpen-overview-hero .mrpen-hero-user { display:none; } }',
     '.mrpen-hero-banner { position:relative;display:grid;grid-template-columns:minmax(150px,24%) minmax(0,1fr) 110px;align-items:stretch;gap:22px;overflow:hidden;margin:0 0 22px;border:1px solid #c6dff5;border-radius:18px;background:linear-gradient(110deg,#dceeff 0%,#eef7ff 56%,#cfe7ff 100%);box-shadow:0 8px 24px rgba(22,77,132,.09);min-height:176px; }',
     '.mrpen-hero-school-mark { min-height:176px;display:grid;place-items:center;padding:16px;background:linear-gradient(145deg,#d1e8fb,#a9d0f0); }',
     '.mrpen-hero-school-mark img { display:block;width:100%;height:100%;max-height:190px;object-fit:contain;border-radius:12px; }',
@@ -2898,12 +2900,18 @@ function DashboardMetricGrid({ title, metrics }) {
       <h3 style={{margin:0,color:'#183f68',fontSize:18,fontWeight:800,letterSpacing:'-.02em'}}>{title}</h3>
     </div>}
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,190px),1fr))',gap:13}}>
-      {metrics.map((item,index)=><article key={item.label||index} style={{position:'relative',overflow:'hidden',background:'linear-gradient(145deg,#ffffff 0%,#f8fbff 100%)',border:'1px solid #e0eaf4',borderRadius:16,padding:'17px 18px',minWidth:0,minHeight:112,boxShadow:'0 5px 18px rgba(27,62,96,.065)'}}>
-        <span style={{display:'block',fontSize:12,color:'#647b91',fontWeight:700,lineHeight:1.4,letterSpacing:'.015em'}}>{item.label}</span>
-        <strong style={{display:'block',fontSize:'clamp(23px,3vw,29px)',lineHeight:1.18,color:'#183f68',marginTop:11,overflowWrap:'anywhere',fontWeight:850,fontVariantNumeric:'tabular-nums'}}>{item.value}</strong>
-        {item.description&&<span style={{display:'block',fontSize:11,color:'#64748b',marginTop:7,lineHeight:1.4}}>{item.description}</span>}
-        <span aria-hidden="true" style={{position:'absolute',right:-18,bottom:-28,width:78,height:78,borderRadius:'50%',background:'rgba(73,133,184,.07)'}} />
-      </article>)}
+      {metrics.map((item,index)=>{
+        const Icon=item.icon||LayoutGrid;
+        const tone=item.tone||['#1687df','#12a76a','#7550d8','#ef9412'][index%4];
+        return <article key={item.label||index} style={{position:'relative',display:'grid',gridTemplateColumns:'68px minmax(0,1fr)',alignItems:'center',gap:15,overflow:'hidden',background:'linear-gradient(145deg,#ffffff 0%,#f8fbff 100%)',border:'1px solid #d9e6f2',borderRadius:16,padding:'15px 16px',minWidth:0,minHeight:116,boxShadow:'0 5px 18px rgba(27,62,96,.065)'}}>
+          <div style={{width:64,height:76,display:'grid',placeItems:'center',borderRadius:14,background:tone,color:'#fff',boxShadow:'0 5px 12px rgba(20,55,90,.12)'}}><Icon size={30} strokeWidth={2.2}/></div>
+          <div style={{minWidth:0,position:'relative',zIndex:1}}>
+            <span style={{display:'block',fontSize:12,color:'#647b91',fontWeight:750,lineHeight:1.4,letterSpacing:'.015em'}}>{item.label}</span>
+            <strong style={{display:'block',fontSize:'clamp(22px,2.8vw,29px)',lineHeight:1.18,color:'#102d59',marginTop:8,overflowWrap:'anywhere',fontWeight:900,fontVariantNumeric:'tabular-nums'}}>{item.value}</strong>
+            {item.description&&<span style={{display:'block',fontSize:11,color:'#64748b',marginTop:6,lineHeight:1.4}}>{item.description}</span>}
+          </div>
+        </article>;
+      })}
     </div>
   </section>;
 }
@@ -2967,14 +2975,25 @@ function PromoterOverviewWorkspace({ profile }) {
       </div></div>
     {error&&<p style={styles.error}>{error}</p>}
     {loading?<p style={styles.muted}>Chargement des indicateurs...</p>:<>
-      <h3 style={{marginTop:0,color:'#123b70'}}>{school?.name||'Votre établissement'}</h3>
+      <section className="mrpen-hero-banner mrpen-overview-hero">
+        <div className="mrpen-hero-school-mark">
+          {school?.logo_url ? <img src={school.logo_url} alt={`Logo de ${school.name||'l’établissement'}`}/> : <div className="mrpen-hero-logo-placeholder"><School size={38}/></div>}
+        </div>
+        <div className="mrpen-hero-copy">
+          <span className="mrpen-hero-eyebrow">VUE GÉNÉRALE DE L’ÉTABLISSEMENT</span>
+          <h1>Bienvenue dans votre espace d’établissement !</h1>
+          <strong className="mrpen-hero-school-name">{school?.name||'Votre établissement'}</strong>
+          <p>Ensemble pour une éducation de qualité</p>
+        </div>
+        <div className="mrpen-hero-flag" aria-label="Drapeau de la République démocratique du Congo"><span>★</span></div>
+      </section>
       <DashboardMetricGrid title="Situation scolaire" metrics={[
-        {label:'Élèves inscrits',value:stats.enrolled},{label:'Dossiers élèves',value:stats.students},
-        {label:'Personnel',value:stats.staff},{label:'Classes',value:stats.classes}
+        {label:'Élèves inscrits',value:stats.enrolled,icon:Users,tone:'#1687df'},{label:'Dossiers élèves',value:stats.students,icon:ClipboardList,tone:'#12a76a'},
+        {label:'Personnel',value:stats.staff,icon:Users,tone:'#7550d8'},{label:'Classes',value:stats.classes,icon:School,tone:'#ef9412'}
       ]}/>
       <DashboardMetricGrid title="Situation financière" metrics={[
-        {label:'Frais attendus',value:money(stats.due)},{label:'Total déjà payé',value:money(stats.paid)},
-        {label:'Reste à payer',value:money(stats.balance)},{label:'Versements en attente',value:stats.pending}
+        {label:'Frais attendus',value:money(stats.due),icon:Wallet,tone:'#1687df'},{label:'Total déjà payé',value:money(stats.paid),icon:TrendingUp,tone:'#12a76a'},
+        {label:'Reste à payer',value:money(stats.balance),icon:Calculator,tone:'#7550d8'},{label:'Versements en attente',value:stats.pending,icon:Clock,tone:'#ef9412'}
       ]}/>
       <p style={styles.planDescription}>Les recettes affichées correspondent uniquement aux versements confirmés. Le reste à payer est calculé sur les frais enregistrés moins les paiements confirmés. Les versements en attente ne sont pas comptabilisés comme argent reçu. Cet aperçu ne permet pas d’enregistrer les encaissements.</p>
       <button type="button" onClick={loadOverview} style={styles.secondaryButton}>Actualiser les indicateurs</button>
