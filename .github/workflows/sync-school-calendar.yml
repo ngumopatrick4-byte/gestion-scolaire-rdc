@@ -1,0 +1,83 @@
+name: Synchroniser le calendrier scolaire officiel RDC
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Vérification mensuelle pendant la période habituelle de publication
+    - cron: "0 6 1 6-9 *"
+
+permissions:
+  contents: write
+
+jobs:
+  download-calendar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Télécharger le calendrier publié par le ministère
+        env:
+          TZ: Africa/Kinshasa
+        run: |
+          python - <<'PY'
+          import datetime, html, json, os, re, urllib.request
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.parse import urljoin
+
+          page = "https://edu-nc.gouv.cd/calendrier-scolaire"
+          today = datetime.date.today()
+          start_year = today.year if today.month >= 6 else today.year - 1
+          end_year = start_year + 1
+          expected = f"{start_year}-{end_year}"
+
+          class Links(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.links=[]; self.current=None
+              def handle_starttag(self, tag, attrs):
+                  if tag == "a":
+                      self.current={"href":dict(attrs).get("href",""),"text":""}
+              def handle_data(self, data):
+                  if self.current is not None: self.current["text"] += data
+              def handle_endtag(self, tag):
+                  if tag == "a" and self.current is not None:
+                      self.links.append(self.current); self.current=None
+
+          request = urllib.request.Request(page, headers={"User-Agent":"Mr-pen-SchoolCalendarSync/1.0"})
+          with urllib.request.urlopen(request, timeout=40) as response:
+              page_html = response.read().decode("utf-8", "replace")
+          parser=Links(); parser.feed(page_html)
+          candidates=[]
+          for link in parser.links:
+              href=html.unescape(link["href"])
+              decoded=html.unescape(href).replace("%20"," ").replace("%E2%80%93","–")
+              if ".pdf" in href.lower() and "calendrier" in decoded.lower() and expected in decoded:
+                  candidates.append(urljoin(page,href))
+          if not candidates:
+              raise SystemExit(f"Le ministère n'a pas encore publié le calendrier {expected}. Le calendrier actuel est conservé.")
+          pdf_url=candidates[0]
+          req=urllib.request.Request(pdf_url,headers={"User-Agent":"Mr-pen-SchoolCalendarSync/1.0"})
+          with urllib.request.urlopen(req,timeout=90) as response:
+              pdf=response.read()
+          if not pdf.startswith(b"%PDF"):
+              raise SystemExit("Le lien trouvé ne fournit pas un PDF valide.")
+          folder=Path("public/calendriers"); folder.mkdir(parents=True,exist_ok=True)
+          filename=f"calendrier-scolaire-{start_year}-{end_year}.pdf"
+          (folder/filename).write_bytes(pdf)
+          manifest={"school_year":expected,"download_url":f"/calendriers/{filename}","official_source":page,"original_pdf_url":pdf_url,"downloaded_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"verified_pdf":True}
+          (folder/"latest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          print(f"Calendrier {expected} téléchargé : {len(pdf)} octets")
+          PY
+
+      - name: Publier le calendrier téléchargé
+        run: |
+          git config user.name "mr-pen-calendar-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/calendriers
+          if git diff --cached --quiet; then
+            echo "Aucun nouveau calendrier à publier."
+          else
+            git commit -m "Synchroniser le calendrier scolaire officiel RDC"
+            git push
+          fi
