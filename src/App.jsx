@@ -5998,6 +5998,7 @@ function DisciplineWorkspace({ profile }) {
   const [classes, setClasses] = useState([]);
   const [assignedClassIds, setAssignedClassIds] = useState([]);
   const [incidents, setIncidents] = useState([]);
+  const [convocationAcksByIncident, setConvocationAcksByIncident] = useState({});
   const [activeTab, setActiveTab] = useState('dashboard');
   const [studentId, setStudentId] = useState('');
   const [studentSearch, setStudentSearch] = useState('');
@@ -6031,6 +6032,24 @@ function DisciplineWorkspace({ profile }) {
     if (s.error || cl.error || inc.error) setError((s.error || cl.error || inc.error).message);
     else {
       setStudents(s.data || []); setClasses(cl.data || []); setIncidents(inc.data || []);
+      const convocationIncidentIds = (inc.data || []).filter(row => row.measure === 'parent_meeting').map(row => row.id);
+      if (convocationIncidentIds.length) {
+        const {data: ackRows, error: ackError} = await supabase.from('parent_convocation_acknowledgements')
+          .select('incident_id,parent_profile_id,confirmed_at,viewed_at')
+          .in('incident_id', convocationIncidentIds);
+        if (ackError) {
+          setError('Chargement des confirmations parentales impossible : ' + ackError.message);
+          setConvocationAcksByIncident({});
+        } else {
+          const ackMap = {};
+          (ackRows || []).forEach(row => {
+            if (!ackMap[row.incident_id] || (row.confirmed_at && (!ackMap[row.incident_id].confirmed_at || row.confirmed_at > ackMap[row.incident_id].confirmed_at))) {
+              ackMap[row.incident_id] = row;
+            }
+          });
+          setConvocationAcksByIncident(ackMap);
+        }
+      } else setConvocationAcksByIncident({});
       if (isTeacher) {
         const staffResult = await supabase.from('staff').select('id').eq('school_uuid',profile.school_id).eq('profile_id',profile.id).maybeSingle();
         if (staffResult.error) setError(staffResult.error.message);
@@ -6135,7 +6154,7 @@ function DisciplineWorkspace({ profile }) {
           <p style={styles.planDescription}>{className(item.class_id)} · {new Date(item.incident_date+'T00:00:00').toLocaleDateString('fr-FR')}</p>
           <p>{item.description}</p><p style={styles.planDescription}>Mesure : {item.measure || 'À déterminer'} · Statut : {item.status}</p>
           {item.direction_decision && <p><strong>Décision :</strong> {item.direction_decision}</p>}
-          {item.measure==='parent_meeting' && <div style={{marginTop:10,padding:12,border:'1px solid #dbe6f2',borderRadius:10,background:'#f8fbff'}}><strong>Convocation des parents</strong><p style={styles.planDescription}>Rendez-vous : {item.convocation_date ? new Date(item.convocation_date+'T00:00:00').toLocaleDateString('fr-FR') : 'Date non définie'} {item.convocation_time ? 'à '+String(item.convocation_time).slice(0,5) : ''} · {item.convocation_location||'Lieu non défini'}</p><p style={styles.planDescription}>Statut : {item.convocation_status==='sent'?'Envoyée':item.convocation_status==='held'?'Rencontre effectuée':'À remettre au parent'}</p><button type="button" style={styles.secondaryButton} onClick={()=>printParentConvocation({schoolName,student:studentName(item.student_id),className:className(item.class_id),incidentDate:item.incident_date,motif:item.description,date:item.convocation_date,time:item.convocation_time,location:item.convocation_location})}>Imprimer la convocation</button></div>}
+          {item.measure==='parent_meeting' && <div style={{marginTop:10,padding:12,border:'1px solid #dbe6f2',borderRadius:10,background:'#f8fbff'}}><strong>Convocation des parents</strong><p style={styles.planDescription}>Rendez-vous : {item.convocation_date ? new Date(item.convocation_date+'T00:00:00').toLocaleDateString('fr-FR') : 'Date non définie'} {item.convocation_time ? 'à '+String(item.convocation_time).slice(0,5) : ''} · {item.convocation_location||'Lieu non défini'}</p><p style={styles.planDescription}>Statut : {convocationAcksByIncident[item.id]?.confirmed_at ? 'Prise en compte par le parent' : item.convocation_status==='sent'?'Envoyée':item.convocation_status==='held'?'Rencontre effectuée':'À remettre au parent'}</p>{convocationAcksByIncident[item.id]?.confirmed_at && <p style={styles.planDescription}><strong>Confirmation reçue le :</strong> {new Date(convocationAcksByIncident[item.id].confirmed_at).toLocaleString('fr-FR')}</p>}<button type="button" style={styles.secondaryButton} onClick={()=>printParentConvocation({schoolName,student:studentName(item.student_id),className:className(item.class_id),incidentDate:item.incident_date,motif:item.description,date:item.convocation_date,time:item.convocation_time,location:item.convocation_location})}>Imprimer la convocation</button></div>}
           {canDecide && item.status==='referred' && <><textarea style={styles.textInput} rows="2" value={decision[item.id]||''} onChange={e=>setDecision(v=>({...v,[item.id]:e.target.value}))} placeholder="Décision du Chef / Préfet..." /><button type="button" style={styles.primaryButton} onClick={()=>saveDecision(item)}>Enregistrer la décision</button></>}
         </article>)}
         {visibleIncidents.filter(x=>activeTab==='direction'?x.status==='referred':activeTab==='measures'?!!x.measure:true).length===0 && <div style={styles.empty}>Aucun dossier pour le moment.</div>}
