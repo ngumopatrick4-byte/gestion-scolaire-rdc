@@ -2975,6 +2975,58 @@ function DashboardMetricGrid({ title, metrics }) {
 }
 
 
+function SchoolCalendarWorkspace({profile}) {
+  const [events,setEvents]=useState([]),[title,setTitle]=useState(''),[type,setType]=useState('vacation');
+  const [from,setFrom]=useState(''),[to,setTo]=useState(''),[busy,setBusy]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  async function load(){
+    setBusy(true);setError('');
+    const [national,local]=await Promise.all([
+      supabase.from('school_calendar_events').select('id,title,event_type,start_date,end_date,school_uuid,source_label,verified').is('school_uuid',null).order('start_date'),
+      supabase.from('school_calendar_events').select('id,title,event_type,start_date,end_date,school_uuid,source_label,verified').eq('school_uuid',profile.school_id).order('start_date')
+    ]);
+    if(national.error||local.error)setError((national.error||local.error).message);
+    else setEvents([...(national.data||[]),...(local.data||[])].sort((a,b)=>a.start_date.localeCompare(b.start_date)));
+    setBusy(false);
+  }
+  useEffect(()=>{load();},[profile.school_id]);
+  async function addEvent(e){
+    e.preventDefault();setError('');setNotice('');
+    if(!title.trim()||!from||!to||to<from){setError('Vérifiez le titre et les dates.');return;}
+    setSaving(true);
+    const {error}=await supabase.from('school_calendar_events').insert({school_uuid:profile.school_id,title:title.trim(),event_type:type,start_date:from,end_date:to,source_label:'Ajout par la direction',verified:true});
+    if(error)setError(error.message);else{setNotice('Période ajoutée au calendrier de l’établissement.');setTitle('');setFrom('');setTo('');await load();}
+    setSaving(false);
+  }
+  async function removeEvent(item){
+    if(!item.school_uuid)return;
+    if(!window.confirm('Supprimer cette période propre à votre établissement ?'))return;
+    const {error}=await supabase.from('school_calendar_events').delete().eq('id',item.id).eq('school_uuid',profile.school_id);
+    if(error)setError(error.message);else await load();
+  }
+  const typeLabel=t=>({holiday:'Jour férié national',vacation:'Vacances / congé',school_closure:'Fermeture exceptionnelle',school_day:'Jour de cours',other:'Autre événement'}[t]||t);
+  return <section style={styles.panel}>
+    <div style={styles.panelTitle}><div><h2>Calendrier scolaire de la RDC</h2><p>Jours fériés nationaux, vacances et fermetures de votre établissement.</p></div><button type="button" style={styles.secondaryButton} onClick={load} disabled={busy}><RefreshCw size={16}/> Actualiser</button></div>
+    <div style={styles.note}>Le calendrier national 2026-2027 est préchargé. Les événements nationaux sont consultatifs et ne peuvent pas être modifiés par l’école. La direction peut ajouter les fermetures propres à l’établissement.</div>
+    <p style={styles.planDescription}>Document de référence : <a href="https://lyceemodernelagrace.org/wp-content/themes/lycee-moderne-la-grace-rishi-premium-v30/assets/docs/calendrier-scolaire-2026-2027-rdc.pdf" target="_blank" rel="noreferrer">Calendrier scolaire RDC 2026-2027 (document ministériel diffusé)</a>. Les nouvelles éditions devront être vérifiées avec la publication du ministère avant validation automatique.</p>
+    <form onSubmit={addEvent} style={{...styles.formGrid,marginTop:16}}>
+      <div style={styles.field}><label style={styles.label}>Nouvelle période locale</label><input style={styles.textInput} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Ex. Fermeture exceptionnelle" required/></div>
+      <div style={styles.field}><label style={styles.label}>Type</label><select style={styles.textInput} value={type} onChange={e=>setType(e.target.value)}><option value="vacation">Vacances / congé</option><option value="school_closure">Fermeture exceptionnelle</option><option value="school_day">Jour de cours exceptionnel</option><option value="other">Autre événement</option></select></div>
+      <div style={styles.field}><label style={styles.label}>Du</label><input type="date" style={styles.textInput} value={from} onChange={e=>setFrom(e.target.value)} required/></div>
+      <div style={styles.field}><label style={styles.label}>Au</label><input type="date" style={styles.textInput} value={to} onChange={e=>setTo(e.target.value)} min={from||undefined} required/></div>
+      <div><button type="submit" style={styles.primaryButton} disabled={saving}>{saving?'Enregistrement...':'Ajouter au calendrier'}</button></div>
+    </form>
+    {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}>{notice}</p>}
+    <h3>Événements enregistrés</h3>
+    {busy?<p style={styles.muted}>Chargement...</p>:<div style={styles.planList}>{events.map(item=><article key={(item.school_uuid||'national')+'-'+item.id} style={styles.planCard}>
+      <div className={styles.planTop}><strong>{item.title}</strong><span style={item.school_uuid?styles.activeBadge:styles.pendingBadge}>{item.school_uuid?'École':'National'}</span></div>
+      <p style={styles.planDescription}>{typeLabel(item.event_type)}</p>
+      <strong>{new Date(item.start_date+'T00:00:00').toLocaleDateString('fr-FR')} – {new Date(item.end_date+'T00:00:00').toLocaleDateString('fr-FR')}</strong>
+      {item.source_label&&<p style={styles.planDescription}>{item.source_label}</p>}
+      {item.school_uuid&&<button type="button" style={styles.secondaryButton} onClick={()=>removeEvent(item)}>Supprimer</button>}
+    </article>)}</div>}
+  </section>;
+}
+
 function ChefEstablishmentDashboard({profile}) {
   const [v,setV]=useState({year:'',school:'',active:0,abandoned:0,staff:0,classes:0,options:0,due:0,paid:0,pending:0});
   const [busy,setBusy]=useState(true),[error,setError]=useState('');
@@ -3798,6 +3850,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
   const canViewDiscipline = ['chef_etablissement','prefet_etudes','directeur_etudes','charge_discipline','enseignant'].includes(profile.role);
   const schoolSections = [
     ...(['promoteur','institution_account','comptable','percepteur'].includes(profile.role) ? [{ id: 'promoter_overview', title: ['promoteur','institution_account'].includes(profile.role) ? 'Vue générale de l’établissement' : 'Aperçu général des frais scolaires', description: ['promoteur','institution_account'].includes(profile.role) ? 'Consulter les effectifs, le personnel, les classes et les indicateurs financiers' : 'Consulter les effectifs, les frais attendus, les paiements reçus et les soldes restant dus, sans enregistrer de versement depuis cet aperçu', icon: LayoutGrid }] : []),
+    ...(profile.role === 'chef_etablissement' ? [{ id: 'calendar', title: 'Calendrier scolaire', description: 'Consulter les jours fériés, vacances et fermetures', icon: CalendarDays }] : []),
     ...(canViewParents ? [{ id: 'parents', title: 'Parents et responsables d’élèves', description: 'Consulter les parents et les enfants rattachés', icon: Users }] : []),
     ...(canViewDiscipline ? [{ id: 'discipline', title: profile.role === 'enseignant' ? 'Discipline de ma classe' : 'Discipline scolaire', description: profile.role === 'enseignant' ? 'Signaler et suivre les incidents de votre classe au primaire' : 'Enregistrer les incidents, suivre les dossiers et transmettre les cas graves à la direction', icon: ClipboardList }] : []),
     ...(canManageAcademics ? [{ id: 'academics', title: 'Classes et années scolaires', description: 'Créer les classes, options et sections', icon: School }] : []),
@@ -3960,6 +4013,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
           {loading ? <p style={styles.muted}>Chargement...</p> : payments.length===0 ? <div style={styles.empty}>Aucun paiement transmis.</div> :
           <div style={styles.planList}>{payments.map(p=><article key={p.id} style={styles.planCard}><div style={styles.planTop}><h3>{Number(p.amount).toLocaleString('fr-FR')} {p.currency}</h3><span style={p.status==='confirmed'?styles.activeBadge:p.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{label(p.status)}</span></div><p style={styles.planDescription}>Mode : {p.payment_method} · Référence : {p.transaction_reference || 'Non fournie'}</p><p style={styles.planDescription}>Date : {new Date(p.created_at).toLocaleString('fr-FR')}</p></article>)}</div>}
         </section>}
+        {activeSection === 'calendar' && profile.role === 'chef_etablissement' && <SchoolCalendarWorkspace profile={profile} />}
         {activeSection === 'parents' && canViewParents && <ParentsManagement profile={profile} />}
         {activeSection === 'discipline' && canViewDiscipline && <DisciplineWorkspace profile={profile} />}
         {activeSection === 'team' && canManageTeam && <UserManagement profile={profile} />}
