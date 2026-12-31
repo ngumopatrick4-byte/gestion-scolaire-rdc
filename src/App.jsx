@@ -1501,6 +1501,10 @@ function StudentDashboard({ profile, onLogout }) {
   const [className, setClassName] = useState('');
   const [timetable, setTimetable] = useState([]);
   const [marks, setMarks] = useState([]);
+  const [feeCharges, setFeeCharges] = useState([]);
+  const [feePayments, setFeePayments] = useState([]);
+  const [attendanceRecords, setAttendanceRecords] = useState([]);
+  const [appreciations, setAppreciations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('overview');
@@ -1530,6 +1534,17 @@ function StudentDashboard({ profile, onLogout }) {
       .not('published_at','is',null).order('assessment_date',{ascending:false});
     if(marksError)setError('Chargement des résultats impossible : '+marksError.message);
     else setMarks(publishedMarks||[]);
+    const [feeResult,paymentResult,appreciationResult]=await Promise.all([
+      supabase.from('student_fee_charges').select('id,student_id,school_year_id,fee_title,category,amount_due,currency,due_date,installment_schedule_id').eq('school_uuid',link.school_uuid).eq('student_id',link.student_id).order('created_at',{ascending:false}),
+      supabase.from('student_fee_payments').select('id,charge_id,amount_paid,currency,payment_method,transaction_reference,payment_date,status').eq('school_uuid',link.school_uuid).eq('student_id',link.student_id).eq('status','confirmed').order('payment_date',{ascending:false}),
+      supabase.from('student_subject_appreciations').select('id,term,appreciation,created_at').eq('school_uuid',link.school_uuid).eq('student_id',link.student_id).order('created_at',{ascending:false})
+    ]);
+    if(feeResult.error)setError('Chargement des frais scolaires impossible : '+feeResult.error.message);
+    else setFeeCharges(feeResult.data||[]);
+    if(paymentResult.error)setError('Chargement des versements impossible : '+paymentResult.error.message);
+    else setFeePayments(paymentResult.data||[]);
+    if(appreciationResult.error)setError('Chargement des appréciations impossible : '+appreciationResult.error.message);
+    else setAppreciations(appreciationResult.data||[]);
     if (enrollmentResult.data?.class_id) {
       const classId = enrollmentResult.data.class_id;
       const [classResult, assignmentResult] = await Promise.all([
@@ -1539,6 +1554,11 @@ function StudentDashboard({ profile, onLogout }) {
       if (classResult.error || assignmentResult.error) setError('Chargement de la classe impossible : ' + (classResult.error || assignmentResult.error).message);
       else {
         setClassName(classResult.data?.name || 'Classe non précisée');
+        const {data:attendanceRows,error:attendanceError}=await supabase.from('student_attendance_records')
+          .select('id,attendance_date,status,note').eq('school_uuid',link.school_uuid)
+          .eq('class_id',classId).eq('student_id',link.student_id).order('attendance_date',{ascending:false});
+        if(attendanceError)setError('Chargement des présences impossible : '+attendanceError.message);
+        else setAttendanceRecords(attendanceRows||[]);
         const assignments = assignmentResult.data || [];
         const ids = assignments.map(x=>x.id);
         if (ids.length) {
@@ -1580,10 +1600,64 @@ function StudentDashboard({ profile, onLogout }) {
               <button type="button" onClick={()=>setTab('overview')} style={tab==='overview'?styles.primaryButton:styles.secondaryButton}>Mon dossier</button>
               <button type="button" onClick={()=>setTab('timetable')} style={tab==='timetable'?styles.primaryButton:styles.secondaryButton}>Mon emploi du temps</button>
               <button type="button" onClick={()=>setTab('results')} style={tab==='results'?styles.primaryButton:styles.secondaryButton}>Mes résultats</button>
+              <button type="button" onClick={()=>setTab('fees')} style={tab==='fees'?styles.primaryButton:styles.secondaryButton}>Mes frais</button>
+              <button type="button" onClick={()=>setTab('attendance')} style={tab==='attendance'?styles.primaryButton:styles.secondaryButton}>Mes présences</button>
+              <button type="button" onClick={()=>setTab('conduct')} style={tab==='conduct'?styles.primaryButton:styles.secondaryButton}>Mon comportement</button>
             </div>
             {tab==='overview'&&<div className={styles.note}>Votre compte est lié au dossier {student.matricule||''}. Pour toute correction de votre identité ou de votre inscription, adressez-vous au secrétariat.</div>}
             {tab==='timetable'&&(sorted.length?<div style={styles.planList}>{sorted.map(item=><article key={item.id} style={styles.planCard}><div style={styles.planTop}><h3>{item.subject}</h3><span style={styles.duration}>{item.day}</span></div><p style={styles.planDescription}>Horaire : {String(item.start_time).slice(0,5)} – {String(item.end_time).slice(0,5)}</p></article>)}</div>:<div style={styles.empty}>Aucun cours n’est encore programmé pour votre classe.</div>)}
-            {tab==='results'&&<><PublishedReportCards studentId={student?.id} schoolUuid={schoolUuid} studentName={fullName} marks={marks}/><ReportCardSummary marks={marks}/></>} 
+            {tab==='results'&&<><PublishedReportCards studentId={student?.id} schoolUuid={schoolUuid} studentName={fullName} marks={marks}/><ReportCardSummary marks={marks}/></>}
+            {tab==='fees'&&(()=>{
+              const paidByCharge=new Map();
+              feePayments.forEach(payment=>paidByCharge.set(payment.charge_id,(paidByCharge.get(payment.charge_id)||0)+Number(payment.amount_paid||0)));
+              const totalDue=feeCharges.reduce((sum,charge)=>sum+Number(charge.amount_due||0),0);
+              const totalPaid=feeCharges.reduce((sum,charge)=>sum+Math.min(Number(charge.amount_due||0),paidByCharge.get(charge.id)||0),0);
+              const moneyValue=value=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:0}).format(Number(value||0))+' CDF';
+              return <div style={{display:'grid',gap:14}}>
+                <DashboardMetricGrid title="Situation de mes frais scolaires" metrics={[
+                  {label:'Total exigé',value:moneyValue(totalDue)},
+                  {label:'Déjà payé',value:moneyValue(totalPaid)},
+                  {label:'Solde restant',value:moneyValue(Math.max(0,totalDue-totalPaid))},
+                  {label:'Avancement',value:totalDue?Math.round(totalPaid/totalDue*100)+'%':'—'}
+                ]}/>
+                {feeCharges.length?feeCharges.map(charge=>{
+                  const paid=paidByCharge.get(charge.id)||0;
+                  const due=Number(charge.amount_due||0);
+                  const balance=Math.max(0,due-paid);
+                  return <article key={charge.id} style={styles.planCard}>
+                    <div style={styles.planTop}><h3>{charge.fee_title||charge.category||'Frais scolaires'}</h3><span style={styles.duration}>{balance===0?'Payé':paid>0?'Partiellement payé':'À payer'}</span></div>
+                    <p style={styles.planDescription}>Échéance : {charge.due_date||'Non précisée'}</p>
+                    <p style={styles.planDescription}>Attendu : <strong>{moneyValue(due)}</strong> · Payé : <strong>{moneyValue(paid)}</strong> · Solde : <strong>{moneyValue(balance)}</strong></p>
+                  </article>;
+                }):<div style={styles.empty}>Aucun frais scolaire n’est enregistré dans votre dossier.</div>}
+                <h3>Historique des versements confirmés</h3>
+                {feePayments.length?feePayments.map(payment=><article key={payment.id} style={styles.planCard}>
+                  <div style={styles.planTop}><strong>{moneyValue(payment.amount_paid)}</strong><span style={styles.duration}>{payment.payment_date||'Date non précisée'}</span></div>
+                  <p style={styles.planDescription}>{payment.payment_method||'Mode non précisé'}{payment.transaction_reference?' · Réf. '+payment.transaction_reference:''}</p>
+                </article>):<div style={styles.empty}>Aucun versement confirmé pour le moment.</div>}
+              </div>;
+            })()}
+            {tab==='attendance'&&(()=>{
+              const counts=attendanceRecords.reduce((result,row)=>{const status=String(row.status||'').toLowerCase();if(status==='present')result.present++;else if(status==='absent')result.absent++;else if(status==='late'||status==='retard')result.late++;return result;},{present:0,absent:0,late:0});
+              return <div style={{display:'grid',gap:12}}>
+                <DashboardMetricGrid title="Mon suivi des présences" metrics={[
+                  {label:'Présences',value:counts.present},
+                  {label:'Absences',value:counts.absent},
+                  {label:'Retards',value:counts.late}
+                ]}/>
+                {attendanceRecords.length?attendanceRecords.map(row=><article key={row.id} style={styles.planCard}>
+                  <div style={styles.planTop}><strong>{row.attendance_date}</strong><span style={styles.duration}>{row.status==='present'?'Présent':row.status==='absent'?'Absent':row.status==='late'||row.status==='retard'?'En retard':row.status||'Non précisé'}</span></div>
+                  {row.note&&<p style={styles.planDescription}>{row.note}</p>}
+                </article>):<div style={styles.empty}>Aucun relevé de présence n’est encore disponible.</div>}
+              </div>;
+            })()}
+            {tab==='conduct'&&<div style={{display:'grid',gap:12}}>
+              <h3>Appréciations de mes enseignants</h3>
+              {appreciations.length?appreciations.map(item=><article key={item.id} style={styles.planCard}>
+                <div style={styles.planTop}><strong>{item.term||'Période non précisée'}</strong><span style={styles.duration}>Appréciation</span></div>
+                <p style={styles.planDescription}>{item.appreciation}</p>
+              </article>):<div style={styles.empty}>Aucune appréciation n’a encore été enregistrée.</div>}
+            </div>} 
           </>}
         </section>
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
