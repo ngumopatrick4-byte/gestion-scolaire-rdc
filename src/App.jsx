@@ -94,8 +94,8 @@ function EducationEmblem({ compact = false }) {
 }
 
 
-function WorkspaceSidebar({ profile, sections, active, onSelect, label = 'ESPACE DE TRAVAIL' }) {
-  const navItems = [{ id: 'menu', title: 'Tableau de bord', icon: LayoutGrid }, ...sections];
+function WorkspaceSidebar({ profile, sections, active, onSelect, label = 'ESPACE DE TRAVAIL', homeId = 'menu', homeTitle = 'Tableau de bord' }) {
+  const navItems = [{ id: homeId, title: homeTitle, icon: LayoutGrid }, ...sections];
   return <aside className="mrpen-workspace-sidebar">
     <div className="mrpen-sidebar-brand">
       <div className="mrpen-sidebar-emblem"><GraduationCap size={38}/></div>
@@ -1308,8 +1308,19 @@ function TeacherDashboard({ profile, onLogout }) {
   const fullName = staff ? [staff.nom, staff.post_nom, staff.prenom].filter(Boolean).join(' ') : (profile.full_name || 'Enseignant');
   const weekdayOrder = {Lundi:1,Mardi:2,Mercredi:3,Jeudi:4,Vendredi:5,Samedi:6};
   const sortedLessons = [...lessons].sort((a,b)=>(weekdayOrder[a.day]-weekdayOrder[b.day]) || a.period_no-b.period_no);
+  const teacherSections = [
+    {id:'classes',title:'Mes classes',icon:Users},
+    ...(canTakeAttendance ? [{id:'attendance',title:'Appel de ma classe',icon:ClipboardList}] : []),
+    {id:'lessons',title:'Emploi du temps',icon:CalendarDays},
+    {id:'services',title:'Mes prestations',icon:CheckCircle2},
+    {id:'grades',title:'Évaluations et notes',icon:BookOpen},
+    {id:'appreciations',title:'Appréciations',icon:Users},
+    {id:'grading-sheet',title:'Fiche de cotation',icon:ClipboardList},
+    {id:'pedagogical-docs',title:'Documents pédagogiques',icon:BookOpen}
+  ];
   return (
-    <main style={styles.adminPage}>
+    <main className="mrpen-workspace-layout" style={styles.adminPage}>
+      <WorkspaceSidebar profile={profile} sections={teacherSections} active={activeTab} onSelect={setActiveTab} label="ESPACE ENSEIGNANT" homeId="classes" homeTitle="Tableau de bord" />
       <header style={styles.adminHeader}><div style={styles.headerInner}>
         <div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25}/></div><div><strong>Gestion Scolaire RDC</strong><span>Espace enseignant · {schoolName || 'Établissement'}</span></div><EducationEmblem compact/></div>
         <UserProfileControl profile={profile} onLogout={onLogout} />
@@ -1992,8 +2003,16 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
   const fullName=student?[student.nom,student.post_nom,student.prenom].filter(Boolean).join(' '):(profile.full_name||'Élève');
   const days={Lundi:1,Mardi:2,Mercredi:3,Jeudi:4,Vendredi:5,Samedi:6};
   const sorted=[...timetable].sort((a,b)=>(days[a.day]-days[b.day])||a.period_no-b.period_no);
+  const studentSections = [
+    {id:'timetable',title:'Emploi du temps',icon:CalendarDays},
+    {id:'results',title:'Résultats',icon:BookOpen},
+    {id:'fees',title:'Mes frais',icon:Wallet},
+    {id:'attendance',title:'Présences',icon:ClipboardList},
+    {id:'conduct',title:'Comportement',icon:ShieldCheck}
+  ];
   return (
-    <main style={styles.adminPage}>
+    <main className="mrpen-workspace-layout" style={styles.adminPage}>
+      <WorkspaceSidebar profile={profile} sections={studentSections} active={tab} onSelect={setTab} label={viewerLabel==='parent'?'ESPACE FAMILLE':'ESPACE ÉLÈVE'} homeId="overview" homeTitle={viewerLabel==='parent'?'Dossier de mon enfant':'Tableau de bord'} />
       <header style={styles.adminHeader}><div style={styles.headerInner}><div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25}/></div><div><strong>Gestion Scolaire RDC</strong><span>Espace {viewerLabel} · {schoolName||'Établissement'}</span></div><EducationEmblem compact/></div><div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>{onBack&&<button type="button" onClick={onBack} style={styles.secondaryButton}>← Retour à mes enfants</button>}<UserProfileControl profile={profile} onLogout={onLogout} /></div></div></header>
       <div style={styles.adminContent}>
         <section style={styles.welcome}><div><p style={styles.eyebrow}>{viewerLabel==='parent'?'SUIVI SCOLAIRE DE VOTRE ENFANT':'ESPACE PERSONNEL DE L’ÉLÈVE'}</p><h1 style={styles.pageHeading}>Bienvenue {fullName}</h1><p style={styles.welcomeMeta}>{schoolName||'Votre établissement'} · {className||'Dossier scolaire'}</p></div><div style={styles.welcomeIcon}><BookOpen size={28}/></div></section>
