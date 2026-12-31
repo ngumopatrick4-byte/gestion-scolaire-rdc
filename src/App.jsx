@@ -95,18 +95,39 @@ function EducationEmblem({ compact = false }) {
 
 
 function WorkspaceSidebar({ profile, sections, active, onSelect, label = 'ESPACE DE TRAVAIL', homeId = 'menu', homeTitle = 'Tableau de bord' }) {
-  const navItems = [{ id: homeId, title: homeTitle, icon: LayoutGrid }, ...sections];
+  const home = { id: homeId, title: homeTitle, icon: LayoutGrid };
+  const groupFor = title => {
+    const t = String(title || '').toLowerCase();
+    if (/incident|discipline|mesure|convocation/.test(t)) return 'Discipline';
+    if (/paiement|finance|salaire|recette|dépense|comptab|percept/.test(t)) return 'Finances';
+    if (/message|communication|conversation|notification/.test(t)) return 'Communication';
+    if (/paramètre|utilisateur|rapport|abonnement|offre|tarif/.test(t)) return 'Administration';
+    return 'Scolarité';
+  };
+  const groups = sections.reduce((acc, item) => {
+    const name = groupFor(item.title);
+    (acc[name] ||= []).push(item);
+    return acc;
+  }, {});
+  const orderedGroups = ['Scolarité','Discipline','Finances','Communication','Administration'].filter(name => groups[name]?.length);
+  const renderLink = item => {
+    const Icon = item.icon || School;
+    return <button type="button" key={item.id} aria-current={active === item.id ? 'page' : undefined}
+      className={active === item.id ? 'mrpen-sidebar-link is-active' : 'mrpen-sidebar-link'}
+      onClick={() => onSelect(item.id)}><Icon size={19} strokeWidth={2.1}/><span>{item.title}</span></button>;
+  };
   return <aside className="mrpen-workspace-sidebar">
     <div className="mrpen-sidebar-brand">
-      <div className="mrpen-sidebar-emblem"><GraduationCap size={38}/></div>
+      <div className="mrpen-sidebar-emblem"><EducationEmblem compact /></div>
       <strong>Gestion Scolaire RDC</strong><span>Mr-pen</span>
     </div>
     <div className="mrpen-sidebar-label">{label}</div>
     <nav aria-label="Navigation principale" className="mrpen-sidebar-nav">
-      {navItems.map(item => { const Icon = item.icon || School; return <button type="button" key={item.id}
-        aria-current={active === item.id ? 'page' : undefined}
-        className={active === item.id ? 'mrpen-sidebar-link is-active' : 'mrpen-sidebar-link'}
-        onClick={() => onSelect(item.id)}><Icon size={19} strokeWidth={2.1}/><span>{item.title}</span></button>; })}
+      {renderLink(home)}
+      {orderedGroups.map(name => <div className="mrpen-sidebar-group" key={name}>
+        <div className="mrpen-sidebar-group-title">{name}</div>
+        {groups[name].map(renderLink)}
+      </div>)}
     </nav>
     <div className="mrpen-sidebar-footer">Ensemble pour une éducation de qualité en RDC</div>
   </aside>;
@@ -391,6 +412,10 @@ function ModernTheme() {
     '.mrpen-sidebar-emblem { width:72px;height:72px;display:grid;place-items:center;color:#fff;border:2px solid rgba(255,255,255,.65);border-radius:50%;background:rgba(255,255,255,.09);margin-bottom:5px; }',
     '.mrpen-sidebar-brand strong { font-size:15px;line-height:1.25;color:#fff; }',
     '.mrpen-sidebar-brand span { color:#ffe15b;font-size:16px;font-weight:800;font-style:italic; }',
+    '.mrpen-sidebar-group { display:flex;flex-direction:column;gap:4px;margin-top:8px; }',
+    '.mrpen-sidebar-group-title { padding:5px 9px 2px;color:#d8e8ff;font-size:12px;font-weight:800; }',
+    '.mrpen-sidebar-emblem { overflow:hidden; } .mrpen-sidebar-emblem > * { max-width:100%;max-height:100%; }',
+    '@media (max-width:760px) { .mrpen-sidebar-group { display:contents; } .mrpen-sidebar-group-title { display:none; } }',
     '.mrpen-sidebar-label { padding:17px 9px 8px;color:#d8e8ff;font-size:11px;font-weight:800;letter-spacing:.08em; }',
     '.mrpen-sidebar-nav { display:flex;flex-direction:column;gap:4px; }',
     '.mrpen-sidebar-link { display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:9px 11px;border:0;border-radius:9px;background:transparent;color:#f4f8ff;text-align:left;font-size:14px;font-weight:650;cursor:pointer; }',
