@@ -6320,9 +6320,26 @@ function StudentAttendanceWorkspace({ profile }) {
   const [saving,setSaving] = useState(false);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
+  const [calendarEvents,setCalendarEvents] = useState([]);
+  const [calendarLoaded,setCalendarLoaded] = useState(false);
 
+  function closureForDate(date) {
+    const d=new Date(date+'T00:00:00');
+    if(d.getDay()===0) return 'Dimanche : aucun appel scolaire à enregistrer.';
+    const event=calendarEvents.find(x=>date>=x.start_date&&date<=x.end_date&&['holiday','vacation','school_closure'].includes(x.event_type));
+    return event ? event.title+' : le registre d’appel est suspendu.' : '';
+  }
+  async function loadCalendar() {
+    const [national,local]=await Promise.all([
+      supabase.from('school_calendar_events').select('title,event_type,start_date,end_date').is('school_uuid',null),
+      supabase.from('school_calendar_events').select('title,event_type,start_date,end_date').eq('school_uuid',profile.school_id)
+    ]);
+    if(national.error||local.error){setError('Calendrier scolaire indisponible : '+(national.error||local.error).message);setCalendarLoaded(false);return;}
+    setCalendarEvents([...(national.data||[]),...(local.data||[])]);setCalendarLoaded(true);
+  }
   async function loadClasses() {
     setLoading(true); setError(''); setNotice('');
+    await loadCalendar();
     let ids = [];
     if (profile.role === 'charge_discipline') {
       const {data,error:classError} = await supabase.from('classes')
@@ -6380,6 +6397,8 @@ function StudentAttendanceWorkspace({ profile }) {
   const count=status=>students.filter(st=>(marks[String(st.id)]?.status||'present')===status).length;
 
   async function saveAttendance() {
+    const closure=closureForDate(attendanceDate);
+    if(closure){setError(closure);return;}
     if(!classId||!students.length){setError('Choisissez une classe contenant des élèves inscrits.');return;}
     setSaving(true);setError('');setNotice('');
     const rows=students.map(st=>({school_uuid:profile.school_id,class_id:Number(classId),student_id:st.id,
@@ -6393,11 +6412,12 @@ function StudentAttendanceWorkspace({ profile }) {
   }
 
   return <div>
-    <div className={styles.panelTitle}><div><h2>Appel et présence des élèves</h2>
+    <div className={styles.panelTitle}><div><h2>Registre d’appel</h2>
       <p>{profile.role==='charge_discipline'?'Appel des classes du secondaire, y compris la 7e et la 8e année de l’éducation de base.':'Appel réservé à l’enseignant responsable de sa classe au primaire.'}</p></div>
       <button type="button" style={styles.secondaryButton} onClick={()=>{if(classId)loadRoster(classId);}}>Actualiser</button>
     </div>
     {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}>{notice}</p>}
+    {calendarLoaded&&closureForDate(attendanceDate)&&<div style={styles.empty}><strong>Journée non scolaire</strong><p>{closureForDate(attendanceDate)}</p><small>Les vacances, jours fériés et fermetures enregistrées ne sont pas comptés comme absences.</small></div>}
     {loading?<p style={styles.muted}>Chargement des classes...</p>:!classes.length?
       <div style={styles.empty}>Aucune classe autorisée pour l’appel n’a été trouvée.</div>:<>
       <div style={styles.formGrid}>
@@ -6420,7 +6440,7 @@ function StudentAttendanceWorkspace({ profile }) {
           <div style={styles.field}><label style={styles.label}>Observation (facultative)</label><input style={styles.textInput} value={value.note} onChange={e=>changeMark(st.id,'note',e.target.value)} placeholder="Motif ou précision"/></div>
         </article>;
       })}</div>:<div style={styles.empty}>Aucun élève inscrit dans cette classe.</div>}
-      {students.length>0&&<button type="button" style={styles.primaryButton} disabled={saving} onClick={saveAttendance}>{saving?'Enregistrement...':'Enregistrer l’appel'}</button>}
+      {students.length>0&&!closureForDate(attendanceDate)&&<button type="button" style={styles.primaryButton} disabled={saving||!calendarLoaded} onClick={saveAttendance}>{saving?'Enregistrement...':'Enregistrer l’appel'}</button>}
     </>}
   </div>;
 }
