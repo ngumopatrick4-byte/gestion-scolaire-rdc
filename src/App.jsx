@@ -6993,7 +6993,7 @@ function StaffManagement({ profile }) {
     const esc = value => String(value ?? '—').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     const popup = window.open('', '_blank');
     if (!popup) { alert('Autorisez les fenêtres contextuelles pour imprimer.'); return; }
-    const body = rows.map(person => `<tr><td>${esc(person.matricule)}</td><td>${esc([person.nom,person.post_nom,person.prenom].filter(Boolean).join(' '))}</td><td>${esc(functionLabel(person.fonction))}</td><td>${esc(person.academic_grade)}</td><td>${esc(person.domaine_specialisation)}</td><td>${esc(person.telephone)}</td><td>${esc(person.statut)}</td></tr>`).join('');
+    const body = rows.map(person => `<tr><td>${esc(person.matricule)}</td><td>${esc([person.nom,person.post_nom,person.prenom].filter(Boolean).join(' '))}</td><td>${esc(functionLabel(person.fonction))}</td><td>${esc(person.academic_grade)}</td><td>${esc(person.domaine_specialisation)}</td><td>${canEdit ? esc(person.telephone) : '—'}</td><td>${esc(person.statut)}</td></tr>`).join('');
     popup.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Liste du personnel</title><style>@page{size:A4 landscape;margin:14mm}body{font-family:Arial,sans-serif;color:#172b4d}h1,h2{text-align:center}p{font-size:12px}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #9aa9bb;padding:6px;text-align:left}th{background:#eaf2fb}.sign{display:flex;justify-content:space-between;margin-top:45px}.sign div{width:40%;text-align:center}</style></head><body><h1>${esc(profile.school_name || 'Établissement scolaire')}</h1><h2>LISTE NOMINATIVE DU PERSONNEL</h2><p>Année scolaire : ____________ · Généré le : ${new Date().toLocaleDateString('fr-FR')} · Effectif : ${rows.length}</p><table><thead><tr><th>Matricule</th><th>Nom complet</th><th>Fonction</th><th>Grade / diplôme</th><th>Domaine</th><th>Téléphone</th><th>Statut</th></tr></thead><tbody>${body}</tbody></table><div class="sign"><div>Le Chef d’établissement<br><br>Signature et cachet</div><div>Le responsable administratif<br><br>Signature</div></div><script>window.onload=()=>window.print()</script></body></html>`);
     popup.document.close();
   }
@@ -7094,11 +7094,17 @@ function StaffManagement({ profile }) {
             <button type="button" onClick={()=>setSelectedStaff(null)} style={styles.secondaryButton}>← Retour à la liste</button>
           </div>
           <div style={styles.formGrid}>
+            {canEdit && <>
             <div><strong>Sexe</strong><p style={styles.planDescription}>{selectedStaff.sexe==='M'?'Masculin':selectedStaff.sexe==='F'?'Féminin':'Non renseigné'}</p></div>
             <div><strong>Date de naissance</strong><p style={styles.planDescription}>{selectedStaff.date_naissance || 'Non renseignée'}</p></div>
+            <div><strong>Lieu de naissance</strong><p style={styles.planDescription}>{selectedStaff.lieu_naissance || 'Non renseigné'}</p></div>
+            <div><strong>Nationalité</strong><p style={styles.planDescription}>{selectedStaff.nationalite || 'Non renseignée'}</p></div>
+            <div><strong>État civil</strong><p style={styles.planDescription}>{selectedStaff.etat_civil || 'Non renseigné'}</p></div>
+            <div><strong>Enfants biologiques</strong><p style={styles.planDescription}>{selectedStaff.nombre_enfants_biologiques ?? 'Non renseigné'}</p></div>
             <div><strong>Téléphone</strong><p style={styles.planDescription}>{selectedStaff.telephone || 'Non renseigné'}</p></div>
             <div><strong>E-mail</strong><p style={styles.planDescription}>{selectedStaff.email || 'Non renseigné'}</p></div>
             <div><strong>Adresse / quartier</strong><p style={styles.planDescription}>{selectedStaff.adresse || 'Non renseignée'}</p></div>
+          </>}
             <div><strong>Grade académique</strong><p style={styles.planDescription}>{selectedStaff.academic_grade || 'Non renseigné'}</p></div>
             <div><strong>Type d’engagement</strong><p style={styles.planDescription}>{selectedStaff.type_engagement || 'Permanent'}</p></div>
             <div><strong>Date de prise de service</strong><p style={styles.planDescription}>{selectedStaff.date_prise_service || 'Non renseignée'}</p></div>
