@@ -1530,6 +1530,24 @@ function PedagogicalDocumentsWorkspace({ profile }) {
 
   const statusLabel={pending:'En attente de vérification',validated:'Validé après présentation',to_correct:'À corriger',not_present:'Non présenté'};
   const statusStyle={pending:styles.pendingBadge,validated:styles.activeBadge,to_correct:styles.inactiveBadge,not_present:styles.inactiveBadge};
+  const [documentSearch,setDocumentSearch]=useState('');
+  const [documentPage,setDocumentPage]=useState(1);
+  const documentPageSize=20;
+  const filteredDocuments=documents.filter(row=>{
+    const haystack=[row.document_name,staffMap[String(row.staff_id)],statusLabel[row.validation_status],row.director_observation].join(' ').toLocaleLowerCase();
+    return haystack.includes(documentSearch.trim().toLocaleLowerCase());
+  });
+  const documentPageCount=Math.max(1,Math.ceil(filteredDocuments.length/documentPageSize));
+  const visibleDocuments=filteredDocuments.slice((documentPage-1)*documentPageSize,documentPage*documentPageSize);
+  function printPedagogicalDocuments(){
+    printWorkspaceReport({schoolName:'Établissement scolaire',title:'REGISTRE DES DOCUMENTS PÉDAGOGIQUES',
+      subtitle:isTeacher?'Déclaration des documents détenus':'Contrôle des documents présentés par les enseignants',
+      headers:isTeacher?['N°','Document','Déclaration','Statut','Observation direction']:['N°','Enseignant','Document','Déclaration','Statut','Observation'],
+      rows:filteredDocuments.map((row,index)=>isTeacher
+        ?[index+1,row.document_name,row.teacher_declared?'Prêt à présenter':'Non déclaré',statusLabel[row.validation_status]||row.validation_status,row.director_observation||'—']
+        :[index+1,staffMap[String(row.staff_id)]||'Enseignant',row.document_name,row.teacher_declared?'Prêt à présenter':'Non déclaré',statusLabel[row.validation_status]||row.validation_status,row.director_observation||'—']),
+      orientation:'landscape',signatureBlocks:isTeacher?['L’Enseignant','Le Directeur des études / Chef d’établissement']:['Le Directeur des études / Chef d’établissement']});
+  }
 
   return <section style={styles.panel}>
     <div style={styles.panelTitle}><div><h2>Documents pédagogiques physiques</h2>
@@ -1539,32 +1557,33 @@ function PedagogicalDocumentsWorkspace({ profile }) {
     {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
     {loading?<p style={styles.muted}>Chargement des documents...</p>:!documents.length?
       <div style={styles.empty}>Aucun document à afficher pour le moment.</div>:
-      <div style={styles.planList}>{documents.map(row=><article key={row.id} style={styles.planCard}>
-        <div style={styles.planTop}><div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>{row.document_name}</h3>
-          {!isTeacher&&<p style={styles.planDescription}>Enseignant : <strong>{staffMap[String(row.staff_id)]||'Enseignant'}</strong></p>}</div>
-          <span style={statusStyle[row.validation_status]||styles.pendingBadge}>{statusLabel[row.validation_status]||row.validation_status}</span></div>
-        {isTeacher?<>
-          <label style={{display:'flex',alignItems:'flex-start',gap:10,marginTop:12,fontSize:14,lineHeight:1.5,color:'#334155'}}>
-            <input type="checkbox" checked={!!row.teacher_declared} disabled={saving===row.id}
-              onChange={e=>updateDeclaration(row,e.target.checked)} style={{width:19,height:19,marginTop:1}}/>
-            <span>Je possède ce document et je peux le présenter physiquement à la direction.</span>
-          </label>
-          {row.director_observation&&<p style={styles.note}>Observation de la direction : {row.director_observation}</p>}
-          {row.validated_at&&<p style={styles.duration}>Dernier contrôle : {new Date(row.validated_at).toLocaleDateString('fr-FR')}</p>}
-        </>:<>
-          <p style={styles.planDescription}>Déclaration de l’enseignant : <strong>{row.teacher_declared?'Prêt à présenter':'Non déclaré'}</strong></p>
-          <div style={styles.field}><label style={styles.label}>Résultat du contrôle physique</label>
-            <select style={styles.textInput} value={statuses[row.id]||'pending'} onChange={e=>setStatuses(v=>({...v,[row.id]:e.target.value}))}>
-              <option value="pending">En attente de vérification</option><option value="validated">Validé après présentation</option>
-              <option value="to_correct">À corriger</option><option value="not_present">Non présenté</option>
-            </select></div>
-          <div style={styles.field}><label style={styles.label}>Observation (facultatif)</label>
-            <textarea style={{...styles.textInput,height:74,padding:'10px 12px',resize:'vertical'}} value={observations[row.id]||''}
-              onChange={e=>setObservations(v=>({...v,[row.id]:e.target.value}))} placeholder="Précision ou correction demandée..."/></div>
-          <button type="button" disabled={saving===row.id} onClick={()=>saveReview(row)} style={styles.primaryButton}>
-            {saving===row.id?'Enregistrement...':'Enregistrer le contrôle'}</button>
-        </>}
-      </article>)}</div>}
+      <>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',margin:'12px 0'}}>
+          <input value={documentSearch} onChange={e=>{setDocumentSearch(e.target.value);setDocumentPage(1);}}
+            placeholder="Rechercher document, enseignant ou statut..." style={{...styles.textInput,flex:'1 1 240px',minWidth:0}}/>
+          <button type="button" onClick={printPedagogicalDocuments} style={styles.secondaryButton}>Imprimer le registre filtré</button>
+        </div>
+        <div style={{overflowX:'auto'}}>
+          <table style={{width:'100%',borderCollapse:'collapse',fontSize:12,minWidth:isTeacher?620:850}}>
+            <thead><tr>{(isTeacher?['N°','Document','Déclaration','Statut','Dernier contrôle']:['N°','Enseignant','Document','Déclaration','Contrôle','Observation','Action']).map(h=><th key={h} style={{textAlign:'left',padding:'9px 7px',background:'#edf3f9',borderBottom:'1px solid #d5dfeb',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+            <tbody>{visibleDocuments.map((row,index)=><tr key={row.id}>
+              <td style={{padding:7,borderBottom:'1px solid #e5eaf0'}}>{(documentPage-1)*documentPageSize+index+1}</td>
+              {!isTeacher&&<td style={{padding:7,borderBottom:'1px solid #e5eaf0'}}>{staffMap[String(row.staff_id)]||'Enseignant'}</td>}
+              <td style={{padding:7,borderBottom:'1px solid #e5eaf0',fontWeight:600}}>{row.document_name}</td>
+              <td style={{padding:7,borderBottom:'1px solid #e5eaf0'}}>{isTeacher?<label style={{display:'flex',gap:6,alignItems:'center'}}><input type="checkbox" checked={!!row.teacher_declared} disabled={saving===row.id} onChange={e=>updateDeclaration(row,e.target.checked)}/> Prêt à présenter</label>:row.teacher_declared?'Prêt à présenter':'Non déclaré'}</td>
+              {isTeacher?<><td style={{padding:7,borderBottom:'1px solid #e5eaf0'}}>{statusLabel[row.validation_status]||row.validation_status}{row.validated_at?' · '+new Date(row.validated_at).toLocaleDateString('fr-FR'):''}{row.director_observation?' · '+row.director_observation:''}</td></>:<>
+                <td style={{padding:7,borderBottom:'1px solid #e5eaf0',minWidth:165}}><select style={{...styles.textInput,padding:6,fontSize:12}} value={statuses[row.id]||'pending'} onChange={e=>setStatuses(v=>({...v,[row.id]:e.target.value}))}><option value="pending">En attente</option><option value="validated">Validé</option><option value="to_correct">À corriger</option><option value="not_present">Non présenté</option></select></td>
+                <td style={{padding:7,borderBottom:'1px solid #e5eaf0',minWidth:170}}><input style={{...styles.textInput,padding:6,fontSize:12}} value={observations[row.id]||''} onChange={e=>setObservations(v=>({...v,[row.id]:e.target.value}))} placeholder="Observation..."/></td>
+                <td style={{padding:7,borderBottom:'1px solid #e5eaf0'}}><button type="button" disabled={saving===row.id} onClick={()=>saveReview(row)} style={{...styles.primaryButton,padding:'7px 9px',fontSize:11}}>{saving===row.id?'...':'Enregistrer'}</button></td>
+              </>}
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:10,fontSize:12}}>
+          <span>{filteredDocuments.length} document(s) · Page {Math.min(documentPage,documentPageCount)}/{documentPageCount}</span>
+          <div style={{display:'flex',gap:6}}><button type="button" disabled={documentPage<=1} onClick={()=>setDocumentPage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button type="button" disabled={documentPage>=documentPageCount} onClick={()=>setDocumentPage(p=>Math.min(documentPageCount,p+1))} style={styles.secondaryButton}>Suivant</button></div>
+        </div>
+      </>}
     {isTeacher&&<form onSubmit={addCustomDocument} style={{...styles.planCard,marginTop:16}}>
       <h3 style={{margin:'0 0 8px',color:'#123b70'}}>Ajouter un autre document</h3>
       <p style={styles.planDescription}>Ajoutez un document physique exigé par votre établissement.</p>
