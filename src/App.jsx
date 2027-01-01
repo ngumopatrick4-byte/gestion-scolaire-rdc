@@ -4249,10 +4249,27 @@ function PayrollWorkspace({ profile }) {
     setNotice('Impression préparée pour '+selectedRows.length+' agent(s). Totaux : brut '+money(totalGross)+' CDF, retenues '+money(totalDeductions)+' CDF, net '+money(totalNet)+' CDF.');
   }
   function printIndividualPayroll(row){
-    const index=preview.findIndex(x=>String(x.staff_id)===String(row.staff_id));
+    const monthLabel=new Date(month+'T00:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
+    const baseDetail=row.hours_worked>0
+      ?String(row.hours_worked)+' heure(s) × '+money(row.rate)+' CDF'
+      :'Rémunération mensuelle fixe';
+    const rows=[
+      ['Salaire de base',baseDetail,money(row.salary)],
+      ['Primes',String(primes.filter(x=>String(x.staff_id)===String(row.staff_id)).length)+' prime(s) attribuée(s)',money(row.prime)]
+    ];
+    rows.push(['TOTAL BRUT','',money(row.gross)]);
+    if(row.deductions?.length){
+      row.deductions.forEach(item=>rows.push([item.label,'Retenue individuelle',money(item.amount)]));
+    }else{
+      rows.push(['Aucune retenue','','0']);
+    }
+    rows.push(['TOTAL DES RETENUES','',money(row.total_deductions)]);
+    rows.push(['NET À PAYER','',money(row.net_pay)]);
+    const qualification=row.qualification?' · '+row.qualification:'';
+    const fonction=row.staff_function?' · '+row.staff_function:'';
     printWorkspaceReport({schoolName:schoolIdentity.name,logoUrl:schoolIdentity.logo_url,title:'FICHE INDIVIDUELLE DE PAIE',
-      subtitle:row.staff_name+' · '+new Date(month+'T00:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'})+' · Montants en CDF',
-      headers:payrollHeaders(),rows:[payrollColumns(row,index)],orientation:'landscape',
+      subtitle:row.staff_name+qualification+fonction+' · '+monthLabel+' · Montants en CDF',
+      headers:['Rubrique','Base / détail','Montant (CDF)'],rows,orientation:'portrait',
       signatureBlocks:['L’Agent','Le Comptable','Le Chef d’établissement']});
   }
   return <section style={styles.panel}>
