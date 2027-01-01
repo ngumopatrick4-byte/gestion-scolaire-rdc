@@ -2320,31 +2320,39 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
             {tab==='fees'&&(()=>{
               const paidByCharge=new Map();
               feePayments.forEach(payment=>paidByCharge.set(payment.charge_id,(paidByCharge.get(payment.charge_id)||0)+Number(payment.amount_paid||0)));
-              const totalDue=feeCharges.reduce((sum,charge)=>sum+Number(charge.amount_due||0),0);
-              const totalPaid=feeCharges.reduce((sum,charge)=>sum+Math.min(Number(charge.amount_due||0),paidByCharge.get(charge.id)||0),0);
-              const moneyValue=value=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:0}).format(Number(value||0))+' CDF';
+              const currencies=[...new Set([...feeCharges.map(x=>x.currency||'CDF'),...feePayments.map(x=>x.currency||'CDF')])];
+              const moneyValue=(value,currency)=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:0}).format(Number(value||0))+' '+(currency||'CDF');
               return <div style={{display:'grid',gap:14}}>
-                <DashboardMetricGrid title="Situation de mes frais scolaires" metrics={[
-                  {label:'Total exigé',value:moneyValue(totalDue)},
-                  {label:'Déjà payé',value:moneyValue(totalPaid)},
-                  {label:'Solde restant',value:moneyValue(Math.max(0,totalDue-totalPaid))},
-                  {label:'Avancement',value:totalDue?Math.round(totalPaid/totalDue*100)+'%':'—'}
-                ]}/>
-                {feeCharges.length?feeCharges.map(charge=>{
-                  const paid=paidByCharge.get(charge.id)||0;
-                  const due=Number(charge.amount_due||0);
-                  const balance=Math.max(0,due-paid);
-                  return <article key={charge.id} style={styles.planCard}>
-                    <div style={styles.planTop}><h3>{charge.fee_title||charge.category||'Frais scolaires'}</h3><span style={styles.duration}>{balance===0?'Payé':paid>0?'Partiellement payé':'À payer'}</span></div>
-                    <p style={styles.planDescription}>Échéance : {charge.due_date||'Non précisée'}</p>
-                    <p style={styles.planDescription}>Attendu : <strong>{moneyValue(due)}</strong> · Payé : <strong>{moneyValue(paid)}</strong> · Solde : <strong>{moneyValue(balance)}</strong></p>
-                  </article>;
-                }):<div style={styles.empty}>Aucun frais scolaire n’est enregistré dans votre dossier.</div>}
-                <h3>Historique des versements confirmés</h3>
-                {feePayments.length?feePayments.map(payment=><article key={payment.id} style={styles.planCard}>
-                  <div style={styles.planTop}><strong>{moneyValue(payment.amount_paid)}</strong><span style={styles.duration}>{payment.payment_date||'Date non précisée'}</span></div>
-                  <p style={styles.planDescription}>{payment.payment_method||'Mode non précisé'}{payment.transaction_reference?' · Réf. '+payment.transaction_reference:''}</p>
-                </article>):<div style={styles.empty}>Aucun versement confirmé pour le moment.</div>}
+                {currencies.map(currency=>{
+                  const charges=feeCharges.filter(x=>(x.currency||'CDF')===currency);
+                  const payments=feePayments.filter(x=>(x.currency||'CDF')===currency);
+                  const totalDue=charges.reduce((sum,charge)=>sum+Number(charge.amount_due||0),0);
+                  const totalPaid=charges.reduce((sum,charge)=>sum+Math.min(Number(charge.amount_due||0),paidByCharge.get(charge.id)||0),0);
+                  return <section key={currency} style={{display:'grid',gap:10}}>
+                    <DashboardMetricGrid title={'Situation de mes frais scolaires · '+currency} metrics={[
+                      {label:'Total exigé',value:moneyValue(totalDue,currency)},
+                      {label:'Déjà payé',value:moneyValue(totalPaid,currency)},
+                      {label:'Solde restant',value:moneyValue(Math.max(0,totalDue-totalPaid),currency)},
+                      {label:'Avancement',value:totalDue?Math.round(totalPaid/totalDue*100)+'%':'—'}
+                    ]}/>
+                    {charges.length?charges.map(charge=>{
+                      const paid=paidByCharge.get(charge.id)||0;
+                      const due=Number(charge.amount_due||0);
+                      const balance=Math.max(0,due-paid);
+                      return <article key={charge.id} style={styles.planCard}>
+                        <div style={styles.planTop}><h3>{charge.fee_title||charge.category||'Frais scolaires'}</h3><span style={styles.duration}>{balance===0?'Payé':paid>0?'Partiellement payé':'À payer'}</span></div>
+                        <p style={styles.planDescription}>Échéance : {charge.due_date||'Non précisée'}</p>
+                        <p style={styles.planDescription}>Attendu : <strong>{moneyValue(due,currency)}</strong> · Payé : <strong>{moneyValue(paid,currency)}</strong> · Solde : <strong>{moneyValue(balance,currency)}</strong></p>
+                      </article>;
+                    }):<div style={styles.empty}>Aucun frais enregistré en {currency}.</div>}
+                    <h3>Historique des versements confirmés · {currency}</h3>
+                    {payments.length?payments.map(payment=><article key={payment.id} style={styles.planCard}>
+                      <div style={styles.planTop}><strong>{moneyValue(payment.amount_paid,currency)}</strong><span style={styles.duration}>{payment.payment_date||'Date non précisée'}</span></div>
+                      <p style={styles.planDescription}>{payment.payment_method||'Mode non précisé'}{payment.transaction_reference?' · Réf. '+payment.transaction_reference:''}</p>
+                    </article>):<div style={styles.empty}>Aucun versement confirmé en {currency}.</div>}
+                  </section>;
+                })}
+                {!currencies.length&&<div style={styles.empty}>Aucun frais scolaire n’est enregistré dans votre dossier.</div>}
               </div>;
             })()}
             {tab==='attendance'&&(()=>{
