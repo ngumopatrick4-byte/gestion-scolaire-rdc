@@ -2658,6 +2658,23 @@ function ParentDashboard({ profile, onLogout }) {
               </div>})}
             </div> : <p style={styles.planDescription}>Le graphique apparaîtra dès que les frais ou paiements seront enregistrés.</p>}
           </div><p style={{...styles.muted,fontSize:11,marginTop:10}}>Les montants affichés concernent uniquement les frais et paiements chargés dans les dossiers rattachés. Seuls les paiements confirmés sont comptabilisés.</p>
+          <div style={{marginTop:20,display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:12}}>
+            <article style={{...styles.planCard,margin:0}}>
+              <div style={styles.panelTitle}><div><h3 style={{margin:0,color:'#123b70'}}>Présence des enfants</h3><p style={styles.planDescription}>Enregistrements des 30 derniers jours</p></div><ClipboardList size={20}/></div>
+              {(() => { const rows=[{label:'Présences',value:parentOverview.attendanceSummary.present,color:'#16865b'},{label:'Absences',value:parentOverview.attendanceSummary.absent,color:'#dc4545'},{label:'Retards',value:parentOverview.attendanceSummary.late,color:'#e59a20'},{label:'Absences justifiées',value:parentOverview.attendanceSummary.excused,color:'#3978bd'}]; const max=Math.max(1,...rows.map(row=>row.value)); return rows.map(row=><div key={row.label} style={{marginTop:11}}>
+                <div style={{display:'flex',justifyContent:'space-between',fontSize:12,color:'#475569',marginBottom:5}}><span>{row.label}</span><strong>{row.value}</strong></div>
+                <div style={{height:9,background:'#e8eef6',borderRadius:20,overflow:'hidden'}}><div style={{height:'100%',width:(row.value/max*100)+'%',background:row.color,borderRadius:20}}/></div>
+              </div>); })()}
+              <p style={{...styles.muted,fontSize:11,marginTop:12}}>Graphique établi uniquement à partir des présences enregistrées et chargées.</p>
+            </article>
+            <article style={{...styles.planCard,margin:0}}>
+              <div style={styles.panelTitle}><div><h3 style={{margin:0,color:'#123b70'}}>Résultats scolaires</h3><p style={styles.planDescription}>Notes officiellement publiées</p></div><BookOpen size={20}/></div>
+              <div style={{fontSize:30,fontWeight:850,color:'#123b70',marginTop:12}}>{parentOverview.resultsSummary.average===null?'—':parentOverview.resultsSummary.average.toLocaleString('fr-FR',{maximumFractionDigits:1})+' %'}</div>
+              <div style={{height:12,background:'#e8eef6',borderRadius:20,overflow:'hidden',marginTop:8}}><div style={{height:'100%',width:(parentOverview.resultsSummary.average===null?0:Math.max(0,Math.min(100,parentOverview.resultsSummary.average)))+'%',background:'#3978bd',borderRadius:20}}/></div>
+              <div style={{display:'flex',justifyContent:'space-between',gap:8,fontSize:11,color:'#64748b',marginTop:7}}><span>{parentOverview.resultsSummary.count} résultat(s) publié(s)</span><span>Moyenne calculable</span></div>
+              <p style={{...styles.muted,fontSize:11,marginTop:12}}>Moyenne calculée sur les notes publiées disposant d’un score et d’un maximum connus. Elle ne remplace pas la moyenne officielle du bulletin.</p>
+            </article>
+          </div>
           <div style={{marginTop:18}}>
             <div style={styles.panelTitle}><div><h3>Historique des paiements confirmés</h3><p>Les reçus correspondent uniquement aux versements validés par l’établissement.</p></div></div>
             {paymentReceiptError && <p role="alert" style={styles.error}>{paymentReceiptError}</p>}
