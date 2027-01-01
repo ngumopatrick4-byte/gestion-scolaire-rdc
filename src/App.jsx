@@ -5,7 +5,7 @@ import {
   GraduationCap, Eye, EyeOff, Lock, Mail, LogOut, School, CalendarDays, BookOpen,
   ShieldCheck, LoaderCircle, CreditCard, Plus, Pencil, RefreshCw,
   CheckCircle2, XCircle, LayoutGrid, ArrowLeft, Building2, Users, Wallet, Gift, ClipboardList,
-  Calculator, Clock, TrendingUp, Bell, Menu, X, BarChart3, Activity, ZoomIn, ZoomOut, RotateCcw
+  Calculator, Clock, TrendingUp, Bell, Menu, X, BarChart3, Activity, ZoomIn, ZoomOut, RotateCcw, ChevronRight
 } from 'lucide-react';
 
 const emptyPlan = {
