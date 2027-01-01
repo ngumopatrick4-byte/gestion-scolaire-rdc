@@ -2635,7 +2635,16 @@ function ParentDashboard({ profile, onLogout }) {
               </article>)}
             </div> : <div style={styles.empty}>Aucun frais scolaire n’est encore disponible pour vos enfants.</div>}
           </div>
-          <p style={{...styles.muted,fontSize:11,marginTop:10}}>Les montants affichés concernent uniquement les frais et paiements chargés dans les dossiers rattachés. Seuls les paiements confirmés sont comptabilisés.</p>
+          <div style={{marginTop:16,padding:14,border:'1px solid #dbe6f2',borderRadius:12,background:'#f8fbff'}}>
+            <h3 style={{fontSize:14,color:'#123b70',margin:'0 0 12px'}}>Graphique des frais familiaux</h3>
+            {parentOverview.balances.length ? <div style={{display:'grid',gap:12}}>
+              {parentOverview.balances.map(item=>{const max=Math.max(item.due,item.paid,1);return <div key={item.currency}>
+                <div style={{display:'flex',justifyContent:'space-between',gap:8,fontSize:12,marginBottom:5}}><strong>{item.currency}</strong><span style={{color:'#64748b'}}>Montants payés / attendus</span></div>
+                <div style={{height:12,background:'#e5edf7',borderRadius:20,overflow:'hidden'}}><div title={'Payé : '+item.paid+' '+item.currency} style={{height:'100%',width:(item.paid/max*100)+'%',background:'#16865b',borderRadius:20}}/></div>
+                <div style={{display:'flex',justifyContent:'space-between',gap:8,fontSize:11,color:'#475569',marginTop:4}}><span>Payé : {item.paid.toLocaleString('fr-FR')}</span><span>Attendu : {item.due.toLocaleString('fr-FR')}</span></div>
+              </div>})}
+            </div> : <p style={styles.planDescription}>Le graphique apparaîtra dès que les frais ou paiements seront enregistrés.</p>}
+          </div><p style={{...styles.muted,fontSize:11,marginTop:10}}>Les montants affichés concernent uniquement les frais et paiements chargés dans les dossiers rattachés. Seuls les paiements confirmés sont comptabilisés.</p>
           <div style={{marginTop:18}}>
             <div style={styles.panelTitle}><div><h3>Historique des paiements confirmés</h3><p>Les reçus correspondent uniquement aux versements validés par l’établissement.</p></div></div>
             {paymentReceiptError && <p role="alert" style={styles.error}>{paymentReceiptError}</p>}
@@ -2691,7 +2700,7 @@ function ParentDashboard({ profile, onLogout }) {
         </section>
         <section id="parent-children" style={styles.panel}>
           <div style={styles.panelTitle}>
-            <div><h2>Mes enfants</h2><p>Seuls les élèves rattachés à votre compte sont affichés.</p></div>
+            <div><h2>Mes enfants</h2><p>Seuls les élèves rattachés à votre compte sont affichés.</p></div><button type="button" onClick={()=>{setParentNavActive('dashboard');document.getElementById('parent-dashboard')?.scrollIntoView({behavior:'smooth',block:'start'});}} style={styles.secondaryButton}><ArrowLeft size={15}/> Retour au menu</button>
             <button type="button" onClick={() => window.location.reload()} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
           </div>
           {loading ? <p style={styles.muted}>Chargement des dossiers...</p>
@@ -2723,7 +2732,7 @@ function ParentDashboard({ profile, onLogout }) {
 
       <section id="parent-convocations" style={styles.panel}>
           <div style={styles.panelTitle}>
-            <div><h2>🔔 Convocations de l’établissement</h2><p>Invitations adressées aux parents des enfants rattachés à votre compte.</p></div>
+            <div><h2>🔔 Convocations de l’établissement</h2><p>Invitations adressées aux parents des enfants rattachés à votre compte.</p></div><button type="button" onClick={()=>{setParentNavActive('dashboard');document.getElementById('parent-dashboard')?.scrollIntoView({behavior:'smooth',block:'start'});}} style={styles.secondaryButton}><ArrowLeft size={15}/> Retour au menu</button>
             <span style={unreadConvocations?styles.pendingBadge:styles.duration}>{unreadConvocations?unreadConvocations+' nouvelle(s)':parentConvocations.length+' invitation(s)'}</span>
           </div>
           {parentConvocations.length===0 ? <div style={styles.empty}>Aucune convocation disponible pour le moment.</div> :
