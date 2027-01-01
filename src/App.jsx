@@ -7899,6 +7899,7 @@ function DisciplineWorkspace({ profile }) {
   const [convocationLocation, setConvocationLocation] = useState('Bureau de la direction');
   const [decision, setDecision] = useState({});
   const [search, setSearch] = useState('');
+  const [incidentPage,setIncidentPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -7971,6 +7972,15 @@ function DisciplineWorkspace({ profile }) {
     if (isTeacher) return x.reported_by === profile.id;
     return true;
   }).filter(x => !search || (studentName(x.student_id)+' '+x.description+' '+className(x.class_id)).toLowerCase().includes(search.toLowerCase()));
+  const incidentsForTab=visibleIncidents.filter(x=>activeTab==='direction'?x.status==='referred':activeTab==='measures'?!!x.measure:true);
+  const incidentPageSize=20;
+  const incidentPageCount=Math.max(1,Math.ceil(incidentsForTab.length/incidentPageSize));
+  const safeIncidentPage=Math.min(incidentPage,incidentPageCount);
+  const incidentPageRows=incidentsForTab.slice((safeIncidentPage-1)*incidentPageSize,safeIncidentPage*incidentPageSize);
+  const printDisciplineRegister=()=>{
+    const rows=incidentsForTab.map((item,index)=>[index+1,studentName(item.student_id),className(item.class_id),new Date(item.incident_date+'T00:00:00').toLocaleDateString('fr-FR'),item.severity==='serious'?'Cas grave':'Ordinaire',item.description,item.measure||'—',item.status,item.direction_decision||'—']);
+    printWorkspaceReport({schoolName,title:'REGISTRE DES INCIDENTS DISCIPLINAIRES',subtitle:(activeTab==='direction'?'Cas transmis à la direction':activeTab==='measures'?'Mesures disciplinaires':activeTab==='reports'?'Rapport disciplinaire':'Dossiers disciplinaires')+' · '+incidentsForTab.length+' dossier(s)',headers:['N°','Élève','Classe','Date','Gravité','Description','Mesure','Statut','Décision'],rows,orientation:'landscape',signatureBlocks:['Le Chargé de discipline','Le Chef d’établissement']});
+  };
   const ordinaryCount = visibleIncidents.filter(x => x.severity === 'ordinary').length;
   const seriousCount = visibleIncidents.filter(x => x.severity === 'serious' || x.status === 'referred').length;
   const pendingCount = visibleIncidents.filter(x => x.status === 'referred').length;
@@ -8080,18 +8090,36 @@ function DisciplineWorkspace({ profile }) {
         {severity === 'ordinary' && measure === 'parent_meeting' && <div style={{...styles.planCard,marginTop:12}}><h3 style={{margin:'0 0 6px',color:'#123b70'}}>Préparer la convocation du parent</h3><p style={styles.planDescription}>Le motif sera automatiquement repris de la description des faits enregistrée ci-dessus.</p><div style={styles.formGrid}><div style={styles.field}><label style={styles.label}>Date du rendez-vous</label><input type="date" style={styles.textInput} value={convocationDate} onChange={e=>setConvocationDate(e.target.value)} required /></div><div style={styles.field}><label style={styles.label}>Heure</label><input type="time" style={styles.textInput} value={convocationTime} onChange={e=>setConvocationTime(e.target.value)} required /></div><div style={styles.field}><label style={styles.label}>Lieu de rencontre</label><input style={styles.textInput} value={convocationLocation} onChange={e=>setConvocationLocation(e.target.value)} required placeholder="Bureau de la direction" /></div></div></div>}
         <button type="submit" disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer l’incident'}</button>
       </form>}
-      {['files','measures','direction','reports'].includes(activeTab) && <div style={styles.field}><label style={styles.label}>Rechercher un élève ou un incident</label><input style={styles.textInput} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nom, classe ou description..." /></div>}
-      {['files','measures','direction','reports'].includes(activeTab) && <div style={styles.planList}>
-        {visibleIncidents.filter(x=>activeTab==='direction'?x.status==='referred':activeTab==='measures'?!!x.measure:activeTab==='reports'?true:true).map(item=><article key={item.id} style={styles.planCard}>
-          <div style={styles.planTop}><strong>{studentName(item.student_id)}</strong><span style={item.severity==='serious'?styles.pendingBadge:styles.activeBadge}>{item.severity==='serious'?'Cas grave':'Ordinaire'}</span></div>
-          <p style={styles.planDescription}>{className(item.class_id)} · {new Date(item.incident_date+'T00:00:00').toLocaleDateString('fr-FR')}</p>
-          <p>{item.description}</p><p style={styles.planDescription}>Mesure : {item.measure || 'À déterminer'} · Statut : {item.status}</p>
-          {item.direction_decision && <p><strong>Décision :</strong> {item.direction_decision}</p>}
-          {item.measure==='parent_meeting' && <div style={{marginTop:10,padding:12,border:'1px solid #dbe6f2',borderRadius:10,background:'#f8fbff'}}><strong>Convocation des parents</strong><p style={styles.planDescription}>Rendez-vous : {item.convocation_date ? new Date(item.convocation_date+'T00:00:00').toLocaleDateString('fr-FR') : 'Date non définie'} {item.convocation_time ? 'à '+String(item.convocation_time).slice(0,5) : ''} · {item.convocation_location||'Lieu non défini'}</p><p style={styles.planDescription}>Statut : {convocationAcksByIncident[item.id]?.confirmed_at ? 'Prise en compte par le parent' : item.convocation_status==='sent'?'Envoyée':item.convocation_status==='held'?'Rencontre effectuée':'À remettre au parent'}</p>{convocationAcksByIncident[item.id]?.confirmed_at && <p style={styles.planDescription}><strong>Confirmation reçue le :</strong> {new Date(convocationAcksByIncident[item.id].confirmed_at).toLocaleString('fr-FR')}</p>}<button type="button" style={styles.secondaryButton} onClick={()=>printParentConvocation({schoolName,student:studentName(item.student_id),className:className(item.class_id),incidentDate:item.incident_date,motif:item.description,date:item.convocation_date,time:item.convocation_time,location:item.convocation_location})}>Imprimer la convocation</button></div>}
-          {canDecide && item.status==='referred' && <><textarea style={styles.textInput} rows="2" value={decision[item.id]||''} onChange={e=>setDecision(v=>({...v,[item.id]:e.target.value}))} placeholder="Décision du Chef / Préfet..." /><button type="button" style={styles.primaryButton} onClick={()=>saveDecision(item)}>Enregistrer la décision</button></>}
-        </article>)}
-        {visibleIncidents.filter(x=>activeTab==='direction'?x.status==='referred':activeTab==='measures'?!!x.measure:true).length===0 && <div style={styles.empty}>Aucun dossier pour le moment.</div>}
-      </div>}
+      {['files','measures','direction','reports'].includes(activeTab) && <>
+        <div style={{display:'flex',gap:9,flexWrap:'wrap',alignItems:'end',margin:'12px 0'}}>
+          <div style={{...styles.field,flex:'1 1 230px',margin:0}}><label style={styles.label}>Rechercher un élève ou un incident</label><input style={styles.textInput} value={search} onChange={e=>{setSearch(e.target.value);setIncidentPage(1);}} placeholder="Nom, classe ou description..." /></div>
+          <button type="button" style={styles.secondaryButton} onClick={printDisciplineRegister}>Imprimer le rapport filtré</button>
+        </div>
+        <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10}}>
+          <table style={{width:'100%',minWidth:1050,borderCollapse:'collapse',fontSize:12}}>
+            <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['N°','Élève','Classe','Date','Gravité','Faits / mesure','Statut et décision','Actions'].map(h=><th key={h} style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+            <tbody>{incidentPageRows.map((item,index)=><tr key={item.id}>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{(safeIncidentPage-1)*incidentPageSize+index+1}</td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',fontWeight:650,minWidth:145}}>{studentName(item.student_id)}</td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{className(item.class_id)}</td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{new Date(item.incident_date+'T00:00:00').toLocaleDateString('fr-FR')}</td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}><span style={item.severity==='serious'?styles.pendingBadge:styles.activeBadge}>{item.severity==='serious'?'Cas grave':'Ordinaire'}</span></td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',minWidth:220}}><div>{item.description}</div><small style={styles.planDescription}>Mesure : {item.measure||'À déterminer'}</small></td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',minWidth:210}}><div>{item.status}</div>{item.direction_decision&&<small>Décision : {item.direction_decision}</small>}</td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',minWidth:230}}>
+                {item.measure==='parent_meeting'&&<div style={{marginBottom:8}}><small>Rendez-vous : {item.convocation_date?new Date(item.convocation_date+'T00:00:00').toLocaleDateString('fr-FR'):'Date non définie'} {item.convocation_time?'à '+String(item.convocation_time).slice(0,5):''} · {item.convocation_location||'Lieu non défini'}</small><p style={styles.planDescription}>Convocation : {convocationAcksByIncident[item.id]?.confirmed_at?'Prise en compte par le parent':item.convocation_status==='sent'?'Envoyée':item.convocation_status==='held'?'Rencontre effectuée':'À remettre au parent'}</p><button type="button" style={styles.secondaryButton} onClick={()=>printParentConvocation({schoolName,student:studentName(item.student_id),className:className(item.class_id),incidentDate:item.incident_date,motif:item.description,date:item.convocation_date,time:item.convocation_time,location:item.convocation_location})}>Imprimer convocation</button></div>}
+                {canDecide&&item.status==='referred'&&<div><textarea style={{...styles.textInput,minHeight:64}} rows="2" value={decision[item.id]||''} onChange={e=>setDecision(v=>({...v,[item.id]:e.target.value}))} placeholder="Décision de la direction..."/><button type="button" style={styles.primaryButton} onClick={()=>saveDecision(item)}>Enregistrer la décision</button></div>}
+              </td>
+            </tr>)}
+            {!incidentPageRows.length&&<tr><td colSpan="8" style={{padding:16,textAlign:'center'}}>Aucun dossier pour le moment.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:10}}>
+          <small style={styles.planDescription}>{incidentsForTab.length} dossier(s) · Page {safeIncidentPage}/{incidentPageCount} · 20 par page</small>
+          <div style={{display:'flex',gap:7}}><button type="button" style={styles.secondaryButton} disabled={safeIncidentPage<=1} onClick={()=>setIncidentPage(p=>Math.max(1,p-1))}>Précédent</button><button type="button" style={styles.secondaryButton} disabled={safeIncidentPage>=incidentPageCount} onClick={()=>setIncidentPage(p=>Math.min(incidentPageCount,p+1))}>Suivant</button></div>
+        </div>
+      </>}
     </>}
   </section>;
 }
