@@ -6137,6 +6137,9 @@ function StudentManagement({ profile }) {
   const [notice, setNotice] = useState('');
   const [studentSection, setStudentSection] = useState('menu');
   const [selectedEnrollment, setSelectedEnrollment] = useState(null);
+  const [studentClassFilter, setStudentClassFilter] = useState('all');
+  const [studentStatusFilter, setStudentStatusFilter] = useState('all');
+  const [studentListPage, setStudentListPage] = useState(1);
 
   async function loadStudents() {
     setLoading(true);
@@ -6193,7 +6196,13 @@ function StudentManagement({ profile }) {
       const full = [item.student.nom, item.student.post_nom, item.student.prenom, item.student.matricule].filter(Boolean).join(' ').toLowerCase();
       return full.includes(search.trim().toLowerCase());
     })
+    .filter(item => studentClassFilter === 'all' || String(item.class_id) === String(studentClassFilter))
+    .filter(item => studentStatusFilter === 'all' || item.status === studentStatusFilter)
     .sort((a, b) => (a.student.nom || '').localeCompare(b.student.nom || '', 'fr', { sensitivity: 'base' }));
+  const studentListPageSize = 25;
+  const studentListPageCount = Math.max(1, Math.ceil(visibleEnrollments.length / studentListPageSize));
+  const safeStudentListPage = Math.min(studentListPage, studentListPageCount);
+  const studentListPageRows = visibleEnrollments.slice((safeStudentListPage - 1) * studentListPageSize, safeStudentListPage * studentListPageSize);
 
   function changeYear(value) {
     setSelectedYear(value);
@@ -6566,18 +6575,30 @@ function StudentManagement({ profile }) {
             <button type="button" onClick={printStudentList} disabled={!visibleEnrollments.length} style={styles.primaryButton}><CreditCard size={16}/> Imprimer la liste en tableau</button>
           </div>
           <div style={styles.formGrid}>
-            <div style={styles.field}><label style={styles.label}>Année scolaire</label><select style={styles.textInput} value={selectedYear} onChange={e=>{changeYear(e.target.value);setSelectedEnrollment(null);}}>{years.map(item=><option key={item.id} value={item.id}>{item.name}{item.is_current?' (en cours)':''}</option>)}</select></div>
-            <div style={styles.field}><label style={styles.label}>Rechercher un élève</label><input style={styles.textInput} value={search} onChange={e=>{setSearch(e.target.value);setSelectedEnrollment(null);}} placeholder="Nom ou matricule..."/></div>
+            <div style={styles.field}><label style={styles.label}>Année scolaire</label><select style={styles.textInput} value={selectedYear} onChange={e=>{changeYear(e.target.value);setSelectedEnrollment(null);setStudentListPage(1);}}>{years.map(item=><option key={item.id} value={item.id}>{item.name}{item.is_current?' (en cours)':''}</option>)}</select></div>
+            <div style={styles.field}><label style={styles.label}>Rechercher un élève</label><input style={styles.textInput} value={search} onChange={e=>{setSearch(e.target.value);setSelectedEnrollment(null);setStudentListPage(1);}} placeholder="Nom ou matricule..."/></div>
+            <div style={styles.field}><label style={styles.label}>Filtrer par classe</label><select style={styles.textInput} value={studentClassFilter} onChange={e=>{setStudentClassFilter(e.target.value);setStudentListPage(1);setSelectedEnrollment(null);}}><option value="all">Toutes les classes</option>{yearClasses.map(item=><option key={item.id} value={item.id}>{item.grade||item.name}{item.section?' - '+item.section:''}{item.option?' · '+item.option:''}</option>)}</select></div>
+            <div style={styles.field}><label style={styles.label}>Statut d’inscription</label><select style={styles.textInput} value={studentStatusFilter} onChange={e=>{setStudentStatusFilter(e.target.value);setStudentListPage(1);setSelectedEnrollment(null);}}><option value="all">Tous les statuts</option><option value="inscrit">Inscrits</option><option value="abandon">Abandons</option><option value="transfere">Transférés</option></select></div>
           </div>
-          {visibleEnrollments.length===0 ? <div style={styles.empty}>Aucun élève inscrit pour cette année scolaire.</div> :
-            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(230px,1fr))',gap:8,marginTop:14}}>
-              {visibleEnrollments.map(item=>{
-                const full=[item.student.nom,item.student.post_nom,item.student.prenom].filter(Boolean).join(' ');
-                const active=selectedEnrollment?.id===item.id;
-                return <button key={item.id} type="button" onClick={()=>setSelectedEnrollment(active?null:item)} style={{textAlign:'left',padding:'13px 15px',borderRadius:9,border:active?'2px solid #2563eb':'1px solid #dbe4f0',background:active?'#eff6ff':'#fff',color:'#172b4d',cursor:'pointer'}}>
-                  <strong style={{display:'block',fontSize:14}}>{full}</strong><small style={{color:'#64748b'}}>{item.student.matricule}</small>
-                </button>;
-              })}
+          {visibleEnrollments.length===0 ? <div style={styles.empty}>Aucun élève ne correspond aux critères sélectionnés.</div> :
+            <div style={{marginTop:14}}>
+              <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10}}>
+                <table style={{width:'100%',minWidth:760,borderCollapse:'collapse',fontSize:12}}>
+                  <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['N°','Matricule','Nom complet','Classe','Statut','Dossier'].map(h=><th key={h} style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8'}}>{h}</th>)}</tr></thead>
+                  <tbody>{studentListPageRows.map((item,index)=>{const full=[item.student.nom,item.student.post_nom,item.student.prenom].filter(Boolean).join(' ');return <tr key={item.id} style={{background:selectedEnrollment?.id===item.id?'#eff6ff':'#fff'}}>
+                    <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{(safeStudentListPage-1)*studentListPageSize+index+1}</td>
+                    <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{item.student.matricule||'—'}</td>
+                    <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',fontWeight:650}}>{full}</td>
+                    <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{item.schoolClass?(item.schoolClass.grade||item.schoolClass.name)+(item.schoolClass.section?' - '+item.schoolClass.section:''):'—'}</td>
+                    <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{item.status==='inscrit'?'Inscrit':item.status==='abandon'?'Abandon':item.status==='transfere'?'Transféré':item.status}</td>
+                    <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}><button type="button" style={styles.secondaryButton} onClick={()=>setSelectedEnrollment(selectedEnrollment?.id===item.id?null:item)}>{selectedEnrollment?.id===item.id?'Fermer':'Consulter'}</button></td>
+                  </tr>;})}</tbody>
+                </table>
+              </div>
+              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:10}}>
+                <small style={styles.planDescription}>{visibleEnrollments.length} inscription(s) · Page {safeStudentListPage}/{studentListPageCount} · 25 par page</small>
+                <div style={{display:'flex',gap:7}}><button type="button" style={styles.secondaryButton} disabled={safeStudentListPage<=1} onClick={()=>setStudentListPage(p=>Math.max(1,p-1))}>Précédent</button><button type="button" style={styles.secondaryButton} disabled={safeStudentListPage>=studentListPageCount} onClick={()=>setStudentListPage(p=>Math.min(studentListPageCount,p+1))}>Suivant</button></div>
+              </div>
             </div>}
           {selectedEnrollment && <article style={{...styles.planCard,marginTop:16,border:'2px solid #2563eb',background:'#f8fbff'}}>
             <div style={styles.panelTitle}><div><h3 style={{margin:'0 0 5px'}}>{[selectedEnrollment.student.nom,selectedEnrollment.student.post_nom,selectedEnrollment.student.prenom].filter(Boolean).join(' ')}</h3><p style={styles.planDescription}>{selectedEnrollment.student.matricule}</p></div><button type="button" onClick={()=>setSelectedEnrollment(null)} style={styles.secondaryButton}>Fermer</button></div>
