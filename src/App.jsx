@@ -2384,6 +2384,7 @@ function ParentDashboard({ profile, onLogout }) {
   const [marksByStudent, setMarksByStudent] = useState({});
   const [feesByStudent, setFeesByStudent] = useState({});
   const [paymentsByStudent, setPaymentsByStudent] = useState({});
+  const [attendanceByStudent, setAttendanceByStudent] = useState({});
   const [parentConvocations, setParentConvocations] = useState([]);
   const [convocationAcks, setConvocationAcks] = useState({});
   const [ackSaving, setAckSaving] = useState({});
@@ -2476,6 +2477,12 @@ function ParentDashboard({ profile, onLogout }) {
             .in('student_id',ids).eq('status','confirmed').order('payment_date',{ascending:false});
           if(paymentsError)setError('Chargement des versements confirmés impossible : '+paymentsError.message);
           else {const grouped={};(paymentRows||[]).forEach(payment=>{(grouped[payment.student_id] ||= []).push(payment);});setPaymentsByStudent(grouped);}
+          const attendanceSince = new Date(Date.now()-30*86400000).toISOString().slice(0,10);
+          const {data:attendanceRows,error:attendanceError}=await supabase.from('student_attendance_records')
+            .select('id,student_id,attendance_date,status,note').eq('school_uuid',profile.school_id)
+            .in('student_id',ids).gte('attendance_date',attendanceSince).order('attendance_date',{ascending:false}).limit(150);
+          if(attendanceError)setError('Chargement des alertes de présence impossible : '+attendanceError.message);
+          else {const grouped={};(attendanceRows||[]).forEach(row=>{(grouped[row.student_id] ||= []).push(row);});setAttendanceByStudent(grouped);}
           const {data:convocationRows,error:convocationError}=await supabase.from('discipline_incidents')
             .select('id,school_uuid,student_id,incident_date,description,convocation_date,convocation_time,convocation_location,convocation_status')
             .in('student_id',ids).eq('measure','parent_meeting').in('convocation_status',['to_send','sent']).order('convocation_date',{ascending:true});
@@ -2536,6 +2543,7 @@ function ParentDashboard({ profile, onLogout }) {
   const parentNotifications = [
     ...Object.entries(marksByStudent).flatMap(([studentId, rows]) => rows.slice(0,3).map(row => ({kind:'Résultat publié',date:row.assessment_date,studentId,detail:[row.subject_name,row.assessment_title].filter(Boolean).join(' · ')}))),
     ...Object.entries(paymentsByStudent).flatMap(([studentId, rows]) => rows.slice(0,3).map(row => ({kind:'Paiement confirmé',date:row.payment_date,studentId,detail:Number(row.amount_paid||0).toLocaleString('fr-FR')+' '+(row.currency||'CDF')}))),
+    ...Object.entries(attendanceByStudent).flatMap(([studentId, rows]) => rows.filter(row=>['absent','late','retard'].includes(String(row.status||'').toLowerCase())).slice(0,3).map(row=>({kind:'Alerte de présence',date:row.attendance_date,studentId,detail:(String(row.status).toLowerCase()==='absent'?'Absence enregistrée': 'Retard enregistré')+(row.note?' · '+row.note:'')}))),
     ...parentConvocations.map(row => ({kind:'Convocation',date:row.convocation_date,studentId:String(row.student_id),detail:row.description||'Rendez-vous avec la direction'}))
   ].sort((a,b)=>new Date(b.date||0)-new Date(a.date||0)).slice(0,8);
   const unreadConvocations = parentConvocations.filter(item => !convocationAcks[item.id]?.confirmed_at).length;
