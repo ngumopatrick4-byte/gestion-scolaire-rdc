@@ -3862,6 +3862,10 @@ function PayrollWorkspace({ profile }) {
   const [primePage,setPrimePage]=useState(1);
   const [activeTab,setActiveTab]=useState('pay');
   const [settingsSection,setSettingsSection]=useState('');
+  const [rateSearch,setRateSearch]=useState('');
+  const [ratePage,setRatePage]=useState(1);
+  const [staffPaySearch,setStaffPaySearch]=useState('');
+  const [staffPayPage,setStaffPayPage]=useState(1);
   const [payrollRun,setPayrollRun]=useState(null);
 
   const money=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
@@ -4271,7 +4275,21 @@ function PayrollWorkspace({ profile }) {
         <div style={styles.field}><label style={styles.label}>Grade académique</label><input style={styles.textInput} value={rateGrade} onChange={e=>setRateGrade(e.target.value)} placeholder="Ex. Licencié, Gradué, Diplômé d’État" required/></div>
         <div style={styles.field}><label style={styles.label}>Tarif par heure (CDF)</label><input type="number" min="1" step="1" style={styles.textInput} value={rateAmount} onChange={e=>setRateAmount(e.target.value)} placeholder="Ex. 3400" required/></div>
       </div><button type="submit" disabled={saving} style={styles.primaryButton}>Enregistrer le tarif du grade</button></form>}
-      {gradeRates.length===0?<div style={styles.empty}>Aucun taux horaire configuré pour le moment.</div>:<div style={styles.planList}>{gradeRates.filter((rate,index,all)=>all.findIndex(x=>normalizeAcademicGrade(x.academic_grade)===normalizeAcademicGrade(rate.academic_grade))===index).map(rate=><article key={rate.id} style={styles.planCard}><div style={styles.planTop}><strong>{rate.academic_grade}</strong><strong>{money(rate.hourly_rate_cdf)} CDF / heure</strong></div>{canManage&&<button type="button" style={styles.secondaryButton} onClick={()=>{setRateGrade(rate.academic_grade);setRateAmount(String(rate.hourly_rate_cdf));}}>Modifier ce tarif</button>}</article>)}</div>}
+      {gradeRates.length===0?<div style={styles.empty}>Aucun taux horaire configuré pour le moment.</div>:(()=>{
+        const unique=gradeRates.filter((rate,index,all)=>all.findIndex(x=>normalizeAcademicGrade(x.academic_grade)===normalizeAcademicGrade(rate.academic_grade))===index);
+        const q=rateSearch.trim().toLocaleLowerCase('fr');
+        const filtered=unique.filter(rate=>String(rate.academic_grade||'').toLocaleLowerCase('fr').includes(q));
+        const pages=Math.max(1,Math.ceil(filtered.length/20));
+        const rows=filtered.slice((ratePage-1)*20,ratePage*20);
+        return <div style={{display:'grid',gap:9,marginTop:12}}>
+          <input type="search" style={styles.textInput} value={rateSearch} onChange={e=>{setRateSearch(e.target.value);setRatePage(1);}} placeholder="Rechercher un grade académique…"/>
+          <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:13,minWidth:canManage?440:320}}>
+            <thead><tr>{['Grade académique','Tarif horaire','Action'].map(h=><th key={h} style={{textAlign:'left',padding:9,borderBottom:'1px solid #cbd5e1',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+            <tbody>{rows.map(rate=><tr key={rate.id}><td style={{padding:9,borderBottom:'1px solid #e2e8f0'}}>{rate.academic_grade}</td><td style={{padding:9,borderBottom:'1px solid #e2e8f0',whiteSpace:'nowrap'}}>{money(rate.hourly_rate_cdf)} CDF</td><td style={{padding:9,borderBottom:'1px solid #e2e8f0'}}>{canManage&&<button type="button" style={styles.secondaryButton} onClick={()=>{setRateGrade(rate.academic_grade);setRateAmount(String(rate.hourly_rate_cdf));}}>Modifier</button>}</td></tr>)}</tbody>
+          </table></div>
+          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><small style={styles.planDescription}>{filtered.length} grade(s) · Page {ratePage} / {pages}</small><div style={{display:'flex',gap:6}}><button type="button" disabled={ratePage<=1} style={styles.secondaryButton} onClick={()=>setRatePage(v=>Math.max(1,v-1))}>Précédent</button><button type="button" disabled={ratePage>=pages} style={styles.secondaryButton} onClick={()=>setRatePage(v=>Math.min(pages,v+1))}>Suivant</button></div></div>
+        </div>;
+      })()}
       </div>}
         {settingsSection==='dependents'&&<div><h3>Enfants en charge scolarisés dans l’établissement</h3>
       <p style={styles.planDescription}>Recherchez un enseignant par son nom, puis ouvrez sa fiche pour rattacher les élèves actuellement inscrits. La retenue mensuelle est calculée à 1/10 des frais annuels, sauf montant particulier fixé par la direction, et reste plafonnée au solde dû.</p>
@@ -4377,11 +4395,27 @@ function PayrollWorkspace({ profile }) {
       })()}
       </div>}
         {settingsSection==='remuneration'&&<div><h3>Rémunération du personnel</h3><p style={styles.planDescription}>Pour les paiements à l’heure, le taux est automatiquement repris du barème défini par l’établissement selon le grade académique. Le salaire mensuel fixe reste configurable agent par agent.</p>
-      <div style={styles.planList}>{staff.map(p=>{const x=settings[String(p.id)]||{};return <article key={p.id} style={styles.planCard}>
-        <strong>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</strong><p style={styles.planDescription}>{p.academic_grade||p.fonction||'Personnel'} · {money(hours[String(p.id)]||0)} heure(s) prestée(s) ce mois</p>
-        <div style={styles.formGrid}><div style={styles.field}><label style={styles.label}>Mode de rémunération</label><select disabled={!canManage} style={styles.textInput} value={x.pay_type||'hourly'} onChange={e=>setSettings(v=>({...v,[String(p.id)]:{...v[String(p.id)],pay_type:e.target.value}}))}><option value="hourly">À l’heure</option><option value="fixed">Salaire mensuel fixe</option></select></div>
-        {(x.pay_type||'hourly')==='hourly'?<div style={styles.field}><label style={styles.label}>Taux horaire du grade (CDF)</label><input disabled type="number" style={styles.textInput} value={gradeRates.find(r=>r.is_active!==false && normalizeAcademicGrade(r.academic_grade)===normalizeAcademicGrade(p.academic_grade))?.hourly_rate_cdf??x.hourly_rate??''}/><small style={styles.planDescription}>{gradeRates.some(r=>r.is_active!==false && normalizeAcademicGrade(r.academic_grade)===normalizeAcademicGrade(p.academic_grade))?'Barème de l’établissement':'Aucun tarif défini pour ce grade : configurez-le dans les tarifs horaires par grade.'}</small></div>:<div style={styles.field}><label style={styles.label}>Salaire mensuel (CDF)</label><input disabled={!canManage} type="number" min="0" style={styles.textInput} value={x.monthly_salary??''} onChange={e=>setSettings(v=>({...v,[String(p.id)]:{...v[String(p.id)],monthly_salary:e.target.value}}))}/></div>}</div>
-      </article>;})}</div>
+      {(()=>{
+        const q=staffPaySearch.trim().toLocaleLowerCase('fr');
+        const filtered=staff.filter(p=>!q||[p.nom,p.post_nom,p.prenom,p.matricule,p.fonction,p.academic_grade].filter(Boolean).some(v=>String(v).toLocaleLowerCase('fr').includes(q)));
+        const pages=Math.max(1,Math.ceil(filtered.length/20));
+        const rows=filtered.slice((staffPayPage-1)*20,staffPayPage*20);
+        return <div style={{display:'grid',gap:9,marginTop:12}}>
+          <input type="search" style={styles.textInput} value={staffPaySearch} onChange={e=>{setStaffPaySearch(e.target.value);setStaffPayPage(1);}} placeholder="Rechercher un agent, matricule, grade ou fonction…"/>
+          <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12,minWidth:760}}>
+            <thead><tr>{['Agent / matricule','Grade / fonction','Heures du mois','Mode','Taux horaire / salaire fixe',''].map(h=><th key={h} style={{textAlign:'left',padding:8,borderBottom:'1px solid #cbd5e1',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+            <tbody>{rows.map(p=>{const x=settings[String(p.id)]||{};const hourly=(x.pay_type||'hourly')==='hourly';const rate=gradeRates.find(r=>r.is_active!==false&&normalizeAcademicGrade(r.academic_grade)===normalizeAcademicGrade(p.academic_grade));return <tr key={p.id}>
+              <td style={{padding:8,borderBottom:'1px solid #e2e8f0',whiteSpace:'nowrap'}}><strong>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</strong><small style={{display:'block',color:'#64748b'}}>{p.matricule||'Sans matricule'}</small></td>
+              <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}>{p.academic_grade||p.fonction||'Personnel'}</td>
+              <td style={{padding:8,borderBottom:'1px solid #e2e8f0',whiteSpace:'nowrap'}}>{money(hours[String(p.id)]||0)} h</td>
+              <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}><select disabled={!canManage} style={{...styles.textInput,minWidth:130}} value={x.pay_type||'hourly'} onChange={e=>setSettings(v=>({...v,[String(p.id)]:{...v[String(p.id)],pay_type:e.target.value}}))}><option value="hourly">À l’heure</option><option value="fixed">Salaire fixe</option></select></td>
+              <td style={{padding:8,borderBottom:'1px solid #e2e8f0',minWidth:190}}>{hourly?<><strong>{rate?money(rate.hourly_rate_cdf)+' CDF/h':'Tarif non défini'}</strong><small style={{display:'block',color:'#64748b'}}>{rate?'Barème de l’établissement':'Configurer le grade dans les taux horaires'}</small></>:<input disabled={!canManage} type="number" min="0" style={{...styles.textInput,minWidth:150}} value={x.monthly_salary??''} onChange={e=>setSettings(v=>({...v,[String(p.id)]:{...v[String(p.id)],monthly_salary:e.target.value}}))} placeholder="Montant en CDF"/>}</td>
+              <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}></td>
+            </tr>;})}</tbody>
+          </table></div>
+          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><small style={styles.planDescription}>{filtered.length} agent(s) · Page {staffPayPage} / {pages}</small><div style={{display:'flex',gap:6}}><button type="button" disabled={staffPayPage<=1} style={styles.secondaryButton} onClick={()=>setStaffPayPage(v=>Math.max(1,v-1))}>Précédent</button><button type="button" disabled={staffPayPage>=pages} style={styles.secondaryButton} onClick={()=>setStaffPayPage(v=>Math.min(pages,v+1))}>Suivant</button></div></div>
+        </div>;
+      })()}
       {canManage&&<button type="button" disabled={saving} onClick={saveSettings} style={styles.primaryButton}>Enregistrer les rémunérations</button>}
       {!canManage&&<p style={styles.note}>Consultation uniquement. Seul le chef d’établissement modifie les paramètres salariaux.</p>}
       </div>}
