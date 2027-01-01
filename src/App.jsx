@@ -2341,7 +2341,6 @@ function ParentDashboard({ profile, onLogout }) {
     { id: 'calendar', title: 'Calendrier scolaire', icon: CalendarDays },
     { id: 'convocations', title: 'Convocations', icon: Bell },
     { id: 'communication', title: 'Communication avec la direction', icon: Mail },
-    { id: 'communication', title: 'Communication avec la direction', icon: Mail },
     { id: 'meeting', title: 'Demander un rendez-vous', icon: CalendarDays },
     { id: 'profile', title: 'Mon profil', icon: Users }
   ];
@@ -2492,7 +2491,7 @@ function ParentDashboard({ profile, onLogout }) {
           <div style={{display:'grid',gap:8}}>
             {parentNotifications.map((item,index)=>{const child=children.find(row=>String(row.id)===String(item.studentId));return <article key={item.kind+'-'+item.studentId+'-'+index} style={{display:'flex',alignItems:'flex-start',gap:10,padding:11,border:'1px solid #e2eaf3',borderRadius:10,background:'#fbfdff'}}>
               <span style={{width:34,height:34,display:'grid',placeItems:'center',borderRadius:9,background:'#eaf2fb',color:'#174f88'}}>{item.kind==='Convocation'?'🔔':item.kind==='Paiement confirmé'?'₣':'📘'}</span>
-              <div style={{flex:1,minWidth:0}}><strong style={{fontSize:13,color:'#123b70'}}>{item.kind}</strong><p style={{margin:'3px 0',fontSize:12,color:'#475569'}}>{child?childName(child):'Votre enfant'} · {item.detail}</p><small style={{color:'#64748b'}}>{item.date?new Date(item.date+'T00:00:00').toLocaleDateString('fr-FR'):'Date non précisée'}</small></div>
+              <div style={{flex:1,minWidth:0}}><strong style={{fontSize:13,color:'#123b70'}}>{item.kind}</strong><p style={{margin:'3px 0',fontSize:12,color:'#475569'}}>{child?childName(child):'Votre enfant'} · {item.detail}</p><small style={{color:'#64748b'}}>{item.date?formatPaymentDate(item.date):'Date non précisée'}</small></div>
             </article>;})}
           </div>
         </section>}
