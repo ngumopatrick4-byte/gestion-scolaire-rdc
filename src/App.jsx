@@ -4523,8 +4523,9 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
         {restrictedAccess ? <>
           <section style={{...styles.panel,border:'1px solid #f59e0b',background:'#fffbeb'}}>
             <div className={styles.panelTitle}><div><h2>Accès à l’établissement limité</h2><p>{accessReason || 'L’accès aux services de l’établissement est actuellement limité.'}</p></div></div>
-            <p style={styles.note}>{subscriptionOnly ? 'Vous pouvez uniquement effectuer le réabonnement. Les autres rubriques resteront indisponibles jusqu’à la confirmation du paiement.' : 'Cette limitation a été décidée par l’administration Mr-pen. Le paiement ne permet pas de lever une suspension administrative. Contactez Mr-pen pour obtenir des précisions.'}</p>
+            <p style={styles.note}>{subscriptionOnly ? 'Vous pouvez uniquement effectuer le réabonnement. Les autres rubriques resteront indisponibles jusqu’à la confirmation du paiement.' : 'Cette limitation est administrative. Contactez l’administration Mr-pen pour connaître les démarches. Aucun paiement ne peut lever cette suspension.'}</p>
           </section>
+
           {subscriptionOnly ? <>
           <div style={styles.sectionToolbar}><span style={styles.sectionVisualIcon}><CreditCard size={27}/></span><strong>Réabonnement de l’établissement</strong></div>
           {activeSection === 'plans' ? <>
@@ -4545,11 +4546,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
                   <div style={styles.field}><label style={styles.label}>Devise</label><select style={styles.textInput} value={currency} onChange={e=>setCurrency(e.target.value)}><option value="CDF">Franc congolais (CDF)</option><option value="USD">Dollar américain (USD)</option></select></div>
                   <div style={styles.field}><label style={styles.label}>Moyen de paiement</label><select style={styles.textInput} value={method} onChange={e=>setMethod(e.target.value)}><option value="mpesa">M-Pesa</option><option value="airtel_money">Airtel Money</option><option value="manual">Cash (espèces)</option></select></div>
                   <div style={{...styles.field,gridColumn:'1 / -1',padding:14,border:'1px solid #bfdbfe',borderRadius:10,background:'#eff6ff'}}>
-                    {method==='manual' ? <><strong>Paiement en espèces (Cash)</strong><p style={{margin:'8px 0 4px'}}>Remettez le montant directement à l’administration Mr-pen et demandez un reçu. Votre déclaration sera vérifiée manuellement avant toute réactivation.</p><p style={{margin:'4px 0'}}>Bénéficiaire : <strong>Patrick NGUMO EPENDO</strong></p></> : <section style={styles.panel}>
-            <div className={styles.panelTitle}><div><h2>Contacter l’administration Mr-pen</h2><p>Veuillez communiquer avec l’administration pour connaître le motif de cette suspension et les démarches de régularisation.</p></div></div>
-            <p style={styles.note}>Aucun paiement de réabonnement ne peut être soumis depuis cet écran tant que la suspension administrative est en vigueur.</p>
-          </section>}
-        </> : <><strong>Destinataire du versement</strong><p style={{margin:'8px 0 4px'}}>Nom : <strong>Patrick NGUMO EPENDO</strong></p><p style={{margin:'4px 0'}}>Numéro {method==='mpesa'?'M-Pesa':'Airtel Money'} : <strong>{method==='mpesa'?'+243 820 666 191':'0975402532'}</strong></p></>}
+                    {method==='manual' ? <><strong>Paiement en espèces (Cash)</strong><p style={{margin:'8px 0 4px'}}>Remettez le montant directement à l’administration Mr-pen et demandez un reçu. Votre déclaration sera vérifiée manuellement avant toute réactivation.</p><p style={{margin:'4px 0'}}>Bénéficiaire : <strong>Patrick NGUMO EPENDO</strong></p></> : <><strong>Destinataire du versement</strong><p style={{margin:'8px 0 4px'}}>Nom : <strong>Patrick NGUMO EPENDO</strong></p><p style={{margin:'4px 0'}}>Numéro {method==='mpesa'?'M-Pesa':'Airtel Money'} : <strong>{method==='mpesa'?'+243 820 666 191':'0975402532'}</strong></p></>}
                   </div>
                   <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>{method==='manual'?'Référence du reçu (facultative)':'Code de transaction'}</label><input style={styles.textInput} value={reference} onChange={e=>setReference(e.target.value)} placeholder={method==='manual'?'Numéro du reçu, si disponible':'Code reçu après le transfert'} required={method!=='manual'} /></div>
                 </div>
@@ -4563,6 +4560,9 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
             {loading ? <p style={styles.muted}>Chargement...</p> : payments.length===0 ? <div style={styles.empty}>Aucun paiement transmis.</div> :
               <div style={styles.planList}>{payments.map(p=><article key={p.id} style={styles.planCard}><div style={styles.planTop}><h3>{Number(p.amount).toLocaleString('fr-FR')} {p.currency}</h3><span style={p.status==='confirmed'?styles.activeBadge:p.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{label(p.status)}</span></div><p style={styles.planDescription}>Mode : {p.payment_method} · Référence : {p.transaction_reference || 'Non fournie'}</p><p style={styles.planDescription}>Date : {new Date(p.created_at).toLocaleString('fr-FR')}</p></article>)}</div>}
           </section>
+</> : <section style={styles.panel}>
+            <div className={styles.panelTitle}><div><h2>Contacter l’administration Mr-pen</h2><p>Veuillez contacter Mr-pen pour obtenir des précisions sur cette suspension administrative et les démarches à suivre.</p></div></div>
+          </section>}
         </> : <>
         {activeSection === 'menu' ? <>{profile.role === 'chef_etablissement' && <ChefEstablishmentDashboard profile={profile} />}{['directeur_etudes','prefet_etudes','enseignant','charge_discipline','secretaire'].includes(profile.role) && <RoleHomeDashboard profile={profile} />}{['comptable','percepteur','promoteur','institution_account'].includes(profile.role) && <PromoterOverviewWorkspace profile={profile} onNavigate={setActiveSection} />}<section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>{roleWorkspace.title}</h2><p>{roleWorkspace.description}</p></div></div>
