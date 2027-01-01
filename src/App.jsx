@@ -181,7 +181,9 @@ function ParentAppointmentCenter({profile}) {
   if(!profile?.id||!profile?.school_id)return;
   try{
    if(parent){const {data:l,error:e}=await supabase.from('student_guardians').select('student_id').eq('profile_id',profile.id).eq('school_uuid',profile.school_id);if(e)throw e;const ids=[...new Set((l||[]).map(x=>x.student_id))];if(ids.length){const {data:d,error:se}=await supabase.from('students').select('id,nom,post_nom,prenom').eq('school_uuid',profile.school_id).in('id',ids);if(se)throw se;setChildren(d||[]);if(!student&&d?.length)setStudent(String(d[0].id));}else setChildren([]);}
-   const {data,error:e}=await supabase.from('parent_appointment_requests').select('*').order('created_at',{ascending:false});if(e)throw e;setRows(data||[]);setError('');
+   const {data,error:e}=await supabase.from('parent_appointment_requests').select('*').order('created_at',{ascending:false});if(e)throw e;setRows(data||[]);
+   if(direction&&data?.length){const ids=[...new Set(data.map(x=>x.student_id))];const {data:directory,error:directoryError}=await supabase.from('students').select('id,nom,post_nom,prenom').eq('school_uuid',profile.school_id).in('id',ids);if(directoryError)throw directoryError;setChildren(directory||[]);}
+   setError('');
   }catch(e){setError(e.message||'Chargement impossible.');}
  }
  useEffect(()=>{if(parent||direction)load();},[profile?.id,profile?.school_id]);
@@ -203,7 +205,7 @@ function ParentAppointmentCenter({profile}) {
      <button disabled={busy||!children.length} style={{padding:10,border:0,borderRadius:8,background:'#123b68',color:'#fff',fontWeight:700}}>Envoyer la demande</button>
     </form>}
     {!rows.length?<p style={{fontSize:13,color:'#667085'}}>Aucune demande pour le moment.</p>:rows.map(row=><article key={row.id} style={{padding:11,border:'1px solid #dce5ef',borderRadius:10,marginBottom:9}}>
-     <strong style={{fontSize:13,color:'#123b70'}}>{parent?name(row.student_id):'Demande d’un parent'}</strong><span style={{float:'right',fontSize:11}}>{labels[row.status]||row.status}</span>
+     <strong style={{fontSize:13,color:'#123b70'}}>{name(row.student_id)}{direction?' · demande familiale':''}</strong><span style={{float:'right',fontSize:11}}>{labels[row.status]||row.status}</span>
      {row.parent_message&&<p style={{fontSize:12,color:'#475569'}}>{row.parent_message}</p>}
      {row.requested_at&&<p style={{fontSize:12}}>Souhait : {new Date(row.requested_at).toLocaleString('fr-FR')}</p>}
      {row.offered_at&&<p style={{fontSize:12,fontWeight:700,color:'#123b70'}}>Proposition : {new Date(row.offered_at).toLocaleString('fr-FR')}</p>}
