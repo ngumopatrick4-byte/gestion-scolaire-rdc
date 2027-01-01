@@ -7425,6 +7425,9 @@ function UserManagement({ profile }) {
   const [accountNewPassword, setAccountNewPassword] = useState('');
   const [accountActionSaving, setAccountActionSaving] = useState(false);
   const [activePanel, setActivePanel] = useState('');
+  const [selectedSchoolDetailId, setSelectedSchoolDetailId] = useState('');
+  const [accountSheetMode, setAccountSheetMode] = useState('');
+  const [pendingAccessAction, setPendingAccessAction] = useState(null);
 
   async function loadSchools() {
     if (!isSuper) return;
@@ -7467,7 +7470,7 @@ function UserManagement({ profile }) {
     if (invokeError || data?.error) setError('Modification impossible : ' + (data?.error || invokeError.message));
     else {
       setNotice('Fiche utilisateur modifiée avec succès.');
-      setEditingAccountId('');
+      setEditingAccountId(''); setAccountSheetMode('');
       await loadSchools();
     }
     setAccountActionSaving(false);
@@ -7480,13 +7483,14 @@ function UserManagement({ profile }) {
       body: { mode: 'reset_password', user_id: person.id, school_id: person.school_id, password: accountNewPassword }
     });
     if (invokeError || data?.error) setError('Réinitialisation impossible : ' + (data?.error || invokeError.message));
-    else { setNotice('Mot de passe réinitialisé. Communiquez-le à l’utilisateur de manière confidentielle.'); setAccountNewPassword(''); }
+    else { setNotice('Mot de passe réinitialisé. Communiquez-le à l’utilisateur de manière confidentielle.'); setAccountNewPassword(''); setAccountSheetMode(''); }
     setAccountActionSaving(false);
   }
 
-  async function changeAccessStatus(kind, target, suspended) {
+  async function changeAccessStatus(kind, target, suspended, confirmed = false) {
     const label = kind === 'school' ? 'cet établissement et tous ses utilisateurs' : 'ce compte utilisateur';
-    if (!window.confirm((suspended ? 'Confirmer la suspension de ' : 'Confirmer la réactivation de ') + label + ' ? Les données scolaires seront conservées.')) return;
+    if (!confirmed) { setPendingAccessAction({kind,target,suspended,label}); return; }
+    setPendingAccessAction(null);
     setAccountActionSaving(true); setError(''); setNotice('');
     const body = kind === 'school'
       ? { mode: suspended ? 'suspend_school' : 'activate_school', school_id: target.school_uuid }
@@ -7608,84 +7612,58 @@ function UserManagement({ profile }) {
         <button type="button" onClick={() => setActivePanel(current => current === 'schools' ? '' : 'schools')} style={styles.adminMenuCard}><span style={styles.adminMenuIcon}><Building2 size={21}/></span><strong>Établissements enregistrés</strong><span>Consulter les écoles et leurs comptes</span></button>
         <button type="button" onClick={() => setActivePanel(current => current === 'create' ? '' : 'create')} style={styles.adminMenuCard}><span style={styles.adminMenuIcon}><Plus size={21}/></span><strong>Créer un compte</strong><span>Établissement ou utilisateur</span></button>
       </div>}
-      {isSuper && activePanel === 'schools' && <section style={{...styles.planCard,marginBottom:20}}>
-        <div style={styles.panelTitle}>
-          <div><h3>Établissements enregistrés ({customerSchools.length})</h3><p>Consultez les écoles, leurs responsables et leur situation d’abonnement.</p></div>
-          <button type="button" onClick={loadSchools} disabled={loadingSchools} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
+      {isSuper && activePanel === 'schools' && <section style={{...styles.panel,minHeight:'calc(100vh - 150px)',marginBottom:20}}>
+        <div style={{display:'flex',alignItems:'center',gap:12,marginBottom:18,flexWrap:'wrap'}}>
+          <button type="button" onClick={()=>{setSelectedSchoolDetailId('');setActivePanel('');}} style={styles.secondaryButton}><ArrowLeft size={17}/> Retour au menu</button>
+          <div><h2 style={{margin:0}}>{selectedSchoolDetailId ? 'Comptes utilisateurs' : 'Établissements enregistrés'}</h2>
+          <p style={{margin:'4px 0 0',color:'#64748b'}}>{selectedSchoolDetailId ? 'Consultez et gérez les comptes de cet établissement.' : 'Sélectionnez un établissement pour ouvrir sa page de détails.'}</p></div>
         </div>
-        {loadingSchools ? <p style={styles.muted}>Chargement des établissements...</p> :
-          customerSchools.length === 0 ? <div style={styles.empty}>Aucun établissement client enregistré.</div> :
-          <div style={styles.planList}>{customerSchools.map(school => {
-            const managers = schoolProfiles.filter(person => person.school_id === school.school_uuid);
-            const head = managers.find(person => person.role === 'chef_etablissement') || managers[0];
-            const subscription = schoolSubscriptions.find(item => item.school_uuid === school.school_uuid);
-            const statusLabel = subscription?.status === 'active' ? 'Abonnement actif'
-              : subscription?.status === 'trial' ? 'Période d’essai'
-              : subscription?.status === 'pending' ? 'En attente'
-              : subscription?.status === 'expired' ? 'Expiré'
-              : subscription?.status === 'suspended' ? 'Suspendu'
-              : subscription?.status ? subscription.status : 'Aucun abonnement';
-            const statusStyle = ['active','trial'].includes(subscription?.status) ? styles.activeBadge
-              : subscription?.status === 'pending' ? styles.pendingBadge : styles.inactiveBadge;
+        {loadingSchools ? <p style={styles.muted}>Chargement des établissements...</p> : selectedSchoolDetailId ? (() => {
+          const school = customerSchools.find(item=>item.school_uuid===selectedSchoolDetailId);
+          if(!school) return <div style={styles.empty}>Établissement introuvable. <button type="button" onClick={()=>setSelectedSchoolDetailId('')} style={styles.secondaryButton}>Retour à la liste</button></div>;
+          const managers=schoolProfiles.filter(person=>person.school_id===school.school_uuid);
+          const subscription=schoolSubscriptions.find(item=>item.school_uuid===school.school_uuid);
+          return <div style={{display:'grid',gap:14}}>
+            <article style={{...styles.planCard,background:'#f8fbff'}}>
+              <h3 style={{marginTop:0,color:'#123b70'}}>{school.name}</h3>
+              <p style={styles.planDescription}>{school.school_type==='primaire'?'École primaire':school.school_type==='secondaire'?'École secondaire':school.school_type==='complexe'?'Complexe scolaire':'Type non précisé'} · {school.is_active===false?'Établissement suspendu':subscription?.status==='trial'?'Période d’essai':subscription?.status==='active'?'Abonnement actif':subscription?.status||'Aucun abonnement'}</p>
+              <p style={styles.planDescription}>Responsable : {managers.find(x=>x.role==='chef_etablissement')?.full_name||managers[0]?.full_name||'Non renseigné'}</p>
+              <p style={styles.planDescription}>E-mail : {school.email||'Non renseigné'} · Téléphone : {school.phone||'Non renseigné'}</p>
+              <button type="button" disabled={accountActionSaving} onClick={()=>changeAccessStatus('school',school,school.is_active!==false)} style={school.is_active===false?styles.primaryButton:styles.secondaryButton}>{school.is_active===false?'Réactiver l’établissement':'Suspendre l’établissement'}</button>
+            </article>
+            <div style={styles.panelTitle}><div><h3>Comptes utilisateurs ({managers.length})</h3><p>Chaque compte peut être consulté séparément.</p></div></div>
+            {managers.length===0?<div style={styles.empty}>Aucun compte utilisateur trouvé pour cette école.</div>:managers.map(person=><article key={person.id} style={{...styles.planCard,background:'#fff'}}>
+              <strong style={{display:'block',color:'#123b70'}}>{person.full_name||'Nom non renseigné'}</strong>
+              <span style={styles.duration}>{accountRoleLabel(person.role)} · {person.is_active===false?'Compte suspendu':'Compte actif'}</span>
+              <p style={{...styles.planDescription,margin:'7px 0 0'}}>Identifiant : {person.email||person.phone||'Non renseigné'}</p>
+              <p style={{...styles.planDescription,margin:'3px 0 0'}}>Compte créé : {person.created_at?new Date(person.created_at).toLocaleDateString('fr-FR'):'Date inconnue'}</p>
+              <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
+                <button type="button" style={styles.secondaryButton} onClick={()=>{setEditingAccountId(person.id);setAccountSheetMode('edit');setAccountName(person.full_name||'');setAccountIdentifierType(person.email?'email':'phone');setAccountIdentifier(person.email||person.phone||'');setAccountNewPassword('');setError('');setNotice('');}}>Modifier la fiche</button>
+                <button type="button" style={styles.secondaryButton} onClick={()=>{setEditingAccountId(person.id);setAccountSheetMode('password');setAccountNewPassword('');setError('');setNotice('');}}>Réinitialiser le mot de passe</button>
+                <button type="button" disabled={accountActionSaving||school.is_active===false} onClick={()=>changeAccessStatus('user',person,person.is_active!==false)} style={person.is_active===false?styles.primaryButton:styles.secondaryButton}>{person.is_active===false?'Réactiver ce compte':'Suspendre ce compte'}</button>
+              </div>
+            </article>)}
+            <button type="button" onClick={()=>{setMode('create_staff');setSchoolId(school.school_uuid);setActivePanel('create');setSelectedSchoolDetailId('');setError('');setNotice('');}} style={styles.primaryButton}><Plus size={17}/> Créer un compte dans cette école</button>
+          </div>;
+        })() : <div style={{display:'grid',gap:12}}>
+          <div style={{display:'flex',justifyContent:'flex-end'}}><button type="button" onClick={loadSchools} disabled={loadingSchools} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+          {customerSchools.length===0?<div style={styles.empty}>Aucun établissement client enregistré.</div>:customerSchools.map(school=>{
+            const managers=schoolProfiles.filter(person=>person.school_id===school.school_uuid);
+            const subscription=schoolSubscriptions.find(item=>item.school_uuid===school.school_uuid);
+            const statusLabel=subscription?.status==='active'?'Abonnement actif':subscription?.status==='trial'?'Période d’essai':subscription?.status==='pending'?'En attente':subscription?.status==='expired'?'Expiré':subscription?.status==='suspended'?'Suspendu':subscription?.status||'Aucun abonnement';
             return <article key={school.school_uuid} style={styles.planCard}>
-              <div style={styles.planTop}>
-                <div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>{school.name}</h3>
-                  <span style={styles.duration}>{school.school_type === 'primaire' ? 'École primaire' : school.school_type === 'secondaire' ? 'École secondaire' : school.school_type === 'complexe' ? 'Complexe scolaire' : 'Type non précisé'}</span></div>
-                <span style={statusStyle}>{school.is_active === false ? 'Établissement suspendu' : statusLabel}</span>
-              </div>
-              <p style={styles.planDescription}>Responsable : <strong>{head?.full_name || 'Non renseigné'}</strong></p>
-              <p style={styles.planDescription}>E-mail : {head?.email || school.email || 'Non renseigné'} · Téléphone : {head?.phone || school.phone || 'Non renseigné'}</p>
-              <p style={styles.planDescription}>Comptes utilisateurs : {managers.length} · Créé le : {school.created_at ? new Date(school.created_at).toLocaleDateString('fr-FR') : 'Date inconnue'}</p>
-              <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:8}}>
-                <button type="button" onClick={() => setExpandedSchoolId(current => current === school.school_uuid ? '' : school.school_uuid)} style={styles.secondaryButton}>
-                  {expandedSchoolId === school.school_uuid ? 'Masquer les comptes' : 'Voir les comptes utilisateurs'}
-                </button>
-                <button type="button" disabled={accountActionSaving} onClick={() => changeAccessStatus('school', school, school.is_active !== false)}
-                  style={school.is_active === false ? styles.primaryButton : styles.secondaryButton}>
-                  {school.is_active === false ? 'Réactiver l’établissement' : 'Suspendre l’établissement'}
-                </button>
-              </div>
-              {expandedSchoolId === school.school_uuid && <div style={{marginTop:12,display:'grid',gap:9}}>
-                {managers.length === 0 ? <div style={styles.empty}>Aucun compte utilisateur trouvé pour cette école.</div> :
-                  managers.map(person => <div key={person.id} style={{padding:12,border:'1px solid #dbe6f2',borderRadius:10,background:'#f8fbff'}}>
-                    <strong style={{display:'block',color:'#123b70'}}>{person.full_name || 'Nom non renseigné'}</strong>
-                    <span style={styles.duration}>{accountRoleLabel(person.role)} · {person.is_active === false ? 'Compte suspendu' : 'Compte actif'}</span>
-                    <p style={{...styles.planDescription,margin:'6px 0 0'}}>Identifiant : {person.email || person.phone || 'Non renseigné'}</p>
-                    <p style={{...styles.planDescription,margin:'3px 0 0'}}>Compte créé : {person.created_at ? new Date(person.created_at).toLocaleDateString('fr-FR') : 'Date inconnue'}</p>
-                    <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:10}}>
-                      <button type="button" style={styles.secondaryButton} onClick={() => {setEditingAccountId(editingAccountId===person.id?'':person.id);setAccountName(person.full_name||'');setAccountIdentifierType(person.email?'email':'phone');setAccountIdentifier(person.email||person.phone||'');setAccountNewPassword('');setError('');setNotice('');}}>{editingAccountId===person.id?'Fermer la fiche':'Modifier la fiche'}</button>
-                      <button type="button" style={styles.secondaryButton} onClick={() => {setEditingAccountId(editingAccountId==='password-'+person.id?'':'password-'+person.id);setAccountNewPassword('');setError('');setNotice('');}}>Réinitialiser le mot de passe</button>
-                      <button type="button" disabled={accountActionSaving || school.is_active === false}
-                        onClick={() => changeAccessStatus('user', person, person.is_active !== false)}
-                        style={person.is_active === false ? styles.primaryButton : styles.secondaryButton}>
-                        {person.is_active === false ? 'Réactiver ce compte' : 'Suspendre ce compte'}
-                      </button>
-                    </div>
-                    {editingAccountId===person.id && <form onSubmit={e=>{e.preventDefault();saveAccountChanges(person);}} style={{marginTop:12,padding:12,borderRadius:10,background:'#fff',display:'grid',gap:8}}>
-                      <strong>Fiche du compte</strong>
-                      <label style={styles.label}>Nom complet</label>
-                      <input style={styles.textInput} value={accountName} onChange={e=>setAccountName(e.target.value)} required />
-                      <label style={styles.label}>Identifiant de connexion</label>
-                      <select style={styles.textInput} value={accountIdentifierType} onChange={e=>{setAccountIdentifierType(e.target.value);setAccountIdentifier('');}}>
-                        <option value="email">Adresse e-mail</option><option value="phone">Numéro de téléphone</option>
-                      </select>
-                      <input style={styles.textInput} type={accountIdentifierType==='email'?'email':'tel'} value={accountIdentifier} onChange={e=>setAccountIdentifier(e.target.value)} required placeholder={accountIdentifierType==='email'?'exemple@domaine.com':'+243833336000'} />
-                      <button type="submit" disabled={accountActionSaving} style={styles.primaryButton}>{accountActionSaving?'Enregistrement...':'Enregistrer les modifications'}</button>
-                    </form>}
-                    {editingAccountId==='password-'+person.id && <form onSubmit={e=>{e.preventDefault();resetAccountPassword(person);}} style={{marginTop:12,padding:12,borderRadius:10,background:'#fff',display:'grid',gap:8}}>
-                      <strong>Nouveau mot de passe</strong>
-                      <input type="password" minLength={8} style={styles.textInput} value={accountNewPassword} onChange={e=>setAccountNewPassword(e.target.value)} placeholder="8 caractères minimum" required />
-                      <button type="submit" disabled={accountActionSaving} style={styles.primaryButton}>{accountActionSaving?'Mise à jour...':'Confirmer le nouveau mot de passe'}</button>
-                      <p style={styles.planDescription}>Le nouveau mot de passe doit être transmis à l’utilisateur de façon confidentielle.</p>
-                    </form>}
-                  </div>)}
-              </div>}
-              {subscription && <p style={styles.planDescription}>Fin de l’accès : {subscription.ends_at || subscription.trial_ends_at ? new Date(subscription.ends_at || subscription.trial_ends_at).toLocaleDateString('fr-FR') : 'Non définie'}</p>}
-              <button type="button" onClick={() => {setMode('create_staff');setSchoolId(school.school_uuid);setActivePanel('create');setError('');setNotice('');}} style={styles.secondaryButton}>Créer un compte dans cette école</button>
+              <div style={styles.planTop}><div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>{school.name}</h3><span style={styles.duration}>{school.school_type==='primaire'?'École primaire':school.school_type==='secondaire'?'École secondaire':school.school_type==='complexe'?'Complexe scolaire':'Type non précisé'}</span></div><span style={school.is_active===false?styles.inactiveBadge:subscription?.status==='trial'||subscription?.status==='active'?styles.activeBadge:styles.pendingBadge}>{school.is_active===false?'Établissement suspendu':statusLabel}</span></div>
+              <p style={styles.planDescription}>Responsable : <strong>{schoolProfiles.find(p=>p.school_id===school.school_uuid&&p.role==='chef_etablissement')?.full_name||managers[0]?.full_name||'Non renseigné'}</strong></p>
+              <p style={styles.planDescription}>Comptes utilisateurs : {managers.length} · Créé le : {school.created_at?new Date(school.created_at).toLocaleDateString('fr-FR'):'Date inconnue'}</p>
+              <button type="button" onClick={()=>setSelectedSchoolDetailId(school.school_uuid)} style={styles.primaryButton}><Users size={17}/> Voir les comptes utilisateurs</button>
+              {subscription&&<p style={styles.planDescription}>Fin de l’accès : {subscription.ends_at||subscription.trial_ends_at?new Date(subscription.ends_at||subscription.trial_ends_at).toLocaleDateString('fr-FR'):'Non définie'}</p>}
             </article>;
-          })}</div>}
-        <div style={styles.note}>La suspension bloque l’accès aux données côté serveur sans supprimer les dossiers scolaires, élèves, classes, bulletins ou paiements. La réactivation rétablit l’accès selon le statut de l’établissement et du compte.</div>
+          })}
+          <div style={styles.note}>La suspension bloque l’accès aux données côté serveur sans supprimer les dossiers scolaires, élèves, classes, bulletins ou paiements.</div>
+        </div>}
       </section>}
+      {accountSheetMode && <div role="presentation" onClick={()=>{if(!accountActionSaving){setAccountSheetMode('');setEditingAccountId('');}}} style={{position:'fixed',inset:0,zIndex:10020,background:'rgba(9,22,40,.48)',display:'flex',alignItems:'flex-end',justifyContent:'center'}}><section role="dialog" aria-modal="true" aria-label={accountSheetMode==='edit'?'Modifier la fiche du compte':'Réinitialiser le mot de passe'} onClick={e=>e.stopPropagation()} style={{width:'min(100%,620px)',maxHeight:'88vh',overflowY:'auto',background:'#fff',borderRadius:'20px 20px 0 0',padding:'22px 18px max(22px,env(safe-area-inset-bottom))',boxShadow:'0 -12px 40px #0003',display:'grid',gap:10}}><div style={{width:42,height:5,borderRadius:9,background:'#cbd5e1',margin:'-8px auto 8px'}}/><div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><h3 style={{margin:0,color:'#123b70'}}>{accountSheetMode==='edit'?'Modifier la fiche du compte':'Réinitialiser le mot de passe'}</h3><button type="button" onClick={()=>{setAccountSheetMode('');setEditingAccountId('');}} style={styles.secondaryButton}>Fermer</button></div>{accountSheetMode==='edit'?<form onSubmit={e=>{e.preventDefault();const person=schoolProfiles.find(x=>x.id===editingAccountId);if(person)saveAccountChanges(person);}} style={{display:'grid',gap:9}}><label style={styles.label}>Nom complet</label><input style={styles.textInput} value={accountName} onChange={e=>setAccountName(e.target.value)} required/><label style={styles.label}>Identifiant de connexion</label><select style={styles.textInput} value={accountIdentifierType} onChange={e=>{setAccountIdentifierType(e.target.value);setAccountIdentifier('');}}><option value="email">Adresse e-mail</option><option value="phone">Numéro de téléphone</option></select><input style={styles.textInput} type={accountIdentifierType==='email'?'email':'tel'} value={accountIdentifier} onChange={e=>setAccountIdentifier(e.target.value)} required/><button type="submit" disabled={accountActionSaving} style={styles.primaryButton}>{accountActionSaving?'Enregistrement...':'Enregistrer les modifications'}</button></form>:<form onSubmit={e=>{e.preventDefault();const person=schoolProfiles.find(x=>x.id===editingAccountId);if(person)resetAccountPassword(person);}} style={{display:'grid',gap:9}}><label style={styles.label}>Nouveau mot de passe (8 caractères minimum)</label><input type="password" minLength={8} style={styles.textInput} value={accountNewPassword} onChange={e=>setAccountNewPassword(e.target.value)} required/><p style={styles.planDescription}>Communiquez le nouveau mot de passe à l’utilisateur de manière confidentielle.</p><button type="submit" disabled={accountActionSaving} style={styles.primaryButton}>{accountActionSaving?'Mise à jour...':'Confirmer le nouveau mot de passe'}</button></form>}{error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}>{notice}</p>}</section></div>}
+      {pendingAccessAction && <div role="presentation" onClick={()=>setPendingAccessAction(null)} style={{position:'fixed',inset:0,zIndex:10021,background:'rgba(9,22,40,.48)',display:'flex',alignItems:'flex-end',justifyContent:'center'}}><section role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()} style={{width:'min(100%,560px)',background:'#fff',borderRadius:'20px 20px 0 0',padding:'22px 18px max(22px,env(safe-area-inset-bottom))',display:'grid',gap:12}}><div style={{width:42,height:5,borderRadius:9,background:'#cbd5e1',margin:'-8px auto 8px'}}/><h3 style={{margin:0,color:'#123b70'}}>Confirmer l’opération</h3><p style={styles.planDescription}>Voulez-vous vraiment {pendingAccessAction.suspended?'suspendre':'réactiver'} {pendingAccessAction.label} ? Les données scolaires seront conservées.</p><div style={{display:'flex',gap:9}}><button type="button" onClick={()=>setPendingAccessAction(null)} style={{...styles.secondaryButton,flex:1}}>Annuler</button><button type="button" disabled={accountActionSaving} onClick={()=>changeAccessStatus(pendingAccessAction.kind,pendingAccessAction.target,pendingAccessAction.suspended,true)} style={{...styles.primaryButton,flex:1}}>Confirmer</button></div></section></div>}
       {activePanel === 'create' && <form onSubmit={submit}>
         {isSuper && <div style={styles.field}>
           <label style={styles.label}>Opération</label>
