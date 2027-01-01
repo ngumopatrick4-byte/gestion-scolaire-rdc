@@ -4749,7 +4749,7 @@ function SchoolArticleSalesWorkspace({ profile }) {
     setLoading(true); setError('');
     const [cfg,cat,year]=await Promise.all([
       supabase.from('school_article_settings').select('uniform_enabled,sportswear_enabled,communication_notebook_enabled,communication_notebook_responsible').eq('school_uuid',profile.school_id).maybeSingle(),
-      supabase.from('school_article_stock').select('id,category,name,detail,unit_price,is_active,initial_stock,stock_available').eq('school_uuid',profile.school_id).order('category').order('name'),
+      supabase.from('school_article_stock').select('id,category,name,detail,unit_price,is_active,stock_available').eq('school_uuid',profile.school_id).order('category').order('name'),
       supabase.from('school_years').select('id').eq('school_uuid',profile.school_id).eq('is_current',true).maybeSingle()
     ]);
     if(cfg.error) setError('Configuration : '+cfg.error.message);
