@@ -4429,6 +4429,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
     ...(canViewSchoolFinance ? [{ id: 'school_finance', title: profile.role === 'percepteur' ? 'Espace perception' : profile.role === 'comptable' ? 'Comptabilité et contrôle des remises' : 'Comptabilité scolaire', description: profile.role === 'percepteur' ? 'Encaisser les frais, imprimer les reçus et transmettre les fonds au comptable' : profile.role === 'comptable' ? 'Contrôler les recettes, confirmer les remises et imprimer les rapports financiers' : 'Superviser les recettes, les validations et les rapports financiers', icon: Wallet }] : []),
     ...(canViewPayroll ? [{ id: 'payroll', title: 'Gestion de la paie', description: 'Calculer les salaires, configurer les retenues et gérer les primes', icon: Wallet }] : []),
     ...(canManageTeam ? [{ id: 'school_settings', title: 'Profil de l’établissement', description: 'Choisir et modifier le type d’école', icon: Building2 }] : []),
+    ...(['chef_etablissement','directeur_etudes','percepteur'].includes(profile.role) ? [{ id: 'school_articles', title: 'Articles scolaires et ventes', description: 'Configurer les articles proposés et leur responsable', icon: ClipboardList }] : []),
     ...(canViewSubscription ? [{ id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard }] : []),
     ...(canPay ? [{ id: 'plans', title: 'Forfaits et paiement', description: 'Voir les tarifs et déclarer un paiement', icon: Wallet }] : []),
     ...(canViewSubscription ? [{ id: 'history', title: 'Historique des paiements', description: 'Suivre les déclarations transmises', icon: RefreshCw }] : []),
@@ -4641,6 +4642,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
         {activeSection === 'school_finance' && canViewSchoolFinance && <SchoolFinanceWorkspace profile={profile} />}
         {activeSection === 'payroll' && canViewPayroll && <PayrollWorkspace profile={profile} />}
         {activeSection === 'school_settings' && canManageTeam && <SchoolTypeSettings profile={profile} />}
+        {activeSection === 'school_articles' && ['chef_etablissement','directeur_etudes','percepteur'].includes(profile.role) && <SchoolArticleSettings profile={profile} />}
         </>}
         </>}
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
@@ -4649,6 +4651,80 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
   );
 }
 
+
+function SchoolArticleSettings({ profile }) {
+  const canManage = ['chef_etablissement','directeur_etudes'].includes(profile.role);
+  const [settings,setSettings] = useState({
+    uniform_enabled:false,
+    sportswear_enabled:false,
+    communication_notebook_enabled:false,
+    communication_notebook_responsible:'percepteur'
+  });
+  const [loading,setLoading] = useState(true);
+  const [saving,setSaving] = useState(false);
+  const [error,setError] = useState('');
+  const [notice,setNotice] = useState('');
+
+  async function loadSettings() {
+    setLoading(true); setError(''); setNotice('');
+    const {data,error:loadError} = await supabase.from('school_article_settings')
+      .select('uniform_enabled,sportswear_enabled,communication_notebook_enabled,communication_notebook_responsible')
+      .eq('school_uuid',profile.school_id).maybeSingle();
+    if(loadError) setError('Chargement de la configuration impossible : '+loadError.message);
+    else if(data) setSettings(data);
+    setLoading(false);
+  }
+  useEffect(()=>{loadSettings();},[profile.school_id]);
+
+  async function saveSettings(e) {
+    e.preventDefault();
+    if(!canManage) return;
+    setSaving(true); setError(''); setNotice('');
+    const payload = {...settings,school_uuid:profile.school_id,updated_by:profile.id,updated_at:new Date().toISOString()};
+    const {error:saveError} = await supabase.from('school_article_settings')
+      .upsert(payload,{onConflict:'school_uuid'});
+    if(saveError) setError('Enregistrement impossible : '+saveError.message);
+    else setNotice('Les choix de vente de votre établissement ont été enregistrés.');
+    setSaving(false);
+    if(!saveError) await loadSettings();
+  }
+
+  const articleRows = [
+    {key:'uniform_enabled',title:'Uniforme scolaire',description:'L’établissement propose la vente de son uniforme aux élèves inscrits.'},
+    {key:'sportswear_enabled',title:'Tenue de sport (vareuse)',description:'L’établissement propose la vente de la tenue de sport aux élèves inscrits.'},
+    {key:'communication_notebook_enabled',title:'Cahier de communication',description:'L’établissement décide librement de vendre ou non le cahier de communication.'}
+  ];
+  return <section style={styles.panel}>
+    <div style={styles.panelTitle}>
+      <div><h2>Articles scolaires et ventes</h2><p>Choisissez librement les articles proposés par votre établissement.</p></div>
+      <button type="button" onClick={loadSettings} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
+    </div>
+    {error&&<p style={styles.error}>{error}</p>}
+    {notice&&<p style={styles.notice}><CheckCircle2 size={17}/>{notice}</p>}
+    {loading?<p style={styles.muted}>Chargement de la configuration...</p>:<>
+      <div style={styles.note}>Aucun article n’est obligatoire. Vous pouvez activer les trois, seulement certains, ou désactiver les trois. Cela ne bloque jamais l’inscription d’un élève et ne crée aucun frais automatiquement.</div>
+      <form onSubmit={saveSettings} style={{display:'grid',gap:12,marginTop:14}}>
+        {articleRows.map(item=><label key={item.key} style={{display:'flex',alignItems:'flex-start',gap:12,padding:13,border:'1px solid #dbe5f0',borderRadius:11,background:settings[item.key]?'#f0f7ff':'#fff',cursor:canManage?'pointer':'default'}}>
+          <input type="checkbox" checked={!!settings[item.key]} disabled={!canManage}
+            onChange={e=>setSettings(prev=>({...prev,[item.key]:e.target.checked}))}
+            style={{width:20,height:20,marginTop:2,flexShrink:0}}/>
+          <span><strong style={{display:'block',color:'#123b70'}}>{item.title}</strong><small style={{display:'block',color:'#64748b',lineHeight:1.5,marginTop:3}}>{item.description}</small><small style={{display:'block',marginTop:5,fontWeight:700,color:settings[item.key]?'#087a4a':'#64748b'}}>{settings[item.key]?'Vente activée':'Vente désactivée'}</small></span>
+        </label>)}
+        {settings.communication_notebook_enabled&&<div style={{...styles.planCard,margin:0}}>
+          <label style={styles.label}>Responsable de la vente du cahier de communication</label>
+          <select style={styles.textInput} value={settings.communication_notebook_responsible}
+            disabled={!canManage} onChange={e=>setSettings(prev=>({...prev,communication_notebook_responsible:e.target.value}))}>
+            <option value="directeur_etudes">Directeur des études</option>
+            <option value="percepteur">Percepteur</option>
+          </select>
+          <p style={styles.planDescription}>L’établissement choisit qui attribue et enregistre la vente du cahier.</p>
+        </div>}
+        {canManage?<button type="submit" disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les choix de l’école'}</button>
+          :<p style={styles.planDescription}>Consultation uniquement. Seul le Chef d’établissement ou le Directeur des études peut modifier ces choix.</p>}
+      </form>
+    </>}
+  </section>;
+}
 
 function SchoolTypeSettings({ profile }) {
   const [school, setSchool] = useState(null);
