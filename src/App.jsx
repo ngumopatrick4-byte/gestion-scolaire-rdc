@@ -3845,6 +3845,7 @@ function PayrollWorkspace({ profile }) {
   const [currentSchoolYearId,setCurrentSchoolYearId]=useState(null);
   const [newDependent,setNewDependent]=useState({staff_id:'',student_id:'',monthly_amount_cdf:''});
   const [dependentStudentSearch,setDependentStudentSearch]=useState({});
+  const [dependentStudentPage,setDependentStudentPage]=useState({});
   const [dependentStaffSearch,setDependentStaffSearch]=useState('');
   const [dependentStaffPage,setDependentStaffPage]=useState(1);
   const [selectedDependentStaffId,setSelectedDependentStaffId]=useState('');
@@ -4410,6 +4411,7 @@ function PayrollWorkspace({ profile }) {
                 value={dependentStudentSearch[String(p.id)]||''}
                 onChange={e=>{
                   setDependentStudentSearch(v=>({...v,[String(p.id)]:e.target.value}));
+                  setDependentStudentPage(v=>({...v,[String(p.id)]:1}));
                   setNewDependent(v=>v.staff_id===String(p.id)?{...v,student_id:''}:v);
                 }}
                 placeholder="Tapez le nom, post-nom, prénom ou matricule…"/>
@@ -4428,10 +4430,14 @@ function PayrollWorkspace({ profile }) {
                   !dependents.some(d=>String(d.student_id)===String(student.id)) &&
                   [student.nom,student.post_nom,student.prenom,student.matricule,student.display_name]
                     .filter(Boolean).some(value=>String(value).toLocaleLowerCase('fr').includes(query))
-                ).slice(0,10);
-                return <div style={{display:'grid',gap:5,maxHeight:260,overflowY:'auto'}}>
-                  <small style={styles.planDescription}>{matches.length} résultat(s) affiché(s) · maximum 10 à la fois</small>
-                  {matches.length?matches.map(student=><button key={student.id} type="button"
+                );
+                const pageSize=20;
+                const page=Math.min(dependentStudentPage[String(p.id)]||1,Math.max(1,Math.ceil(matches.length/pageSize)));
+                const pageCount=Math.max(1,Math.ceil(matches.length/pageSize));
+                const visibleMatches=matches.slice((page-1)*pageSize,page*pageSize);
+                return <div style={{display:'grid',gap:5,maxHeight:360,overflowY:'auto'}}>
+                  <small style={styles.planDescription}>{matches.length} élève(s) correspondant(s) · Page {page} / {pageCount}</small>
+                  {matches.length?visibleMatches.map(student=><button key={student.id} type="button"
                     onClick={()=>{
                       setNewDependent(v=>({staff_id:String(p.id),student_id:String(student.id),monthly_amount_cdf:v.staff_id===String(p.id)?v.monthly_amount_cdf:''}));
                       setDependentStudentSearch(v=>({...v,[String(p.id)]:student.display_name}));
@@ -4439,6 +4445,10 @@ function PayrollWorkspace({ profile }) {
                     style={{...styles.secondaryButton,textAlign:'left',justifyContent:'flex-start',padding:10}}>
                     <strong>{student.display_name}</strong><span style={{fontSize:12,opacity:.8}}>{student.matricule||'Sans matricule'} · {student.class_name}</span>
                   </button>):<p style={styles.planDescription}>Aucun élève inscrit correspondant. Vérifiez l’orthographe ou le matricule.</p>}
+                  {matches.length>pageSize&&<div style={{display:'flex',justifyContent:'space-between',gap:8,alignItems:'center'}}>
+                    <button type="button" disabled={page<=1} style={styles.secondaryButton} onClick={()=>setDependentStudentPage(v=>({...v,[String(p.id)]:Math.max(1,page-1)}))}>Précédent</button>
+                    <button type="button" disabled={page>=pageCount} style={styles.secondaryButton} onClick={()=>setDependentStudentPage(v=>({...v,[String(p.id)]:Math.min(pageCount,page+1)}))}>Suivant</button>
+                  </div>}
                 </div>;
               })()}
               <input type="number" min="1" step="1" style={styles.textInput}
