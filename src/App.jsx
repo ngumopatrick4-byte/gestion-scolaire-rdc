@@ -5282,7 +5282,7 @@ function AdminDashboard({ profile, onLogout }) {
 }
 
 function AdminOverview({ onNavigate }) {
-  const [stats, setStats] = useState({ schools: 0, plans: 0, pendingPayments: 0, subscriptions: 0 });
+  const [stats, setStats] = useState({ schools: 0, superAdmins: 0, plans: 0, pendingPayments: 0, subscriptions: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -5290,14 +5290,16 @@ function AdminOverview({ onNavigate }) {
     setLoading(true);
     setError('');
     const results = await Promise.all([
-      supabase.from('schools').select('school_uuid', { count: 'exact', head: true }),
+      supabase.from('schools').select('school_uuid', { count: 'exact', head: true }).neq('school_uuid', 'adbae7a3-0614-42ef-a082-009e1b21ea66'),
+      supabase.from('Profiles').select('id', { count: 'exact', head: true }).eq('role', 'super_admin'),
       supabase.from('subscription_plans').select('id', { count: 'exact', head: true }).eq('is_active', true),
       supabase.from('subscription_payments').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
       supabase.from('school_subscriptions').select('id', { count: 'exact', head: true })
     ]);
-    const [schools, plans, payments, subscriptions] = results;
+    const [schools, superAdmins, plans, payments, subscriptions] = results;
     setStats({
       schools: schools.count || 0,
+      superAdmins: superAdmins.count || 0,
       plans: plans.count || 0,
       pendingPayments: payments.count || 0,
       subscriptions: subscriptions.count || 0
@@ -5310,7 +5312,8 @@ function AdminOverview({ onNavigate }) {
   useEffect(() => { loadOverview(); }, []);
 
   const metrics = [
-    { label: 'Établissements enregistrés', value: stats.schools, icon: Building2, section: 'schools' },
+    { label: 'Établissements clients', value: stats.schools, icon: Building2, section: 'schools' },
+    { label: 'Comptes super administrateurs', value: stats.superAdmins, icon: Users, section: null },
     { label: 'Forfaits actifs', value: stats.plans, icon: CreditCard, section: 'plans' },
     { label: 'Paiements à vérifier', value: stats.pendingPayments, icon: Wallet, section: 'payments' },
     { label: 'Abonnements enregistrés', value: stats.subscriptions, icon: ClipboardList, section: 'trials' }
@@ -5328,11 +5331,12 @@ function AdminOverview({ onNavigate }) {
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10}}>
           {metrics.map(item => {
             const Icon = item.icon;
-            return <button key={item.label} type="button" onClick={() => onNavigate?.(item.section)}
-              style={{background:'#f8fbff',border:'1px solid #dbe6f2',borderRadius:11,padding:13,minWidth:0,textAlign:'left',color:'#173b63',cursor:'pointer',boxShadow:'0 3px 10px rgba(15,40,80,.05)'}}>
+            return <button key={item.label} type="button" onClick={() => item.section && onNavigate?.(item.section)}
+              aria-disabled={!item.section}
+              style={{background:'#f8fbff',border:'1px solid #dbe6f2',borderRadius:11,padding:13,minWidth:0,textAlign:'left',color:'#173b63',cursor:item.section?'pointer':'default',boxShadow:'0 3px 10px rgba(15,40,80,.05)'}}>
               <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:10,color:'#41617f'}}><Icon size={19}/><span style={{fontSize:12,fontWeight:700}}>{item.label}</span></div>
               <strong style={{fontSize:28,lineHeight:1.1,color:'#123b70'}}>{item.value}</strong>
-              <div style={{fontSize:11,color:'#2563a6',marginTop:8,fontWeight:700}}>Ouvrir la rubrique →</div>
+              <div style={{fontSize:11,color:'#64748b',marginTop:8,fontWeight:700}}>{item.section?'Ouvrir la rubrique →':'Administration centrale'}</div>
             </button>;
           })}
         </div>}
