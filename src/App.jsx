@@ -1298,8 +1298,6 @@ function TeacherClassesWorkspace({ profile }) {
   const [classId, setClassId] = useState('');
   const [students, setStudents] = useState([]);
   const [search, setSearch] = useState('');
-  const [staffPage, setStaffPage] = useState(1);
-  const staffPageSize = 20;
   const [expandedStudent, setExpandedStudent] = useState('');
   const [loading, setLoading] = useState(true);
   const [rosterLoading, setRosterLoading] = useState(false);
@@ -7363,6 +7361,8 @@ function StaffManagement({ profile }) {
   const [etatCivil, setEtatCivil] = useState('');
   const [nombreEnfants, setNombreEnfants] = useState('');
   const [search, setSearch] = useState('');
+  const [staffPage, setStaffPage] = useState(1);
+  const staffPageSize = 20;
   const [editing, setEditing] = useState(null);
   const [selectedStaff, setSelectedStaff] = useState(null);
   const [activeSection, setActiveSection] = useState('');
