@@ -3866,6 +3866,8 @@ function PayrollWorkspace({ profile }) {
   const [ratePage,setRatePage]=useState(1);
   const [staffPaySearch,setStaffPaySearch]=useState('');
   const [staffPayPage,setStaffPayPage]=useState(1);
+  const [dependentListSearch,setDependentListSearch]=useState('');
+  const [dependentListPage,setDependentListPage]=useState(1);
   const [payrollRun,setPayrollRun]=useState(null);
 
   const money=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
@@ -4329,23 +4331,36 @@ function PayrollWorkspace({ profile }) {
             <strong>{[p.nom,p.post_nom,p.prenom].filter(Boolean).join(' ')}</strong>
             <p style={styles.planDescription}>{p.academic_grade||'Grade non précisé'} · {personDependents.length} enfant(s) rattaché(s)</p>
             {personDependents.length>0?<div style={{display:'grid',gap:8,margin:'8px 0'}}>
-              {personDependents.map(d=>{
-                const student=enrolledStudents.find(x=>String(x.id)===String(d.student_id));
-                const annual=studentFeeCharges.filter(c=>String(c.student_id)===String(d.student_id)).reduce((sum,c)=>sum+Number(c.amount_due||0),0);
-                const paid=studentFeePayments.filter(payment=>payment.status==='confirmed'&&studentFeeCharges.some(c=>String(c.id)===String(payment.charge_id)&&String(c.student_id)===String(d.student_id))).reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);
-                const monthly=Number(d.monthly_amount_cdf||0)>0?Number(d.monthly_amount_cdf):annual/10;
-                return <div key={d.id} style={{padding:9,background:'#f8fafc',borderRadius:8}}>
-                  <div style={styles.planTop}><strong>{student?.display_name||'Élève non trouvé'}</strong>{canManage&&<button type="button" disabled={saving} onClick={()=>removeStaffDependent(d)} style={styles.secondaryButton}>Retirer</button>}</div>
-                  <p style={styles.planDescription}>{student?.matricule||'Sans matricule'} · {student?.class_name||'Classe non précisée'}</p>
-                  <p style={styles.planDescription}>Frais annuels : {money(annual)} CDF · Retenue mensuelle : <strong>{money(monthly)} CDF</strong> · Solde après paiements confirmés : {money(Math.max(0,annual-paid))} CDF</p>
-                  {canManage&&<div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginTop:8}}>
-                    <input type="number" min="1" step="1" style={{...styles.textInput,flex:'1 1 180px'}} value={dependentAmounts[String(d.id)]??''}
-                      onChange={e=>setDependentAmounts(v=>({...v,[String(d.id)]:e.target.value}))}
-                      placeholder="Montant mensuel personnalisé (vide = frais annuels ÷ 10)"/>
-                    <button type="button" disabled={saving} onClick={()=>saveDependentAmount(d)} style={styles.secondaryButton}>Enregistrer le montant</button>
-                  </div>}
-                </div>;
-              })}
+              <input type="search" style={styles.textInput} value={dependentListSearch} onChange={e=>{setDependentListSearch(e.target.value);setDependentListPage(1);}} placeholder="Rechercher un élève rattaché…"/>
+              {(()=>{
+                const q=dependentListSearch.trim().toLocaleLowerCase('fr');
+                const filtered=personDependents.filter(d=>{
+                  const student=enrolledStudents.find(x=>String(x.id)===String(d.student_id));
+                  return !q||[student?.display_name,student?.matricule,student?.class_name].filter(Boolean).some(v=>String(v).toLocaleLowerCase('fr').includes(q));
+                });
+                const pages=Math.max(1,Math.ceil(filtered.length/20));
+                const rows=filtered.slice((dependentListPage-1)*20,dependentListPage*20);
+                return <>
+                  <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12,minWidth:650}}>
+                    <thead><tr>{['Élève / matricule','Classe','Frais annuels','Retenue mensuelle','Solde dû','Action'].map(h=><th key={h} style={{textAlign:'left',padding:8,borderBottom:'1px solid #cbd5e1',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+                    <tbody>{rows.map(d=>{
+                      const student=enrolledStudents.find(x=>String(x.id)===String(d.student_id));
+                      const annual=studentFeeCharges.filter(c=>String(c.student_id)===String(d.student_id)).reduce((sum,c)=>sum+Number(c.amount_due||0),0);
+                      const paid=studentFeePayments.filter(payment=>payment.status==='confirmed'&&studentFeeCharges.some(c=>String(c.id)===String(payment.charge_id)&&String(c.student_id)===String(d.student_id))).reduce((sum,payment)=>sum+Number(payment.amount_paid||0),0);
+                      const monthly=Number(d.monthly_amount_cdf||0)>0?Number(d.monthly_amount_cdf):annual/10;
+                      return <tr key={d.id}>
+                        <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}><strong>{student?.display_name||'Élève non trouvé'}</strong><small style={{display:'block',color:'#64748b'}}>{student?.matricule||'Sans matricule'}</small></td>
+                        <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}>{student?.class_name||'Classe non précisée'}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #e2e8f0',whiteSpace:'nowrap'}}>{money(annual)} CDF</td>
+                        <td style={{padding:8,borderBottom:'1px solid #e2e8f0',minWidth:175}}><strong>{money(monthly)} CDF</strong>{canManage&&<div style={{display:'flex',gap:5,marginTop:5}}><input type="number" min="1" step="1" style={{...styles.textInput,minWidth:110}} value={dependentAmounts[String(d.id)]??''} onChange={e=>setDependentAmounts(v=>({...v,[String(d.id)]:e.target.value}))} placeholder="Montant personnalisé"/><button type="button" disabled={saving} onClick={()=>saveDependentAmount(d)} style={styles.secondaryButton}>OK</button></div>}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #e2e8f0',whiteSpace:'nowrap'}}>{money(Math.max(0,annual-paid))} CDF</td>
+                        <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}>{canManage&&<button type="button" disabled={saving} onClick={()=>removeStaffDependent(d)} style={styles.secondaryButton}>Retirer</button>}</td>
+                      </tr>;
+                    })}</tbody>
+                  </table></div>
+                  <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><small style={styles.planDescription}>{filtered.length} élève(s) rattaché(s) · Page {dependentListPage} / {pages}</small><div style={{display:'flex',gap:6}}><button type="button" disabled={dependentListPage<=1} style={styles.secondaryButton} onClick={()=>setDependentListPage(v=>Math.max(1,v-1))}>Précédent</button><button type="button" disabled={dependentListPage>=pages} style={styles.secondaryButton} onClick={()=>setDependentListPage(v=>Math.min(pages,v+1))}>Suivant</button></div></div>
+                </>;
+              })()}
             </div>:<p style={styles.planDescription}>Aucun élève rattaché.</p>}
             {canManage&&<form onSubmit={e=>addStaffDependent(e,p.id)} style={{display:'grid',gap:8,marginTop:10}}>
               <label style={styles.label}>Rechercher l’élève par nom ou matricule</label>
