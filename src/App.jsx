@@ -638,6 +638,14 @@ function GlobalZoomControl() {
       return Number.isFinite(saved) && saved >= 50 && saved <= 150 ? saved : 100;
     } catch { return 100; }
   });
+  const [position, setPosition] = useState(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('mrpen-zoom-position') || 'null');
+      return saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)
+        ? { left: saved.left, top: saved.top } : { right: 12, top: 12 };
+    } catch { return { right: 12, top: 12 }; }
+  });
+  const dragRef = useRef(null);
 
   useEffect(() => {
     document.documentElement.style.zoom = String(zoom / 100);
@@ -646,18 +654,41 @@ function GlobalZoomControl() {
   }, [zoom]);
 
   const changeZoom = amount => setZoom(current => Math.max(50, Math.min(150, current + amount)));
+  const startDrag = event => {
+    event.preventDefault();
+    const rect = event.currentTarget.parentElement.getBoundingClientRect();
+    dragRef.current = { pointerId: event.pointerId, offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const moveDrag = event => {
+    if (!dragRef.current || dragRef.current.pointerId !== event.pointerId) return;
+    const width = event.currentTarget.offsetWidth;
+    const height = event.currentTarget.offsetHeight;
+    const left = Math.max(0, Math.min(window.innerWidth - width, event.clientX - dragRef.current.offsetX));
+    const top = Math.max(0, Math.min(window.innerHeight - height, event.clientY - dragRef.current.offsetY));
+    const next = { left, top };
+    setPosition(next);
+    try { window.localStorage.setItem('mrpen-zoom-position', JSON.stringify(next)); } catch {}
+  };
+  const stopDrag = event => {
+    if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
+  };
   const buttonStyle = {
     width:34, height:34, border:'1px solid #cbd8e8', borderRadius:9,
     background:'#fff', color:'#123b70', display:'grid', placeItems:'center',
     cursor:'pointer', padding:0
   };
 
-  return <div role="group" aria-label="Réglage du zoom de la plateforme" style={{
-    position:'fixed', top:12, right:12, zIndex:10020, display:'flex',
-    alignItems:'center', gap:6, padding:'5px 7px', borderRadius:12,
-    background:'#fff', border:'1px solid #d7e2ef',
-    boxShadow:'0 4px 16px rgba(15,40,80,.16)', color:'#123b70'
-  }}>
+  return <div role="group" aria-label="Réglage du zoom de la plateforme"
+    onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={stopDrag}
+    style={{
+      position:'fixed', ...(position.left !== undefined ? {left:position.left,top:position.top} : {right:position.right,top:position.top}),
+      zIndex:10020, display:'flex', alignItems:'center', gap:6, padding:'5px 7px',
+      borderRadius:12, background:'#fff', border:'1px solid #d7e2ef',
+      boxShadow:'0 4px 16px rgba(15,40,80,.16)', color:'#123b70', touchAction:'none'
+    }}>
+    <button type="button" aria-label="Déplacer les commandes de zoom" title="Maintenir et glisser pour déplacer"
+      onPointerDown={startDrag} style={{...buttonStyle,width:30,background:'#eef4fb',cursor:'grab',fontSize:18,fontWeight:800}}>⠿</button>
     <button type="button" aria-label="Réduire le zoom" title="Réduire" disabled={zoom<=50}
       onClick={()=>changeZoom(-10)} style={{...buttonStyle,opacity:zoom<=50?.45:1}}><ZoomOut size={17}/></button>
     <span aria-live="polite" style={{minWidth:43,textAlign:'center',fontSize:12,fontWeight:800}}>{zoom}%</span>
