@@ -3846,6 +3846,7 @@ function PayrollWorkspace({ profile }) {
   const [newDependent,setNewDependent]=useState({staff_id:'',student_id:'',monthly_amount_cdf:''});
   const [dependentStudentSearch,setDependentStudentSearch]=useState({});
   const [dependentStaffSearch,setDependentStaffSearch]=useState('');
+  const [dependentStaffPage,setDependentStaffPage]=useState(1);
   const [selectedDependentStaffId,setSelectedDependentStaffId]=useState('');
   const [newRule,setNewRule]=useState({label:'',rule_type:'fixed',amount:'',percentage:'',calculation_base:'gross'});
   const [newPrime,setNewPrime]=useState({staff_id:'',label:'Prime',amount:'',reason:''});
@@ -4329,16 +4330,19 @@ function PayrollWorkspace({ profile }) {
       {!selectedDependentStaffId?<div style={{display:'grid',gap:10}}>
         <label style={styles.label}>Rechercher un enseignant</label>
         <input type="search" autoComplete="off" style={styles.textInput} value={dependentStaffSearch}
-          onChange={e=>setDependentStaffSearch(e.target.value)} placeholder="Nom, post-nom ou prénom de l’enseignant…"/>
+          onChange={e=>{setDependentStaffSearch(e.target.value);setDependentStaffPage(1);}} placeholder="Nom, post-nom ou prénom de l’enseignant…"/>
         {(()=>{
           const teachers=staff.filter(p=>/enseign|professeur/i.test(String(p.fonction||'')));
           const query=dependentStaffSearch.trim().toLocaleLowerCase('fr');
-          const matches=teachers.filter(p=>!query||[p.nom,p.post_nom,p.prenom,p.matricule,p.academic_grade]
-            .filter(Boolean).some(v=>String(v).toLocaleLowerCase('fr').includes(query))).slice(0,10);
+          const filteredTeachers=teachers.filter(p=>!query||[p.nom,p.post_nom,p.prenom,p.matricule,p.academic_grade]
+            .filter(Boolean).some(v=>String(v).toLocaleLowerCase('fr').includes(query)));
+          const teacherPageSize=20;
+          const teacherPageCount=Math.max(1,Math.ceil(filteredTeachers.length/teacherPageSize));
+          const visibleTeachers=filteredTeachers.slice((dependentStaffPage-1)*teacherPageSize,dependentStaffPage*teacherPageSize);
           return <>
-            <p style={styles.planDescription}>{teachers.length} enseignant(s) · {query?'Résultats de recherche (10 maximum)':'Liste des enseignants (10 premiers)'}</p>
-            {matches.length?<div style={{display:'grid',gap:7}}>
-              {matches.map(p=>{
+            <p style={styles.planDescription}>{filteredTeachers.length} résultat(s) sur ${teachers.length} enseignant(s) · Page {dependentStaffPage} / {teacherPageCount}</p>
+            {visibleTeachers.length?<div style={{display:'grid',gap:7}}>
+              {visibleTeachers.map(p=>{
                 const count=dependents.filter(d=>String(d.staff_id)===String(p.id)).length;
                 return <button key={p.id} type="button" onClick={()=>setSelectedDependentStaffId(String(p.id))}
                   style={{...styles.planCard,textAlign:'left',display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,cursor:'pointer'}}>
@@ -4348,6 +4352,13 @@ function PayrollWorkspace({ profile }) {
                 </button>;
               })}
             </div>:<div style={styles.empty}>{teachers.length?'Aucun enseignant ne correspond à cette recherche.':'Aucun enseignant actif trouvé dans cet établissement.'}</div>}
+            {filteredTeachers.length>teacherPageSize&&<div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
+              <small style={styles.planDescription}>{filteredTeachers.length} enseignant(s) trouvé(s)</small>
+              <div style={{display:'flex',gap:6}}>
+                <button type="button" disabled={dependentStaffPage<=1} style={styles.secondaryButton} onClick={()=>setDependentStaffPage(v=>Math.max(1,v-1))}>Précédent</button>
+                <button type="button" disabled={dependentStaffPage>=teacherPageCount} style={styles.secondaryButton} onClick={()=>setDependentStaffPage(v=>Math.min(teacherPageCount,v+1))}>Suivant</button>
+              </div>
+            </div>}
           </>;
         })()}
       </div>:(()=>{
