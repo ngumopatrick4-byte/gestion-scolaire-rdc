@@ -173,6 +173,50 @@ function MenuPhoto({ title = '' }) {
     </div>
   );
 }
+function ParentAppointmentCenter({profile}) {
+ const parent=profile?.role==='parent', direction=['chef_etablissement','directeur_etudes','prefet_etudes'].includes(profile?.role);
+ const [open,setOpen]=useState(false),[rows,setRows]=useState([]),[children,setChildren]=useState([]),[student,setStudent]=useState(''),[wish,setWish]=useState(''),[message,setMessage]=useState(''),[offers,setOffers]=useState({}),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const labels={requested:'En attente',offered:'Créneau proposé',accepted:'Confirmé',declined:'Refusé',completed:'Terminé'};
+ async function load(){
+  if(!profile?.id||!profile?.school_id)return;
+  try{
+   if(parent){const {data:l,error:e}=await supabase.from('student_guardians').select('student_id').eq('profile_id',profile.id).eq('school_uuid',profile.school_id);if(e)throw e;const ids=[...new Set((l||[]).map(x=>x.student_id))];if(ids.length){const {data:d,error:se}=await supabase.from('students').select('id,nom,post_nom,prenom').eq('school_uuid',profile.school_id).in('id',ids);if(se)throw se;setChildren(d||[]);if(!student&&d?.length)setStudent(String(d[0].id));}else setChildren([]);}
+   const {data,error:e}=await supabase.from('parent_appointment_requests').select('*').order('created_at',{ascending:false});if(e)throw e;setRows(data||[]);setError('');
+  }catch(e){setError(e.message||'Chargement impossible.');}
+ }
+ useEffect(()=>{if(parent||direction)load();},[profile?.id,profile?.school_id]);
+ useEffect(()=>{const fn=()=>{setOpen(true);load();};window.addEventListener('mrpen-open-appointments',fn);return()=>window.removeEventListener('mrpen-open-appointments',fn);},[profile?.id]);
+ async function update(row,patch,msg){setBusy(true);setError('');try{const {error:e}=await supabase.from('parent_appointment_requests').update({...patch,updated_at:new Date().toISOString()}).eq('id',row.id);if(e)throw e;setNotice(msg);await load();}catch(e){setError(e.message||'Mise à jour impossible.');}finally{setBusy(false);}}
+ async function create(e){e.preventDefault();setBusy(true);setError('');try{const {error:e}=await supabase.from('parent_appointment_requests').insert({school_uuid:profile.school_id,student_id:Number(student),parent_profile_id:profile.id,requested_at:wish?new Date(wish).toISOString():null,parent_message:message,status:'requested'});if(e)throw e;setMessage('');setWish('');setNotice('Demande envoyée à la direction.');await load();}catch(e){setError(e.message||'Envoi impossible.');}finally{setBusy(false);}}
+ if(!parent&&!direction)return null;
+ const name=id=>{const x=children.find(c=>String(c.id)===String(id));return x?[x.nom,x.post_nom,x.prenom].filter(Boolean).join(' '):'Élève';};
+ return <div style={{position:'fixed',right:14,bottom:70,zIndex:9997}}>
+  <button onClick={()=>{setOpen(v=>!v);if(!open)load();}} style={{border:0,borderRadius:25,padding:'11px 15px',background:'#17618e',color:'#fff',fontWeight:750,boxShadow:'0 5px 20px #0003'}}>📅 {open?'Fermer':'Rendez-vous'}{rows.filter(x=>parent?x.status==='offered':x.status==='requested').length?' · '+rows.filter(x=>parent?x.status==='offered':x.status==='requested').length:''}</button>
+  {open&&<section style={{position:'absolute',right:0,bottom:52,width:'min(94vw,460px)',height:'min(78vh,680px)',background:'#fff',color:'#172033',border:'1px solid #dbe3ed',borderRadius:16,boxShadow:'0 10px 35px #0004',display:'flex',flexDirection:'column',overflow:'hidden'}}>
+   <header style={{padding:14,background:'#123b68',color:'#fff'}}><strong>{parent?'Mes rendez-vous':'Demandes de rendez-vous des parents'}</strong><div style={{fontSize:12,marginTop:4}}>{parent?'La direction vous proposera un créneau.':'Proposez un créneau puis suivez la réponse du parent.'}</div></header>
+   {error&&<p role="alert" style={{padding:8,color:'#b42318',fontSize:12}}>{error}</p>}{notice&&<p role="status" style={{padding:8,color:'#087a4a',fontSize:12}}>{notice}</p>}
+   <div style={{padding:12,overflowY:'auto',flex:1}}>
+    {parent&&<form onSubmit={create} style={{display:'grid',gap:8,padding:10,background:'#f3f8fd',borderRadius:10,marginBottom:12}}>
+     <strong>Nouvelle demande</strong><select required value={student} onChange={e=>setStudent(e.target.value)} style={{padding:10,border:'1px solid #cbd5e1',borderRadius:8}}><option value="">Choisir l’enfant</option>{children.map(x=><option key={x.id} value={x.id}>{[x.nom,x.post_nom,x.prenom].filter(Boolean).join(' ')}</option>)}</select>
+     <label style={{fontSize:12}}>Disponibilité souhaitée (facultatif)</label><input type="datetime-local" value={wish} onChange={e=>setWish(e.target.value)} style={{padding:9,border:'1px solid #cbd5e1',borderRadius:8}}/>
+     <textarea rows={3} maxLength={3000} value={message} onChange={e=>setMessage(e.target.value)} placeholder="Motif ou précision..." style={{padding:9,border:'1px solid #cbd5e1',borderRadius:8}}/>
+     <button disabled={busy||!children.length} style={{padding:10,border:0,borderRadius:8,background:'#123b68',color:'#fff',fontWeight:700}}>Envoyer la demande</button>
+    </form>}
+    {!rows.length?<p style={{fontSize:13,color:'#667085'}}>Aucune demande pour le moment.</p>:rows.map(row=><article key={row.id} style={{padding:11,border:'1px solid #dce5ef',borderRadius:10,marginBottom:9}}>
+     <strong style={{fontSize:13,color:'#123b70'}}>{parent?name(row.student_id):'Demande d’un parent'}</strong><span style={{float:'right',fontSize:11}}>{labels[row.status]||row.status}</span>
+     {row.parent_message&&<p style={{fontSize:12,color:'#475569'}}>{row.parent_message}</p>}
+     {row.requested_at&&<p style={{fontSize:12}}>Souhait : {new Date(row.requested_at).toLocaleString('fr-FR')}</p>}
+     {row.offered_at&&<p style={{fontSize:12,fontWeight:700,color:'#123b70'}}>Proposition : {new Date(row.offered_at).toLocaleString('fr-FR')}</p>}
+     {row.direction_note&&<p style={{fontSize:12}}>Note : {row.direction_note}</p>}
+     {direction&&row.status==='requested'&&<div style={{display:'grid',gap:7,marginTop:8}}><input type="datetime-local" value={offers[row.id]?.date||''} onChange={e=>setOffers(v=>({...v,[row.id]:{...v[row.id],date:e.target.value}}))} style={{padding:9,border:'1px solid #cbd5e1',borderRadius:8}}/><textarea placeholder="Message de la direction (facultatif)" value={offers[row.id]?.note||''} onChange={e=>setOffers(v=>({...v,[row.id]:{...v[row.id],note:e.target.value}}))} style={{padding:9,border:'1px solid #cbd5e1',borderRadius:8}}/><button disabled={busy||!offers[row.id]?.date} onClick={()=>update(row,{status:'offered',offered_at:new Date(offers[row.id].date).toISOString(),direction_note:offers[row.id].note||null,direction_profile_id:profile.id},'Créneau proposé au parent.')} style={{padding:9,border:0,borderRadius:8,background:'#17618e',color:'#fff'}}>Proposer le créneau</button></div>}
+     {parent&&row.status==='offered'&&<div style={{display:'flex',gap:8,marginTop:8}}><button disabled={busy} onClick={()=>update(row,{status:'accepted'},'Rendez-vous confirmé.')} style={{flex:1,padding:9,border:0,borderRadius:8,background:'#087a4a',color:'#fff'}}>Accepter</button><button disabled={busy} onClick={()=>update(row,{status:'declined'},'Créneau refusé.')} style={{flex:1,padding:9,border:'1px solid #cbd5e1',borderRadius:8,background:'#fff'}}>Refuser</button></div>}
+     {direction&&row.status==='accepted'&&<button disabled={busy} onClick={()=>update(row,{status:'completed'},'Rendez-vous terminé.')} style={{marginTop:8,padding:9,border:0,borderRadius:8,background:'#087a4a',color:'#fff'}}>Marquer comme terminé</button>}
+    </article>)}
+   </div>
+  </section>}
+ </div>;
+}
+
 function ConversationCenter({ profile }) {
   const [opened, setOpened] = useState(false);
   const [threads, setThreads] = useState([]);
@@ -847,7 +891,7 @@ function App() {
       return <div className="mrpen-modern-surface"><ModernTheme /><GlobalZoomControl /><AdminDashboard profile={profile} onLogout={handleLogout} /></div>;
     }
     if (profile.role === 'parent') {
-      return <div className="mrpen-modern-surface"><ModernTheme /><GlobalZoomControl /><ParentDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></div>;
+      return <div className="mrpen-modern-surface"><ModernTheme /><GlobalZoomControl /><ParentDashboard profile={profile} onLogout={handleLogout} /><ParentAppointmentCenter profile={profile} /><ConversationCenter profile={profile} /></div>;
     }
     if (profile.role === 'enseignant') {
       return <div className="mrpen-modern-surface"><ModernTheme /><GlobalZoomControl /><TeacherDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></div>;
@@ -855,7 +899,7 @@ function App() {
     if (profile.role === 'eleve') {
       return <div className="mrpen-modern-surface"><ModernTheme /><GlobalZoomControl /><StudentDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></div>;
     }
-    return <div className="mrpen-modern-surface"><ModernTheme /><GlobalZoomControl /><SchoolDashboard profile={workspaceSchoolId ? { ...profile, school_id: workspaceSchoolId } : profile} onLogout={handleLogout} onSwitchSchool={setWorkspaceSchoolId} /><ConversationCenter profile={profile} /></div>;
+    return <div className="mrpen-modern-surface"><ModernTheme /><GlobalZoomControl /><SchoolDashboard profile={workspaceSchoolId ? { ...profile, school_id: workspaceSchoolId } : profile} onLogout={handleLogout} onSwitchSchool={setWorkspaceSchoolId} /><ParentAppointmentCenter profile={profile} /><ConversationCenter profile={profile} /></div>;
   }
 
   return (
@@ -2363,11 +2407,7 @@ function ParentDashboard({ profile, onLogout }) {
     }
     if (id === 'communication') { window.dispatchEvent(new Event('mrpen-open-conversations')); return; }
     if (id === 'profile') { window.dispatchEvent(new Event('mrpen-open-profile')); return; }
-    if (id === 'meeting') {
-      const student = children.find(child=>String(child.id)===String(selectedChildId)) || children[0];
-      window.dispatchEvent(new CustomEvent('mrpen-open-conversations',{detail:{newRequest:true,studentId:student?.id,subject:'Demande de rendez-vous avec la direction',body:'Bonjour, je souhaite solliciter un rendez-vous avec la direction au sujet de mon enfant '+(student?childName(student):'')+'. Merci de me communiquer vos disponibilités.'}}));
-      return;
-    }
+    if (id === 'meeting') { window.dispatchEvent(new Event('mrpen-open-appointments')); return; }
     if (id === 'children') setSelectedChildId(null);
     const targets = { dashboard: 'parent-dashboard', children: 'parent-children', convocations: 'parent-convocations', calendar: 'parent-calendar' };
     document.getElementById(targets[id] || 'parent-dashboard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
