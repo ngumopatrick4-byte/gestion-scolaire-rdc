@@ -4471,7 +4471,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
   async function submitPayment(e) {
     e.preventDefault();
     if (!canPay || !selectedPlan || !profile.school_id) return;
-    if (!reference.trim()) { setError('La référence du paiement est obligatoire.'); return; }
+    if (method !== 'manual' && !reference.trim()) { setError('Le code de transaction est obligatoire pour un paiement Mobile Money.'); return; }
     const amount = Number(currency === 'CDF' ? selectedPlan.price_cdf : selectedPlan.price_usd);
     if (!Number.isFinite(amount) || amount <= 0) { setError('Tarif invalide pour cette devise.'); return; }
     setSaving(true); setError(''); setNotice('');
@@ -4482,7 +4482,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
       currency,
       payment_method: method,
       status: 'pending',
-      transaction_reference: reference.trim(),
+      transaction_reference: reference.trim() || null,
       payer_name: profile.full_name || null,
       paid_at: new Date().toISOString()
     });
@@ -4538,12 +4538,11 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
               <form onSubmit={submitPayment}>
                 <div style={styles.formGrid}>
                   <div style={styles.field}><label style={styles.label}>Devise</label><select style={styles.textInput} value={currency} onChange={e=>setCurrency(e.target.value)}><option value="CDF">Franc congolais (CDF)</option><option value="USD">Dollar américain (USD)</option></select></div>
-                  <div style={styles.field}><label style={styles.label}>Réseau de paiement</label><select style={styles.textInput} value={method} onChange={e=>setMethod(e.target.value)}><option value="mpesa">M-Pesa</option><option value="airtel_money">Airtel Money</option></select></div>
+                  <div style={styles.field}><label style={styles.label}>Réseau de paiement</label><select style={styles.textInput} value={method} onChange={e=>setMethod(e.target.value)}><option value="mpesa">M-Pesa</option><option value="airtel_money">Airtel Money</option><option value="manual">Cash (espèces)</option></select></div>
                   <div style={{...styles.field,gridColumn:'1 / -1',padding:14,border:'1px solid #bfdbfe',borderRadius:10,background:'#eff6ff'}}>
-                    <strong>Destinataire du versement</strong><p style={{margin:'8px 0 4px'}}>Nom : <strong>Patrick NGUMO EPENDO</strong></p>
-                    <p style={{margin:'4px 0'}}>Numéro {method==='mpesa'?'M-Pesa':'Airtel Money'} : <strong>{method==='mpesa'?'+243 820 666 191':'+243 975 402 532'}</strong></p>
+                    {method==='manual' ? <><strong>Paiement en espèces (Cash)</strong><p style={{margin:'8px 0 4px'}}>Remettez le montant directement à l’administration Mr-pen et demandez un reçu. Votre déclaration sera vérifiée manuellement avant toute réactivation.</p><p style={{margin:'4px 0'}}>Bénéficiaire : <strong>Patrick NGUMO EPENDO</strong></p></> : <><strong>Destinataire du versement</strong><p style={{margin:'8px 0 4px'}}>Nom : <strong>Patrick NGUMO EPENDO</strong></p><p style={{margin:'4px 0'}}>Numéro {method==='mpesa'?'M-Pesa':'Airtel Money'} : <strong>{method==='mpesa'?'+243 820 666 191':' +243 975 402 532'}</strong></p></>}
                   </div>
-                  <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Code de transaction</label><input style={styles.textInput} value={reference} onChange={e=>setReference(e.target.value)} placeholder="Code reçu après le transfert" required /></div>
+                  <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>{method==='manual'?'Référence du reçu (facultative)':'Code de transaction'}</label><input style={styles.textInput} value={reference} onChange={e=>setReference(e.target.value)} placeholder={method==='manual'?'Numéro du reçu, si disponible':'Code reçu après le transfert'} required={method!=='manual'} /></div>
                 </div>
                 {selectedPlan && <p style={styles.note}>Montant : <strong>{Number(currency==='CDF'?selectedPlan.price_cdf:selectedPlan.price_usd).toLocaleString(currency==='CDF'?'fr-FR':'en-US')} {currency}</strong> — forfait {selectedPlan.name}.</p>}
                 <button type="submit" disabled={saving || loading || !selectedPlan} style={styles.primaryButton}>{saving?<LoaderCircle size={18}/>:<CreditCard size={18}/>} {saving?'Transmission...':'Envoyer la demande de réabonnement'}</button>
