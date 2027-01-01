@@ -1298,6 +1298,8 @@ function TeacherClassesWorkspace({ profile }) {
   const [classId, setClassId] = useState('');
   const [students, setStudents] = useState([]);
   const [search, setSearch] = useState('');
+  const [staffPage, setStaffPage] = useState(1);
+  const staffPageSize = 20;
   const [expandedStudent, setExpandedStudent] = useState('');
   const [loading, setLoading] = useState(true);
   const [rosterLoading, setRosterLoading] = useState(false);
@@ -7475,6 +7477,8 @@ function StaffManagement({ profile }) {
     [person.nom, person.post_nom, person.prenom, person.matricule, person.telephone, person.fonction]
       .filter(Boolean).join(' ').toLowerCase().includes(search.toLowerCase())
   );
+  const staffPageCount = Math.max(1, Math.ceil(filtered.length / staffPageSize));
+  const visibleStaff = filtered.slice((Math.min(staffPage, staffPageCount)-1)*staffPageSize, Math.min(staffPage, staffPageCount)*staffPageSize);
   function printStaffList(rows, includePrivate = false) {
     const esc = value => String(value ?? '—').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     const popup = window.open('', '_blank');
@@ -7564,19 +7568,27 @@ function StaffManagement({ profile }) {
         <div><h3>Liste du personnel</h3><p>{staff.length} membre(s) enregistré(s).</p></div>
         <button type="button" onClick={()=>printStaffList(filtered, profile.role==='chef_etablissement')} style={styles.secondaryButton}>Imprimer la liste</button>
       </div>
-      <div style={styles.field}><label style={styles.label}>Rechercher par nom, matricule, téléphone ou fonction</label><input style={styles.textInput} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Saisir un nom ou un matricule..." /></div>
-      {loading ? <p style={styles.muted}>Chargement...</p> : filtered.length === 0 ? <div style={styles.empty}>Aucun membre du personnel trouvé.</div> : (
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(220px,1fr))',gap:8,marginTop:12}}>
-          {filtered.map(person => {
-            const fullName = [person.nom, person.post_nom, person.prenom].filter(Boolean).join(' ');
-            return <button key={person.id} type="button" onClick={()=>setSelectedStaff(person)}
-              style={{textAlign:'left',padding:'13px 14px',borderRadius:9,border:'1px solid #dbe4f0',background:'#fff',color:'#172b4d',cursor:'pointer',display:'flex',justifyContent:'space-between',alignItems:'center',gap:8}}>
-              <span><strong style={{display:'block',fontSize:14}}>{fullName}</strong><small style={{color:'#64748b'}}>{person.matricule} · {functionLabel(person.fonction)}</small></span>
-              <span style={{fontSize:11,color:person.statut==='actif'?'#15803d':'#64748b',fontWeight:700}}>{person.statut==='actif'?'Actif':person.statut==='suspendu'?'Suspendu':'Sorti'}</span>
-            </button>;
-          })}
+      <div style={styles.field}><label style={styles.label}>Rechercher par nom, matricule, téléphone ou fonction</label><input style={styles.textInput} value={search} onChange={e=>{setSearch(e.target.value);setStaffPage(1);}} placeholder="Saisir un nom ou un matricule..." /></div>
+      {loading ? <p style={styles.muted}>Chargement...</p> : filtered.length === 0 ? <div style={styles.empty}>Aucun membre du personnel trouvé.</div> : <>
+        <div style={{overflowX:'auto',marginTop:12,border:'1px solid #dbe4f0',borderRadius:9}}>
+          <table style={{width:'100%',borderCollapse:'collapse',minWidth:650,fontSize:13}}>
+            <thead><tr style={{background:'#eaf2fb',textAlign:'left'}}>{['Matricule','Nom complet','Fonction','Grade / diplôme','Téléphone','Statut','Action'].map(h=><th key={h} style={{padding:'9px 8px',borderBottom:'1px solid #cbd8e8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+            <tbody>{visibleStaff.map(person=><tr key={person.id}>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f7'}}>{person.matricule||'—'}</td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f7',fontWeight:650}}>{[person.nom,person.post_nom,person.prenom].filter(Boolean).join(' ')}</td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f7'}}>{functionLabel(person.fonction)}</td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f7'}}>{person.academic_grade||'—'}</td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f7'}}>{canEdit?person.telephone||'—':'—'}</td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f7',whiteSpace:'nowrap'}}>{person.statut==='actif'?'Actif':person.statut==='suspendu'?'Suspendu':'Sorti'}</td>
+              <td style={{padding:'6px',borderBottom:'1px solid #edf1f7'}}><button type="button" onClick={()=>setSelectedStaff(person)} style={styles.secondaryButton}>Ouvrir</button></td>
+            </tr>)}</tbody>
+          </table>
         </div>
-      )}
+        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap',marginTop:10}}>
+          <small style={styles.planDescription}>{filtered.length} membre(s) · Page {Math.min(staffPage,staffPageCount)} / {staffPageCount} · 20 par page</small>
+          <div style={{display:'flex',gap:7}}><button type="button" disabled={staffPage<=1} onClick={()=>setStaffPage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button type="button" disabled={staffPage>=staffPageCount} onClick={()=>setStaffPage(p=>Math.min(staffPageCount,p+1))} style={styles.secondaryButton}>Suivant</button></div>
+        </div>
+      </>}
       </>}
       {selectedStaff && (
         <article style={{...styles.planCard,marginTop:16,border:'2px solid #2563eb',background:'#f8fbff'}}>
