@@ -807,6 +807,45 @@ function GlobalZoomControl() {
   </div>;
 }
 
+async function checkSchoolEntitlement(schoolId) {
+  if (!supabase || !schoolId) return { allowed: false, reason: 'Établissement non identifié.' };
+  const { data: school, error: schoolError } = await supabase
+    .from('schools').select('is_active').eq('school_uuid', schoolId).maybeSingle();
+  if (schoolError || !school || school.is_active === false) {
+    return { allowed: false, reason: 'L’accès à votre établissement est suspendu ou indisponible. Contactez Mr-pen.' };
+  }
+  const { data: subscription, error: subscriptionError } = await supabase
+    .from('school_subscriptions')
+    .select('status,trial_ends_at,ends_at')
+    .eq('school_uuid', schoolId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (subscriptionError || !subscription) {
+    return { allowed: false, reason: 'Aucun essai ou abonnement valide n’est enregistré pour votre établissement. Contactez Mr-pen.' };
+  }
+  const now = Date.now();
+  if (subscription.status === 'trial') {
+    if (!subscription.trial_ends_at || new Date(subscription.trial_ends_at).getTime() <= now) {
+      return { allowed: false, reason: 'La période d’essai de votre établissement est terminée. Contactez Mr-pen pour renouveler l’accès.' };
+    }
+    return { allowed: true };
+  }
+  if (subscription.status === 'active') {
+    if (subscription.ends_at && new Date(subscription.ends_at).getTime() <= now) {
+      return { allowed: false, reason: 'L’abonnement de votre établissement a expiré. Contactez Mr-pen pour le renouveler.' };
+    }
+    return { allowed: true };
+  }
+  if (subscription.status === 'suspended') {
+    return { allowed: false, reason: 'L’accès de votre établissement est suspendu par l’administration Mr-pen.' };
+  }
+  if (subscription.status === 'expired') {
+    return { allowed: false, reason: 'L’abonnement de votre établissement a expiré. Contactez Mr-pen pour le renouveler.' };
+  }
+  return { allowed: false, reason: 'Aucun abonnement actif ou essai valide n’est disponible pour votre établissement.' };
+}
+
 function App() {
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -816,6 +855,35 @@ function App() {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [workspaceSchoolId, setWorkspaceSchoolId] = useState(null);
+
+  useEffect(() => {
+    if (!user || !profile?.school_id || profile.role === 'super_admin') return undefined;
+    let checking = false;
+    const enforceEntitlement = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        const entitlement = await checkSchoolEntitlement(profile.school_id);
+        if (!entitlement.allowed) {
+          await supabase.auth.signOut();
+          setUser(null);
+          setProfile(null);
+          setWorkspaceSchoolId(null);
+          setMessage('Accès bloqué : ' + entitlement.reason);
+        }
+      } finally {
+        checking = false;
+      }
+    };
+    enforceEntitlement();
+    const interval = window.setInterval(enforceEntitlement, 30000);
+    const onFocus = () => enforceEntitlement();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [user, profile?.school_id, profile?.role]);
 
   async function handleLogin(e) {
     e.preventDefault();
@@ -852,11 +920,10 @@ function App() {
         throw new Error('Votre compte est suspendu. Contactez l’administrateur de Gestion Scolaire RDC.');
       }
       if (userProfile.school_id) {
-        const { data: schoolAccess, error: schoolAccessError } = await supabase
-          .from('schools').select('is_active').eq('school_uuid', userProfile.school_id).maybeSingle();
-        if (schoolAccessError || !schoolAccess || schoolAccess.is_active === false) {
+        const entitlement = await checkSchoolEntitlement(userProfile.school_id);
+        if (!entitlement.allowed) {
           await supabase.auth.signOut();
-          throw new Error('L’accès à votre établissement est suspendu ou indisponible. Contactez Mr-pen.');
+          throw new Error(entitlement.reason);
         }
       }
       if (userProfile.role !== 'super_admin' && !userProfile.school_id) {
