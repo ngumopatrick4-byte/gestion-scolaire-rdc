@@ -286,6 +286,12 @@ function ConversationCenter({ profile }) {
   }, [eligible, profile?.id]);
 
   useEffect(() => {
+    const openFromParentMenu = () => setOpened(true);
+    window.addEventListener('mrpen-open-conversations', openFromParentMenu);
+    return () => window.removeEventListener('mrpen-open-conversations', openFromParentMenu);
+  }, []);
+
+  useEffect(() => {
     if (!opened || !eligible) return;
     setError('');
     loadDirectory().catch(e => setError(e.message));
@@ -2078,7 +2084,7 @@ function BulletinWorkspace({ profile }) {
   </section>;
 }
 
-function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null, schoolUuid: linkedSchoolUuid = null, onBack = null, viewerLabel = 'élève' }) {
+function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null, schoolUuid: linkedSchoolUuid = null, onBack = null, viewerLabel = 'élève', initialTab = 'overview' }) {
   const [schoolName, setSchoolName] = useState('');
   const [schoolLogoUrl, setSchoolLogoUrl] = useState('');
   const [schoolUuid, setSchoolUuid] = useState('');
@@ -2172,6 +2178,7 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
     setLoading(false);
   }
   useEffect(()=>{loadStudentData();},[profile.id, linkedStudentId, linkedSchoolUuid]);
+  useEffect(()=>{setTab(initialTab || 'overview');},[initialTab]);
   const fullName=student?[student.nom,student.post_nom,student.prenom].filter(Boolean).join(' '):(profile.full_name||'Élève');
   const days={Lundi:1,Mardi:2,Mercredi:3,Jeudi:4,Vendredi:5,Samedi:6};
   const sorted=[...timetable].sort((a,b)=>(days[a.day]-days[b.day])||a.period_no-b.period_no);
@@ -2284,15 +2291,34 @@ function ParentDashboard({ profile, onLogout }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [parentNavActive, setParentNavActive] = useState('dashboard');
+  const [parentRequestedTab, setParentRequestedTab] = useState('overview');
+  const [calendarEvents, setCalendarEvents] = useState([]);
   const navigateParent = id => {
     setParentNavActive(id);
-    const targets = { dashboard: 'parent-dashboard', children: 'parent-children', convocations: 'parent-convocations' };
+    const childTabs = { results: 'results', attendance: 'attendance', finances: 'fees', documents: 'results', conduct: 'conduct' };
+    if (childTabs[id]) {
+      if (children.length) {
+        setParentRequestedTab(childTabs[id]);
+        setSelectedChildId(children[0].id);
+        document.getElementById('parent-children')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else document.getElementById('parent-children')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (id === 'communication') { window.dispatchEvent(new Event('mrpen-open-conversations')); return; }
+    if (id === 'children') setSelectedChildId(null);
+    const targets = { dashboard: 'parent-dashboard', children: 'parent-children', convocations: 'parent-convocations', calendar: 'parent-calendar' };
     document.getElementById(targets[id] || 'parent-dashboard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   const parentSections = [
     { id: 'dashboard', title: 'Tableau de bord', icon: LayoutGrid },
     { id: 'children', title: 'Mes enfants', icon: Users },
-    { id: 'convocations', title: 'Convocations', icon: Bell }
+    { id: 'results', title: 'Résultats scolaires', icon: BookOpen },
+    { id: 'attendance', title: 'Présences et absences', icon: ClipboardList },
+    { id: 'finances', title: 'Situation financière', icon: Wallet },
+    { id: 'documents', title: 'Bulletins et documents', icon: BookOpen },
+    { id: 'calendar', title: 'Calendrier scolaire', icon: CalendarDays },
+    { id: 'convocations', title: 'Convocations', icon: Bell },
+    { id: 'communication', title: 'Communication avec la direction', icon: Mail }
   ];
 
   useEffect(() => {
@@ -2357,6 +2383,13 @@ function ParentDashboard({ profile, onLogout }) {
           }
           const schoolId = links[0]?.school_uuid;
           if (schoolId) {
+            const { data: events, error: calendarError } = await supabase.from('school_calendar_events')
+              .select('id,title,event_type,start_date,end_date,source_label,verified')
+              .or(`school_uuid.is.null,school_uuid.eq.${schoolId}`)
+              .gte('end_date', new Date().toISOString().slice(0,10))
+              .order('start_date', { ascending: true });
+            if (calendarError) setError('Chargement du calendrier scolaire impossible : ' + calendarError.message);
+            else setCalendarEvents(events || []);
             const { data: school } = await supabase.from('schools')
               .select('name,logo_url').eq('school_uuid', schoolId).maybeSingle();
             if (active && school?.name) setSchoolName(school.name); if (active) setSchoolLogoUrl(school?.logo_url || '');
@@ -2457,7 +2490,7 @@ function ParentDashboard({ profile, onLogout }) {
             : selectedChildId ? <div>
               {children.filter(child => String(child.id) === String(selectedChildId)).map(child => (
                 <StudentDashboard key={child.id} profile={profile} studentId={child.id} schoolUuid={child.school_uuid}
-                  viewerLabel="parent" onLogout={onLogout} onBack={() => setSelectedChildId(null)} />
+                  viewerLabel="parent" initialTab={parentRequestedTab} onLogout={onLogout} onBack={() => { setSelectedChildId(null); setParentRequestedTab("overview"); }} />
               ))}
             </div>
             : <div style={styles.planList}>{children.map(child => (
@@ -2467,6 +2500,15 @@ function ParentDashboard({ profile, onLogout }) {
               </button>
             ))}</div>}
           {notice && <p style={styles.notice}>{notice}</p>}
+        </section>
+
+      <section id="parent-calendar" style={styles.panel}>
+          <div style={styles.panelTitle}><div><h2>Calendrier scolaire</h2><p>Dates et événements communiqués par l’établissement et calendrier général.</p></div><span style={styles.duration}>{calendarEvents.length} événement(s)</span></div>
+          {calendarEvents.length ? <div style={styles.planList}>{calendarEvents.map(event => <article key={event.id} style={styles.planCard}>
+            <div style={styles.planTop}><h3 style={{margin:0,color:'#123b70'}}>{event.title}</h3><span style={styles.duration}>{event.verified ? 'Vérifié' : 'Information'}</span></div>
+            <p style={styles.planDescription}>{new Date(event.start_date+'T00:00:00').toLocaleDateString('fr-FR')}{event.end_date && event.end_date !== event.start_date ? ' au '+new Date(event.end_date+'T00:00:00').toLocaleDateString('fr-FR') : ''}</p>
+            <p style={styles.planDescription}>{event.event_type}{event.source_label ? ' · '+event.source_label : ''}</p>
+          </article>)}</div> : <div style={styles.empty}>Aucun événement futur n’est actuellement publié dans le calendrier.</div>}
         </section>
 
       <section id="parent-convocations" style={styles.panel}>
