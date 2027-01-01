@@ -7691,6 +7691,9 @@ function StudentAttendanceWorkspace({ profile }) {
   const [attendanceDate,setAttendanceDate] = useState(new Date().toISOString().slice(0,10));
   const [students,setStudents] = useState([]);
   const [marks,setMarks] = useState({});
+  const [attendanceSearch,setAttendanceSearch] = useState('');
+  const [attendanceFilter,setAttendanceFilter] = useState('all');
+  const [attendancePage,setAttendancePage] = useState(1);
   const [loading,setLoading] = useState(true);
   const [saving,setSaving] = useState(false);
   const [error,setError] = useState('');
@@ -7770,6 +7773,21 @@ function StudentAttendanceWorkspace({ profile }) {
   const selectedClass=classes.find(x=>String(x.id)===String(classId));
   const changeMark=(id,key,value)=>setMarks(old=>({...old,[String(id)]:{...(old[String(id)]||{status:'present',note:''}),[key]:value}}));
   const count=status=>students.filter(st=>(marks[String(st.id)]?.status||'present')===status).length;
+  const attendancePageSize=25;
+  const filteredAttendanceStudents=students.filter(st=>{
+    const fullName=[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ');
+    const query=attendanceSearch.trim().toLocaleLowerCase('fr-FR');
+    const matchesSearch=!query||[fullName,st.matricule].some(value=>String(value||'').toLocaleLowerCase('fr-FR').includes(query));
+    const status=marks[String(st.id)]?.status||'present';
+    return matchesSearch&&(attendanceFilter==='all'||status===attendanceFilter);
+  });
+  const attendancePageCount=Math.max(1,Math.ceil(filteredAttendanceStudents.length/attendancePageSize));
+  const safeAttendancePage=Math.min(attendancePage,attendancePageCount);
+  const attendancePageRows=filteredAttendanceStudents.slice((safeAttendancePage-1)*attendancePageSize,safeAttendancePage*attendancePageSize);
+  const printAttendanceReport=()=>{
+    const rows=filteredAttendanceStudents.map((st,index)=>[index+1,st.matricule||'—',[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' '),({present:'Présent',absent:'Absent',late:'En retard',excused:'Absence justifiée'})[marks[String(st.id)]?.status||'present'],marks[String(st.id)]?.note||'—']);
+    printWorkspaceReport({schoolName:'Établissement scolaire',title:'REGISTRE D’APPEL',subtitle:(selectedClass?.name||'Classe')+' · '+new Date(attendanceDate+'T12:00:00').toLocaleDateString('fr-FR')+' · '+filteredAttendanceStudents.length+' élève(s) filtré(s)',headers:['N°','Matricule','Nom complet','Présence','Observation'],rows,orientation:'landscape',signatureBlocks:['Enseignant / Responsable de l’appel','Chef d’établissement']});
+  };
 
   async function saveAttendance() {
     const closure=closureForDate(attendanceDate);
@@ -7805,16 +7823,31 @@ function StudentAttendanceWorkspace({ profile }) {
       <div style={styles.formGrid}>
         {['present','absent','late','excused'].map((v,i)=><article key={v} style={styles.planCard}><strong>{count(v)}</strong><p style={styles.planDescription}>{['Présents','Absents','En retard','Absences justifiées'][i]}</p></article>)}
       </div>
-      {students.length?<div style={styles.planList}>{students.map((st,index)=>{
-        const value=marks[String(st.id)]||{status:'present',note:''};
-        return <article key={st.id} style={styles.planCard}>
-          <div className={styles.planTop}><strong>{index+1}. {[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</strong><span style={styles.duration}>{st.matricule||'Sans matricule'}</span></div>
-          <div style={styles.field}><label style={styles.label}>Statut de présence</label><select style={styles.textInput} value={value.status} onChange={e=>changeMark(st.id,'status',e.target.value)}>
-            <option value="present">Présent</option><option value="absent">Absent</option><option value="late">En retard</option><option value="excused">Absence justifiée</option>
-          </select></div>
-          <div style={styles.field}><label style={styles.label}>Observation (facultative)</label><input style={styles.textInput} value={value.note} onChange={e=>changeMark(st.id,'note',e.target.value)} placeholder="Motif ou précision"/></div>
-        </article>;
-      })}</div>:<div style={styles.empty}>Aucun élève inscrit dans cette classe.</div>}
+      {students.length?<div>
+        <div style={{display:'flex',gap:9,flexWrap:'wrap',alignItems:'end',margin:'12px 0'}}>
+          <div style={{...styles.field,flex:'1 1 210px',margin:0}}><label style={styles.label}>Rechercher un élève</label><input style={styles.textInput} value={attendanceSearch} onChange={e=>{setAttendanceSearch(e.target.value);setAttendancePage(1);}} placeholder="Nom ou matricule"/></div>
+          <div style={{...styles.field,flex:'1 1 180px',margin:0}}><label style={styles.label}>Filtrer par présence</label><select style={styles.textInput} value={attendanceFilter} onChange={e=>{setAttendanceFilter(e.target.value);setAttendancePage(1);}}><option value="all">Tous les statuts</option><option value="present">Présents</option><option value="absent">Absents</option><option value="late">En retard</option><option value="excused">Absences justifiées</option></select></div>
+          <button type="button" style={styles.secondaryButton} onClick={printAttendanceReport}>Imprimer le registre filtré</button>
+        </div>
+        <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10}}>
+          <table style={{width:'100%',minWidth:760,borderCollapse:'collapse',fontSize:12}}>
+            <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['N°','Matricule','Nom complet','Statut de présence','Observation'].map(h=><th key={h} style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8'}}>{h}</th>)}</tr></thead>
+            <tbody>{attendancePageRows.map((st,index)=>{const value=marks[String(st.id)]||{status:'present',note:''};return <tr key={st.id}>
+              <td style={{padding:'7px 8px',borderBottom:'1px solid #edf1f6'}}>{(safeAttendancePage-1)*attendancePageSize+index+1}</td>
+              <td style={{padding:'7px 8px',borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{st.matricule||'—'}</td>
+              <td style={{padding:'7px 8px',borderBottom:'1px solid #edf1f6',fontWeight:650}}>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</td>
+              <td style={{padding:'7px 8px',borderBottom:'1px solid #edf1f6',minWidth:175}}><select aria-label={'Présence de '+[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')} style={{...styles.textInput,minHeight:38,padding:'6px 8px'}} value={value.status} onChange={e=>changeMark(st.id,'status',e.target.value)}><option value="present">Présent</option><option value="absent">Absent</option><option value="late">En retard</option><option value="excused">Absence justifiée</option></select></td>
+              <td style={{padding:'7px 8px',borderBottom:'1px solid #edf1f6',minWidth:190}}><input aria-label={'Observation pour '+[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')} style={{...styles.textInput,minHeight:38,padding:'6px 8px'}} value={value.note} onChange={e=>changeMark(st.id,'note',e.target.value)} placeholder="Motif ou précision"/></td>
+            </tr>;})}
+            {!attendancePageRows.length&&<tr><td colSpan="5" style={{padding:16,textAlign:'center'}}>Aucun élève ne correspond à cette recherche.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:10}}>
+          <small style={styles.planDescription}>{filteredAttendanceStudents.length} élève(s) · Page {safeAttendancePage}/{attendancePageCount} · 25 par page</small>
+          <div style={{display:'flex',gap:7}}><button type="button" style={styles.secondaryButton} disabled={safeAttendancePage<=1} onClick={()=>setAttendancePage(p=>Math.max(1,p-1))}>Précédent</button><button type="button" style={styles.secondaryButton} disabled={safeAttendancePage>=attendancePageCount} onClick={()=>setAttendancePage(p=>Math.min(attendancePageCount,p+1))}>Suivant</button></div>
+        </div>
+      </div>:<div style={styles.empty}>Aucun élève inscrit dans cette classe.</div>}
       {students.length>0&&!closureForDate(attendanceDate)&&<button type="button" style={styles.primaryButton} disabled={saving||!calendarLoaded} onClick={saveAttendance}>{saving?'Enregistrement...':'Enregistrer l’appel'}</button>}
     </>}
   </div>;
