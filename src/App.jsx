@@ -4235,9 +4235,16 @@ function PayrollWorkspace({ profile }) {
     const totalDeductions=selectedRows.reduce((sum,row)=>sum+Number(row.total_deductions||0),0);
     const totalNet=selectedRows.reduce((sum,row)=>sum+Number(row.net_pay||0),0);
     const searchLabel=payrollSearch.trim()?(' · Recherche : '+payrollSearch.trim()):'';
+    const printableRows=selectedRows.map((x,i)=>payrollColumns(x,i));
+    const totalRow=Array(21).fill('');
+    totalRow[1]='TOTAUX ('+selectedRows.length+' AGENT(S))';
+    totalRow[8]=money(totalGross);
+    totalRow[17]=money(totalDeductions);
+    totalRow[18]=money(totalNet);
+    printableRows.push(totalRow);
     printWorkspaceReport({schoolName:schoolIdentity.name,logoUrl:schoolIdentity.logo_url,title:'FICHE DE PAIE COLLECTIVE',
       subtitle:'Mois : '+new Date(month+'T00:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'})+' · '+selectedRows.length+' agent(s) · Montants en CDF'+searchLabel,
-      headers:payrollHeaders(),rows:selectedRows.map((x,i)=>payrollColumns(x,i)),
+      headers:payrollHeaders(),rows:printableRows,
       orientation:'landscape',signatureBlocks:['Le Comptable','Le Chef d’établissement']});
     setNotice('Impression préparée pour '+selectedRows.length+' agent(s). Totaux : brut '+money(totalGross)+' CDF, retenues '+money(totalDeductions)+' CDF, net '+money(totalNet)+' CDF.');
   }
