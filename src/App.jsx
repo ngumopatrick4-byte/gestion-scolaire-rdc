@@ -1900,7 +1900,9 @@ function printWorkspaceReport({schoolName='Établissement scolaire',logoUrl='',t
 
 
 function printVisibleWorkspaceReport({schoolName='Établissement scolaire',title='Rapport de travail'}) {
-  const source=document.querySelector('.adminContent');
+  const source=title==='Articles scolaires et ventes'
+    ? document.querySelector('.mrpen-article-sales-report')
+    : document.querySelector('.adminContent');
   if(!source){alert('Aucun rapport disponible dans cette rubrique.');return;}
   const clone=source.cloneNode(true);
   clone.querySelectorAll('details').forEach(el=>{el.open=true;});
@@ -4862,7 +4864,7 @@ function SchoolArticleSalesWorkspace({ profile }) {
   }
 
   const money=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' CDF';
-  return <section style={styles.panel}>
+  return <section className="mrpen-article-sales-report" style={styles.panel}>
     <div style={styles.panelTitle}><div><h2>Ventes des articles scolaires</h2><p>Journal commercial séparé de la caisse des frais scolaires.</p></div><button type="button" onClick={loadWorkspace} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
     <div style={{...styles.note,border:'1px solid #93c5fd',background:'#eff6ff',color:'#1e3a8a',fontWeight:700}}>CAISSE INDÉPENDANTE — Aucune vente, recette, dette ou quittance d’article n’est ajoutée aux frais scolaires. Les deux comptabilités restent séparées.</div>
     {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}><CheckCircle2 size={17}/>{notice}</p>}
