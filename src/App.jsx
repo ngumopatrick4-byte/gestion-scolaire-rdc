@@ -808,11 +808,11 @@ function GlobalZoomControl() {
 }
 
 async function checkSchoolEntitlement(schoolId) {
-  if (!supabase || !schoolId) return { allowed: false, reason: 'Établissement non identifié.' };
+  if (!supabase || !schoolId) return { allowed: false, reasonType: 'account', reason: 'Établissement non identifié.' };
   const { data: school, error: schoolError } = await supabase
     .from('schools').select('is_active').eq('school_uuid', schoolId).maybeSingle();
   if (schoolError || !school || school.is_active === false) {
-    return { allowed: false, reason: 'L’accès à votre établissement est suspendu ou indisponible. Contactez Mr-pen.' };
+    return { allowed: false, reasonType: 'administrative', reason: 'L’accès de votre établissement a été suspendu ou rendu indisponible par l’administration. Veuillez contacter Mr-pen.' };
   }
   const { data: subscription, error: subscriptionError } = await supabase
     .from('school_subscriptions')
@@ -822,28 +822,28 @@ async function checkSchoolEntitlement(schoolId) {
     .limit(1)
     .maybeSingle();
   if (subscriptionError || !subscription) {
-    return { allowed: false, reason: 'Aucun essai ou abonnement valide n’est enregistré pour votre établissement. Contactez Mr-pen.' };
+    return { allowed: false, reasonType: 'subscription', reason: 'Aucun essai ou abonnement valide n’est enregistré pour votre établissement. Choisissez un forfait et effectuez le réabonnement.' };
   }
   const now = Date.now();
   if (subscription.status === 'trial') {
     if (!subscription.trial_ends_at || new Date(subscription.trial_ends_at).getTime() <= now) {
-      return { allowed: false, reason: 'La période d’essai de votre établissement est terminée. Contactez Mr-pen pour renouveler l’accès.' };
+      return { allowed: false, reasonType: 'subscription', reason: 'La période d’essai gratuite de votre établissement est terminée. Choisissez un forfait et effectuez le réabonnement pour rétablir l’accès.' };
     }
     return { allowed: true };
   }
   if (subscription.status === 'active') {
     if (subscription.ends_at && new Date(subscription.ends_at).getTime() <= now) {
-      return { allowed: false, reason: 'L’abonnement de votre établissement a expiré. Contactez Mr-pen pour le renouveler.' };
+      return { allowed: false, reasonType: 'subscription', reason: 'L’abonnement de votre établissement a expiré. Choisissez un forfait et effectuez le réabonnement pour rétablir l’accès.' };
     }
     return { allowed: true };
   }
   if (subscription.status === 'suspended') {
-    return { allowed: false, reason: 'L’accès de votre établissement est suspendu par l’administration Mr-pen.' };
+    return { allowed: false, reasonType: 'subscription', reason: 'La période d’essai ou l’abonnement de votre établissement a été suspendu par l’administration Mr-pen. Contactez l’administration si vous souhaitez contester cette suspension.' };
   }
   if (subscription.status === 'expired') {
     return { allowed: false, reason: 'L’abonnement de votre établissement a expiré. Contactez Mr-pen pour le renouveler.' };
   }
-  return { allowed: false, reason: 'Aucun abonnement actif ou essai valide n’est disponible pour votre établissement.' };
+  return { allowed: false, reasonType: 'subscription', reason: 'Aucun forfait actif ou essai valide n’est disponible. Choisissez un forfait pour demander le réabonnement.' };
 }
 
 function App() {
@@ -855,6 +855,7 @@ function App() {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [workspaceSchoolId, setWorkspaceSchoolId] = useState(null);
+  const [schoolEntitlement, setSchoolEntitlement] = useState({ allowed: true });
 
   useEffect(() => {
     if (!user || !profile?.school_id || profile.role === 'super_admin') return undefined;
@@ -864,13 +865,7 @@ function App() {
       checking = true;
       try {
         const entitlement = await checkSchoolEntitlement(profile.school_id);
-        if (!entitlement.allowed) {
-          await supabase.auth.signOut();
-          setUser(null);
-          setProfile(null);
-          setWorkspaceSchoolId(null);
-          setMessage('Accès bloqué : ' + entitlement.reason);
-        }
+        setSchoolEntitlement(entitlement);
       } finally {
         checking = false;
       }
@@ -919,12 +914,9 @@ function App() {
         await supabase.auth.signOut();
         throw new Error('Votre compte est suspendu. Contactez l’administrateur de Gestion Scolaire RDC.');
       }
+      let entitlement = { allowed: true };
       if (userProfile.school_id) {
-        const entitlement = await checkSchoolEntitlement(userProfile.school_id);
-        if (!entitlement.allowed) {
-          await supabase.auth.signOut();
-          throw new Error(entitlement.reason);
-        }
+        entitlement = await checkSchoolEntitlement(userProfile.school_id);
       }
       if (userProfile.role !== 'super_admin' && !userProfile.school_id) {
         await supabase.auth.signOut();
@@ -935,6 +927,7 @@ function App() {
         throw new Error('Le profil Super administrateur doit être indépendant de toute école. Contactez Mr-pen.');
       }
       setWorkspaceSchoolId(null);
+      setSchoolEntitlement(entitlement);
       setUser(data.user);
       setProfile(userProfile);
       setMessage('');
@@ -951,11 +944,19 @@ function App() {
     setUser(null);
     setProfile(null);
     setWorkspaceSchoolId(null);
+    setSchoolEntitlement({ allowed: true });
     setLoginIdentifier('');
     setPassword('');
   }
 
   if (user && profile) {
+    if (profile.role !== 'super_admin' && profile.school_id && !schoolEntitlement.allowed) {
+      return <div className="mrpen-modern-surface"><ModernTheme /><GlobalZoomControl />
+        <SchoolDashboard profile={profile} onLogout={handleLogout} onSwitchSchool={setWorkspaceSchoolId}
+          restrictedAccess accessReason={schoolEntitlement.reason}
+          subscriptionOnly={schoolEntitlement.reasonType === 'subscription'} />
+      </div>;
+    }
     if (profile.role === 'super_admin') {
       return <div className="mrpen-modern-surface"><ModernTheme /><GlobalZoomControl /><AdminDashboard profile={profile} onLogout={handleLogout} /></div>;
     }
@@ -1673,6 +1674,12 @@ function TeacherDashboard({ profile, onLogout }) {
       </div></header>
       <div style={styles.adminContent}>
         <section className="mrpen-hero-banner mrpen-role-hero"><div className="mrpen-hero-school-mark">{schoolLogoUrl ? <img src={schoolLogoUrl} alt={`Logo de ${schoolName || 'l’établissement'}`}/> : <div className="mrpen-hero-logo-placeholder"><School size={34}/></div>}</div><div className="mrpen-hero-copy"><span className="mrpen-hero-eyebrow">ESPACE PROFESSIONNEL</span><h1>Bienvenue {fullName}</h1><strong className="mrpen-hero-school-name">{schoolName || 'Votre établissement'}</strong><p>{staff?.academic_grade || 'Enseignant'} · Votre espace pédagogique</p></div><div className="mrpen-hero-flag" aria-label="Drapeau de la RDC"><span>★</span></div></section>
+        {restrictedAccess && <section role="alert" style={{...styles.panel,border:'2px solid #f59e0b',background:'#fffbeb',marginBottom:16}}>
+          <div style={styles.panelTitle}><div><h2 style={{color:'#92400e'}}>Accès à l’établissement temporairement limité</h2>
+            <p style={{color:'#78350f',marginTop:8}}>{accessReason}</p>
+            <p style={{color:'#78350f',marginTop:8}}>Tous les comptes de cet établissement sont concernés. Les autres fonctions seront réactivées après validation du réabonnement par l’administration Mr-pen.</p>
+          </div></div>
+        </section>}
         {error && <p style={styles.error}>{error}</p>}
         <section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>Mon travail scolaire</h2><p>Consultation limitée à vos propres affectations et prestations.</p></div><button type="button" onClick={loadTeacherData} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
@@ -4364,7 +4371,7 @@ function PayrollWorkspace({ profile }) {
   </section>;
 }
 
-function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
+function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess = false, accessReason = '', subscriptionOnly = false }) {
   const [plans, setPlans] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
   const [payments, setPayments] = useState([]);
@@ -4378,11 +4385,11 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [activeSection, setActiveSection] = useState('menu');
+  const [activeSection, setActiveSection] = useState(restrictedAccess ? 'plans' : 'menu');
   const [planView, setPlanView] = useState('offers');
   const [schoolName, setSchoolName] = useState('');
   const [schoolLogoUrl, setSchoolLogoUrl] = useState('');
-  const canPay = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
+  const canPay = restrictedAccess || ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
   const canViewSchoolFinance = ['chef_etablissement', 'prefet_etudes', 'comptable', 'percepteur', 'promoteur', 'institution_account'].includes(profile.role);
   const canViewSubscription = ['chef_etablissement', 'comptable', 'percepteur'].includes(profile.role);
   const roleWorkspace = {
@@ -4428,6 +4435,9 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
     ...(canManageTeam ? [{ id: 'team', title: 'Gestion de l’équipe', description: 'Créer les comptes du personnel', icon: Users }] : [])
   ];
   const selectedPlan = plans.find(p => p.id === planId);
+  const visibleSchoolSections = restrictedAccess
+    ? [{ id: 'plans', title: 'Réabonnement', description: 'Choisir un forfait et rétablir l’accès de l’établissement', icon: CreditCard }]
+    : schoolSections;
   const currentSectionTitle = activeSection === 'menu'
     ? 'Tableau de bord'
     : (schoolSections.find(item => item.id === activeSection)?.title || 'Espace établissement');
@@ -4488,7 +4498,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
   const label = s => ({ pending:'En attente', trial:'Période d’essai', active:'Actif', expired:'Expiré', suspended:'Suspendu', cancelled:'Annulé', confirmed:'Confirmé', rejected:'Rejeté' }[s] || s);
   return (
     <main className="mrpen-workspace-layout" style={styles.adminPage}>
-      <WorkspaceSidebar profile={profile} sections={schoolSections} active={activeSection} onSelect={setActiveSection} label="NAVIGATION ÉCOLE" />
+      <WorkspaceSidebar profile={profile} sections={visibleSchoolSections} active={activeSection} onSelect={setActiveSection} label={restrictedAccess ? 'ACCÈS RESTREINT' : 'NAVIGATION ÉCOLE'} />
       <header style={styles.adminHeader}><div style={styles.headerInner}>
         <div style={styles.headerBrand}><div style={styles.smallLogo}><GraduationCap size={25} /></div><div><strong>Gestion Scolaire RDC</strong><span>Espace établissement · Mr-pen</span></div><EducationEmblem compact /></div>
         <UserProfileControl profile={profile} onLogout={onLogout} />
@@ -4510,6 +4520,42 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
         </section>
         {error && <p style={styles.error}>{error}</p>}
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
+        {restrictedAccess ? <>
+          <div style={styles.sectionToolbar}><span style={styles.sectionVisualIcon}><CreditCard size={27}/></span><strong>Réabonnement de l’établissement</strong></div>
+          {activeSection === 'plans' ? <>
+            <section style={styles.panel}>
+              <div className={styles.panelTitle}><div><h2>Choisir un forfait</h2><p>Le paiement sera soumis à vérification par l’administration Mr-pen.</p></div></div>
+              {loading ? <p style={styles.muted}>Chargement des forfaits...</p> : plans.length === 0 ? <div style={styles.empty}>Aucun forfait disponible actuellement. Contactez l’administration Mr-pen.</div> :
+                <div style={styles.planList}>{plans.map(p=><article key={p.id} onClick={()=>setPlanId(p.id)} style={{...styles.planCard,cursor:'pointer',border:planId===p.id?'2px solid #2563eb':'1px solid #e2e8f0'}}>
+                  <div style={styles.planTop}><h3>{p.name}</h3><span style={styles.duration}>{({1:'Mensuel',3:'Trimestriel',6:'Semestriel',12:'Annuel'})[p.duration_months] || p.duration_months+' mois'}</span></div>
+                  {p.description && <p style={styles.planDescription}>{p.description}</p>}
+                  <div style={styles.prices}><div><strong>{Number(p.price_cdf).toLocaleString('fr-FR')} CDF</strong><span>Francs congolais</span></div><div><strong>{Number(p.price_usd).toLocaleString('en-US')} USD</strong><span>Dollars américains</span></div></div>
+                  <strong style={{fontSize:13,color:planId===p.id?'#1d4ed8':'#64748b'}}>{planId===p.id?'Forfait sélectionné ✓':'Sélectionner'}</strong>
+                </article>)}</div>}
+            </section>
+            <section style={styles.panel}>
+              <div style={styles.panelTitle}><div><h2>Déclarer le paiement de réabonnement</h2><p>Effectuez le transfert puis transmettez le code de transaction. L’accès sera rétabli après confirmation du paiement.</p></div></div>
+              <form onSubmit={submitPayment}>
+                <div style={styles.formGrid}>
+                  <div style={styles.field}><label style={styles.label}>Devise</label><select style={styles.textInput} value={currency} onChange={e=>setCurrency(e.target.value)}><option value="CDF">Franc congolais (CDF)</option><option value="USD">Dollar américain (USD)</option></select></div>
+                  <div style={styles.field}><label style={styles.label}>Réseau de paiement</label><select style={styles.textInput} value={method} onChange={e=>setMethod(e.target.value)}><option value="mpesa">M-Pesa</option><option value="airtel_money">Airtel Money</option></select></div>
+                  <div style={{...styles.field,gridColumn:'1 / -1',padding:14,border:'1px solid #bfdbfe',borderRadius:10,background:'#eff6ff'}}>
+                    <strong>Destinataire du versement</strong><p style={{margin:'8px 0 4px'}}>Nom : <strong>Patrick NGUMO EPENDO</strong></p>
+                    <p style={{margin:'4px 0'}}>Numéro {method==='mpesa'?'M-Pesa':'Airtel Money'} : <strong>{method==='mpesa'?'+243 820 666 191':'+243 975 402 532'}</strong></p>
+                  </div>
+                  <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Code de transaction</label><input style={styles.textInput} value={reference} onChange={e=>setReference(e.target.value)} placeholder="Code reçu après le transfert" required /></div>
+                </div>
+                {selectedPlan && <p style={styles.note}>Montant : <strong>{Number(currency==='CDF'?selectedPlan.price_cdf:selectedPlan.price_usd).toLocaleString(currency==='CDF'?'fr-FR':'en-US')} {currency}</strong> — forfait {selectedPlan.name}.</p>}
+                <button type="submit" disabled={saving || loading || !selectedPlan} style={styles.primaryButton}>{saving?<LoaderCircle size={18}/>:<CreditCard size={18}/>} {saving?'Transmission...':'Envoyer la demande de réabonnement'}</button>
+              </form>
+            </section>
+          </> : null}
+          <section style={styles.panel}>
+            <div className={styles.panelTitle}><div><h2>Suivi du réabonnement</h2><p>État des paiements transmis.</p></div><button onClick={loadData} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+            {loading ? <p style={styles.muted}>Chargement...</p> : payments.length===0 ? <div style={styles.empty}>Aucun paiement transmis.</div> :
+              <div style={styles.planList}>{payments.map(p=><article key={p.id} style={styles.planCard}><div style={styles.planTop}><h3>{Number(p.amount).toLocaleString('fr-FR')} {p.currency}</h3><span style={p.status==='confirmed'?styles.activeBadge:p.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{label(p.status)}</span></div><p style={styles.planDescription}>Mode : {p.payment_method} · Référence : {p.transaction_reference || 'Non fournie'}</p><p style={styles.planDescription}>Date : {new Date(p.created_at).toLocaleString('fr-FR')}</p></article>)}</div>}
+          </section>
+        </> : <>
         {activeSection === 'menu' ? <>{profile.role === 'chef_etablissement' && <ChefEstablishmentDashboard profile={profile} />}{['directeur_etudes','prefet_etudes','enseignant','charge_discipline','secretaire'].includes(profile.role) && <RoleHomeDashboard profile={profile} />}{['comptable','percepteur','promoteur','institution_account'].includes(profile.role) && <PromoterOverviewWorkspace profile={profile} onNavigate={setActiveSection} />}<section style={styles.panel}>
           <div style={styles.panelTitle}><div><h2>{roleWorkspace.title}</h2><p>{roleWorkspace.description}</p></div></div>
           {schoolSections.length === 0 ? <div style={styles.empty}>Aucune rubrique n’est encore activée pour votre fonction. Les accès seront ajoutés selon les responsabilités définies par la direction. Vous ne pouvez pas consulter les fonctions financières ou administratives réservées aux autres rôles.</div> : null}
@@ -4587,6 +4633,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool }) {
         {activeSection === 'school_finance' && canViewSchoolFinance && <SchoolFinanceWorkspace profile={profile} />}
         {activeSection === 'payroll' && canViewPayroll && <PayrollWorkspace profile={profile} />}
         {activeSection === 'school_settings' && canManageTeam && <SchoolTypeSettings profile={profile} />}
+        </>}
         </>}
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
       </div>
