@@ -1907,8 +1907,9 @@ function printWorkspaceReport({schoolName='Établissement scolaire',logoUrl='',t
 
 function printVisibleWorkspaceReport({schoolName='Établissement scolaire',title='Rapport de travail',signatureBlocks=['Le responsable de la rubrique','Le Chef d’établissement'],sourceSelector=null}) {
   // Règle globale : impression isolée, identité de l’établissement et zones de visa.
-  const source=(sourceSelector?document.querySelector(sourceSelector):null)||document.querySelector('[data-print-report]')||document.querySelector('.adminContent');
-  if(!source){alert('Aucun rapport disponible dans cette rubrique.');return;}
+  const source=sourceSelector?document.querySelector(sourceSelector):(document.querySelector('[data-print-report]')||document.querySelector('.adminContent'));
+  // Si une cible précise est demandée, ne jamais imprimer toute l'application en solution de secours.
+  if(!source){alert(sourceSelector?'La zone précise du rapport est introuvable. Actualisez la page puis réessayez.':'Aucun rapport disponible dans cette rubrique.');return;}
   const logo=source.querySelector('[data-school-logo] img, .mrpen-hero-school-mark img, .school-logo img')||document.querySelector('[data-school-logo] img, .mrpen-hero-school-mark img, .school-logo img');
   const logoUrl=logo?.currentSrc||logo?.src||'';
   const clone=source.cloneNode(true);
@@ -4876,7 +4877,7 @@ function SchoolArticleSalesWorkspace({ profile }) {
   }
 
   const money=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' CDF';
-  return <section className="mrpen-article-sales-report" style={styles.panel}>
+  return <section className="mrpen-article-sales-report" data-print-report="school-article-sales" style={styles.panel}>
     <div style={styles.panelTitle}><div><h2>Ventes des articles scolaires</h2><p>Journal commercial séparé de la caisse des frais scolaires.</p></div><button type="button" onClick={loadWorkspace} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
     <div style={{...styles.note,border:'1px solid #93c5fd',background:'#eff6ff',color:'#1e3a8a',fontWeight:700}}>CAISSE INDÉPENDANTE — Aucune vente, recette, dette ou quittance d’article n’est ajoutée aux frais scolaires. Les deux comptabilités restent séparées.</div>
     {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}><CheckCircle2 size={17}/>{notice}</p>}
