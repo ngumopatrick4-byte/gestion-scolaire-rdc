@@ -841,7 +841,7 @@ async function checkSchoolEntitlement(schoolId) {
     return { allowed: false, reasonType: 'subscription', reason: 'La période d’essai ou l’abonnement de votre établissement a été suspendu par l’administration Mr-pen. Contactez l’administration si vous souhaitez contester cette suspension.' };
   }
   if (subscription.status === 'expired') {
-    return { allowed: false, reason: 'L’abonnement de votre établissement a expiré. Contactez Mr-pen pour le renouveler.' };
+    return { allowed: false, reasonType: 'subscription', reason: 'L’abonnement de votre établissement a expiré. Choisissez un forfait et effectuez le réabonnement pour rétablir l’accès.' };
   }
   return { allowed: false, reasonType: 'subscription', reason: 'Aucun forfait actif ou essai valide n’est disponible. Choisissez un forfait pour demander le réabonnement.' };
 }
