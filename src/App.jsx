@@ -2283,13 +2283,14 @@ function ParentDashboard({ profile, onLogout }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [parentNavActive, setParentNavActive] = useState('children');
+  const [parentNavActive, setParentNavActive] = useState('dashboard');
   const navigateParent = id => {
     setParentNavActive(id);
-    const target = document.getElementById(id === 'children' ? 'parent-children' : 'parent-convocations');
-    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const targets = { dashboard: 'parent-dashboard', children: 'parent-children', convocations: 'parent-convocations' };
+    document.getElementById(targets[id] || 'parent-dashboard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   const parentSections = [
+    { id: 'dashboard', title: 'Tableau de bord', icon: LayoutGrid },
     { id: 'children', title: 'Mes enfants', icon: Users },
     { id: 'convocations', title: 'Convocations', icon: Bell }
   ];
@@ -2386,7 +2387,7 @@ function ParentDashboard({ profile, onLogout }) {
 
   return (
     <main className="mrpen-workspace-layout" style={styles.adminPage}>
-      <WorkspaceSidebar profile={profile} sections={parentSections} active={parentNavActive} onSelect={navigateParent} label="ESPACE FAMILLE" homeId="children" homeTitle="Suivi de mes enfants" />
+      <WorkspaceSidebar profile={profile} sections={parentSections} active={parentNavActive} onSelect={navigateParent} label="ESPACE FAMILLE" homeId="dashboard" homeTitle="Tableau de bord familial" />
       <header style={styles.adminHeader}>
         <div style={styles.headerInner}>
           <div className="headerBrand" style={styles.headerBrand}>
@@ -2413,7 +2414,7 @@ function ParentDashboard({ profile, onLogout }) {
           </div>
           <button type="button" onClick={()=>document.getElementById('parent-convocations')?.scrollIntoView({behavior:'smooth',block:'start'})} style={{marginTop:13,width:'100%',minHeight:42,border:0,borderRadius:9,background:'#9f1239',color:'#fff',fontWeight:800,cursor:'pointer'}}>Voir la convocation maintenant →</button>
         </section>}
-        <section aria-label="Aperçu de la situation familiale" style={{...styles.panel,marginBottom:18}}>
+        <section id="parent-dashboard" aria-label="Aperçu de la situation familiale" style={{...styles.panel,marginBottom:18}}>
           <div style={styles.panelTitle}>
             <div><h2>Vue d’ensemble familiale</h2><p>Résumé des informations disponibles pour les enfants rattachés à votre compte.</p></div>
             <span style={styles.duration}>Actualisé à l’ouverture</span>
