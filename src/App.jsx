@@ -4229,10 +4229,17 @@ function PayrollWorkspace({ profile }) {
   function payrollHeaders(){return ['N°','Nom et post-nom','QUAL','FONCTION','H/MOIS','TAUX','SALAIRE','PRIME','TOT','AVANCE','EN CH','FRAIS SCOL.','MUTUALITÉ','FÊTE','AB','IPR','AUTRES','TOT/RET','NET À PAYER','SIGN.','OBS.'];}
   function printPayroll(){
     if(!preview.length){setError('Calculez la paie avant impression.');return;}
+    if(!filteredPayrollPreview.length){setError('Aucun agent ne correspond à la recherche pour l’impression.');return;}
+    const selectedRows=filteredPayrollPreview;
+    const totalGross=selectedRows.reduce((sum,row)=>sum+Number(row.gross||0),0);
+    const totalDeductions=selectedRows.reduce((sum,row)=>sum+Number(row.total_deductions||0),0);
+    const totalNet=selectedRows.reduce((sum,row)=>sum+Number(row.net_pay||0),0);
+    const searchLabel=payrollSearch.trim()?(' · Recherche : '+payrollSearch.trim()):'';
     printWorkspaceReport({schoolName:schoolIdentity.name,logoUrl:schoolIdentity.logo_url,title:'FICHE DE PAIE COLLECTIVE',
-      subtitle:'Mois : '+new Date(month+'T00:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'})+' · Montants en CDF',
-      headers:payrollHeaders(),rows:preview.map((x,i)=>payrollColumns(x,i)),
+      subtitle:'Mois : '+new Date(month+'T00:00:00').toLocaleDateString('fr-FR',{month:'long',year:'numeric'})+' · '+selectedRows.length+' agent(s) · Montants en CDF'+searchLabel,
+      headers:payrollHeaders(),rows:selectedRows.map((x,i)=>payrollColumns(x,i)),
       orientation:'landscape',signatureBlocks:['Le Comptable','Le Chef d’établissement']});
+    setNotice('Impression préparée pour '+selectedRows.length+' agent(s). Totaux : brut '+money(totalGross)+' CDF, retenues '+money(totalDeductions)+' CDF, net '+money(totalNet)+' CDF.');
   }
   function printIndividualPayroll(row){
     const index=preview.findIndex(x=>String(x.staff_id)===String(row.staff_id));
