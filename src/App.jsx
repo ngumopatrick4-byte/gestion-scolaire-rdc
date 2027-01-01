@@ -1913,7 +1913,7 @@ function printVisibleWorkspaceReport({schoolName='Établissement scolaire',title
   const logoUrl=logo?.currentSrc||logo?.src||'';
   const clone=source.cloneNode(true);
   clone.querySelectorAll('details').forEach(el=>{el.open=true;});
-  clone.querySelectorAll('button,input,select,textarea,form,[role="button"],[data-print-exclude],.no-print,.sectionToolbar,.adminHeader,.logoutButton,.sidebar,.bottomNav,.appNav').forEach(el=>el.remove());
+  clone.querySelectorAll('button,input,select,textarea,form,[role="button"],[data-print-exclude],.no-print,.sectionToolbar,.adminHeader,.logoutButton,.sidebar,.bottomNav,.appNav,.mrpen-hero-banner,.mrpen-hero-copy,.mrpen-hero-flag,.mrpen-hero-school-mark,.footer,.mrpen-sidebar-footer').forEach(el=>el.remove());
   clone.querySelectorAll('[aria-hidden="true"]').forEach(el=>el.remove());
   const popup=window.open('','_blank');
   if(!popup){alert('Autorisez les fenêtres contextuelles pour imprimer le rapport.');return;}
