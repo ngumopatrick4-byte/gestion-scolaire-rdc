@@ -542,6 +542,11 @@ function UserProfileControl({ profile, onLogout }) {
   const [photoUrl, setPhotoUrl] = useState('');
   const [uploading, setUploading] = useState(false);
   const [photoMessage, setPhotoMessage] = useState('');
+  const [profileName, setProfileName] = useState(profile?.full_name || '');
+  const [profilePhone, setProfilePhone] = useState(profile?.phone || '');
+  const [newPassword, setNewPassword] = useState('');
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMessage, setProfileMessage] = useState('');
   const fileInput = useRef(null);
   const roleLabels = {
     super_admin:'Super administrateur', chef_etablissement:'Chef d’établissement',
@@ -552,6 +557,31 @@ function UserProfileControl({ profile, onLogout }) {
   };
   const fullName = profile?.full_name || profile?.email || 'Utilisateur';
   const initials = fullName.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]?.toUpperCase()).join('') || 'U';
+
+  useEffect(() => {
+    setProfileName(profile?.full_name || '');
+    setProfilePhone(profile?.phone || '');
+  }, [profile?.full_name, profile?.phone]);
+
+  async function saveParentProfile(event) {
+    event.preventDefault();
+    setProfileSaving(true); setProfileMessage('');
+    try {
+      const updates = { full_name: profileName.trim(), phone: profilePhone.trim() || null };
+      if (!updates.full_name) throw new Error('Le nom complet est obligatoire.');
+      const { error: profileError } = await supabase.from('Profiles').update(updates).eq('id', profile.id);
+      if (profileError) throw profileError;
+      if (newPassword.trim()) {
+        if (newPassword.trim().length < 8) throw new Error('Le mot de passe doit contenir au moins 8 caractères.');
+        const { error: passwordError } = await supabase.auth.updateUser({ password: newPassword.trim() });
+        if (passwordError) throw passwordError;
+      }
+      setNewPassword('');
+      setProfileMessage('Profil mis à jour. Rechargez la page pour actualiser le nom affiché partout.');
+    } catch (error) {
+      setProfileMessage(error?.message || 'Mise à jour impossible.');
+    } finally { setProfileSaving(false); }
+  }
 
   useEffect(() => {
     const openProfileFromParentMenu = () => setOpen(true);
@@ -647,6 +677,17 @@ function UserProfileControl({ profile, onLogout }) {
         {uploading?'Envoi de la photo...':'📷  Changer ma photo'}
       </button>
       {photoMessage&&<p role="status" style={{fontSize:11,lineHeight:1.4,margin:'8px 4px',color:photoMessage.startsWith('Photo')?'#087a4a':'#b42318'}}>{photoMessage}</p>}
+      {profile?.role === 'parent' && <form onSubmit={saveParentProfile} style={{display:'grid',gap:7,padding:'10px 4px',borderTop:'1px solid #e8eef5',marginTop:8}}>
+        <strong style={{fontSize:12}}>Informations personnelles</strong>
+        <label style={{fontSize:11,fontWeight:700}}>Nom complet</label>
+        <input value={profileName} onChange={e=>setProfileName(e.target.value)} required style={{width:'100%',boxSizing:'border-box',padding:8,border:'1px solid #cbd8e8',borderRadius:7}}/>
+        <label style={{fontSize:11,fontWeight:700}}>Téléphone</label>
+        <input type="tel" value={profilePhone} onChange={e=>setProfilePhone(e.target.value)} style={{width:'100%',boxSizing:'border-box',padding:8,border:'1px solid #cbd8e8',borderRadius:7}}/>
+        <label style={{fontSize:11,fontWeight:700}}>Nouveau mot de passe (facultatif)</label>
+        <input type="password" minLength={8} value={newPassword} onChange={e=>setNewPassword(e.target.value)} placeholder="8 caractères minimum" style={{width:'100%',boxSizing:'border-box',padding:8,border:'1px solid #cbd8e8',borderRadius:7}}/>
+        {profileMessage&&<small role="status" style={{color:profileMessage.startsWith('Profil')?'#087a4a':'#b42318'}}>{profileMessage}</small>}
+        <button type="submit" disabled={profileSaving} style={{width:'100%',border:0,borderRadius:8,padding:9,background:'#123b70',color:'#fff',fontWeight:700}}>{profileSaving?'Enregistrement...':'Enregistrer mon profil'}</button>
+      </form>}
       <button type="button" onClick={onLogout} style={{width:'100%',textAlign:'left',border:0,borderRadius:9,padding:'10px',marginTop:5,background:'#fff',color:'#b42318',fontWeight:700,cursor:'pointer'}}>↪ Déconnexion</button>
     </div>}
   </div>;
