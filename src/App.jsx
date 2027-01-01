@@ -2329,7 +2329,8 @@ function ParentDashboard({ profile, onLogout }) {
       const { data: links, error: linksError } = await supabase
         .from('student_guardians')
         .select('student_id, relationship, school_uuid')
-        .eq('profile_id', profile.id);
+        .eq('profile_id', profile.id)
+        .eq('school_uuid', profile.school_id);
       if (!active) return;
       if (linksError) {
         setError('Chargement des enfants impossible : ' + linksError.message);
@@ -2341,6 +2342,7 @@ function ParentDashboard({ profile, onLogout }) {
         const { data: students, error: studentsError } = await supabase
           .from('students')
           .select('id, matricule, nom, post_nom, prenom, sexe, annee_scolaire, classe_id')
+          .eq('school_uuid', profile.school_id)
           .in('id', ids)
           .order('nom');
         if (!active) return;
@@ -2478,6 +2480,44 @@ function ParentDashboard({ profile, onLogout }) {
             </div> : <div style={styles.empty}>Aucun frais scolaire n’est encore disponible pour vos enfants.</div>}
           </div>
           <p style={{...styles.muted,fontSize:11,marginTop:10}}>Les montants affichés concernent uniquement les frais et paiements chargés dans les dossiers rattachés. Seuls les paiements confirmés sont comptabilisés.</p>
+          <div style={{marginTop:20}}>
+            <h3 style={{fontSize:15,color:'#123b70',margin:'0 0 10px'}}>Accès rapide à tous les services</h3>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(155px,1fr))',gap:10}}>
+              {[
+                {id:'children',title:'Dossiers de mes enfants',Icon:Users,desc:'Identité et classe'},
+                {id:'results',title:'Résultats scolaires',Icon:BookOpen,desc:'Notes publiées et bulletins'},
+                {id:'attendance',title:'Présences et absences',Icon:ClipboardList,desc:'Suivi de fréquentation'},
+                {id:'finances',title:'Frais scolaires',Icon:Wallet,desc:'Paiements et soldes'},
+                {id:'documents',title:'Bulletins et documents',Icon:BookOpen,desc:'Documents disponibles'},
+                {id:'calendar',title:'Calendrier scolaire',Icon:CalendarDays,desc:'Dates et événements'},
+                {id:'convocations',title:'Convocations',Icon:Bell,desc:'Rendez-vous avec la direction'},
+                {id:'communication',title:'Écrire à la direction',Icon:Mail,desc:'Messagerie confidentielle'}
+              ].map(item=><button key={item.id} type="button" onClick={()=>navigateParent(item.id)} style={{...styles.planCard,margin:0,minHeight:104,textAlign:'left',cursor:'pointer',display:'flex',flexDirection:'column',alignItems:'flex-start',gap:7}}>
+                <span style={{width:34,height:34,borderRadius:9,background:'#eaf2fb',color:'#174f88',display:'grid',placeItems:'center'}}><item.Icon size={19}/></span>
+                <strong style={{fontSize:13,color:'#123b70'}}>{item.title}</strong>
+                <span style={{fontSize:11,color:'#64748b'}}>{item.desc}</span>
+              </button>)}
+            </div>
+          </div>
+          <div style={{marginTop:20}}>
+            <h3 style={{fontSize:15,color:'#123b70',margin:'0 0 10px'}}>Aperçu individuel des enfants</h3>
+            {children.length ? <div style={styles.planList}>{children.map(child=>{
+              const childMarks=marksByStudent[child.id]||[];
+              const childFees=feesByStudent[child.id]||[];
+              const childPayments=paymentsByStudent[child.id]||[];
+              const due=childFees.reduce((sum,row)=>sum+Number(row.amount_due||0),0);
+              const paid=childPayments.reduce((sum,row)=>sum+Number(row.amount_paid||0),0);
+              const pending=parentConvocations.filter(row=>String(row.student_id)===String(child.id)&&!convocationAcks[row.id]?.confirmed_at).length;
+              return <article key={child.id} style={{...styles.planCard,margin:0}}>
+                <div style={styles.planTop}><strong style={{color:'#123b70'}}>{childName(child)||'Élève'}</strong><span style={styles.duration}>{child.matricule||'Matricule non attribué'}</span></div>
+                <p style={styles.planDescription}>Résultats publiés : <strong>{childMarks.length}</strong></p>
+                <p style={styles.planDescription}>Frais enregistrés : <strong>{due.toLocaleString('fr-FR')} CDF</strong></p>
+                <p style={styles.planDescription}>Versements confirmés : <strong>{paid.toLocaleString('fr-FR')} CDF</strong></p>
+                <p style={styles.planDescription}>Convocations à lire : <strong style={{color:pending?'#be123c':'#087a4a'}}>{pending}</strong></p>
+                <button type="button" onClick={()=>{setSelectedChildId(child.id);setParentRequestedTab('overview');setParentNavActive('children');document.getElementById('parent-children')?.scrollIntoView({behavior:'smooth',block:'start'});}} style={{...styles.secondaryButton,marginTop:8}}>Ouvrir le dossier de l’enfant →</button>
+              </article>;
+            })}</div> : <div style={styles.empty}>Les aperçus individuels apparaîtront dès qu’un enfant sera rattaché à votre compte.</div>}
+          </div>
         </section>
         <section id="parent-children" style={styles.panel}>
           <div style={styles.panelTitle}>
