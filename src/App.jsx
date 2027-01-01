@@ -635,7 +635,7 @@ function GlobalZoomControl() {
   const [zoom, setZoom] = useState(() => {
     try {
       const saved = Number(window.localStorage.getItem('mrpen-platform-zoom'));
-      return Number.isFinite(saved) && saved >= 80 && saved <= 130 ? saved : 100;
+      return Number.isFinite(saved) && saved >= 50 && saved <= 150 ? saved : 100;
     } catch { return 100; }
   });
 
@@ -645,7 +645,7 @@ function GlobalZoomControl() {
     return () => { document.documentElement.style.zoom = ''; };
   }, [zoom]);
 
-  const changeZoom = amount => setZoom(current => Math.max(80, Math.min(130, current + amount)));
+  const changeZoom = amount => setZoom(current => Math.max(50, Math.min(150, current + amount)));
   const buttonStyle = {
     width:34, height:34, border:'1px solid #cbd8e8', borderRadius:9,
     background:'#fff', color:'#123b70', display:'grid', placeItems:'center',
@@ -658,11 +658,11 @@ function GlobalZoomControl() {
     background:'#fff', border:'1px solid #d7e2ef',
     boxShadow:'0 4px 16px rgba(15,40,80,.16)', color:'#123b70'
   }}>
-    <button type="button" aria-label="Réduire le zoom" title="Réduire" disabled={zoom<=80}
-      onClick={()=>changeZoom(-10)} style={{...buttonStyle,opacity:zoom<=80?.45:1}}><ZoomOut size={17}/></button>
+    <button type="button" aria-label="Réduire le zoom" title="Réduire" disabled={zoom<=50}
+      onClick={()=>changeZoom(-10)} style={{...buttonStyle,opacity:zoom<=50?.45:1}}><ZoomOut size={17}/></button>
     <span aria-live="polite" style={{minWidth:43,textAlign:'center',fontSize:12,fontWeight:800}}>{zoom}%</span>
-    <button type="button" aria-label="Agrandir le zoom" title="Agrandir" disabled={zoom>=130}
-      onClick={()=>changeZoom(10)} style={{...buttonStyle,opacity:zoom>=130?.45:1}}><ZoomIn size={17}/></button>
+    <button type="button" aria-label="Agrandir le zoom" title="Agrandir" disabled={zoom>=150}
+      onClick={()=>changeZoom(10)} style={{...buttonStyle,opacity:zoom>=150?.45:1}}><ZoomIn size={17}/></button>
     <button type="button" aria-label="Réinitialiser le zoom à 100 %" title="Réinitialiser à 100 %"
       onClick={()=>setZoom(100)} style={{...buttonStyle,width:31,height:34}}><RotateCcw size={15}/></button>
   </div>;
