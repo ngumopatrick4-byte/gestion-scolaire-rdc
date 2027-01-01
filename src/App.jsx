@@ -1900,18 +1900,17 @@ function printWorkspaceReport({schoolName='Établissement scolaire',logoUrl='',t
 
 
 function printVisibleWorkspaceReport({schoolName='Établissement scolaire',title='Rapport de travail'}) {
-  const source=title==='Articles scolaires et ventes'
-    ? document.querySelector('.mrpen-article-sales-report')
-    : document.querySelector('.adminContent');
+  // Règle globale : tous les espaces utilisent la même impression isolée du contenu actif.
+  const source=document.querySelector('[data-print-report]')||document.querySelector('.adminContent');
   if(!source){alert('Aucun rapport disponible dans cette rubrique.');return;}
   const clone=source.cloneNode(true);
   clone.querySelectorAll('details').forEach(el=>{el.open=true;});
-  clone.querySelectorAll('button,input,select,textarea,form,[role="button"]').forEach(el=>el.remove());
-  clone.querySelectorAll('[aria-hidden="true"],.logoutButton').forEach(el=>el.remove());
+  clone.querySelectorAll('button,input,select,textarea,form,[role="button"],[data-print-exclude],.no-print,.sectionToolbar,.adminHeader,.logoutButton,.sidebar,.bottomNav,.appNav').forEach(el=>el.remove());
+  clone.querySelectorAll('[aria-hidden="true"]').forEach(el=>el.remove());
   const popup=window.open('','_blank');
   if(!popup){alert('Autorisez les fenêtres contextuelles pour imprimer le rapport.');return;}
   const safe=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-  popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>'+safe(title)+'</title><style>@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;color:#172b4d;font-size:11px}h1{font-size:20px;text-align:center;margin:0 0 12px}h2,h3{color:#123b70}p{line-height:1.45}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #94a3b8;padding:6px;text-align:left}th{background:#eaf1fb}article,section,details{break-inside:auto;margin-bottom:12px}details>summary{font-weight:bold;margin:10px 0;color:#123b70}.adminHeader,.logoutButton{display:none!important}.adminContent{max-width:none!important;padding:0!important}.panel,.planCard{box-shadow:none!important;break-inside:avoid}@media print{button,form{display:none!important}}</style></head><body><h1>'+safe(schoolName)+' — '+safe(title)+'</h1><div>'+clone.innerHTML+'</div><script>window.onload=function(){window.focus();window.print();};</script></body></html>');
+  popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+safe(title)+'</title><style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172b4d;font-size:11px;margin:0;line-height:1.45}h1{font-size:20px;text-align:center;margin:0 0 16px}h2,h3{color:#123b70;break-after:avoid}p{line-height:1.45}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #94a3b8;padding:6px;text-align:left;overflow-wrap:anywhere}th{background:#eaf1fb}article,section,details{break-inside:auto;margin-bottom:12px}details>summary{font-weight:bold;margin:10px 0;color:#123b70}.adminContent{width:100%!important;max-width:none!important;margin:0!important;padding:0!important}.panel,.planCard{box-shadow:none!important;max-width:none!important;break-inside:avoid}img{max-width:100%;height:auto}@media print{button,form,input,select,textarea,[data-print-exclude],.no-print{display:none!important}body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body><h1>'+safe(schoolName)+' — '+safe(title)+'</h1><main>'+clone.innerHTML+'</main><script>window.onload=function(){window.focus();window.print();};</script></body></html>');
   popup.document.close();
 }
 
