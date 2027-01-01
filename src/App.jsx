@@ -1887,8 +1887,14 @@ function AssessmentWorkspace({ profile }) {
 
 
 
+function getActiveSchoolPrintLogo() {
+  const logo=document.querySelector('[data-school-logo] img, .mrpen-hero-school-mark img, .school-logo img');
+  return logo?.currentSrc||logo?.src||'';
+}
+
 function printWorkspaceReport({schoolName='Établissement scolaire',logoUrl='',title='Rapport d’activité',subtitle='',headers=[],rows=[],orientation='portrait',signatureBlocks=['Le responsable','Le Chef d’établissement']}) {
   const esc=value=>String(value??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  logoUrl=logoUrl||getActiveSchoolPrintLogo();
   const popup=window.open('','_blank');
   if(!popup){alert('Autorisez les fenêtres contextuelles pour imprimer le rapport.');return;}
   const head=headers.map(x=>'<th>'+esc(x)+'</th>').join('');
@@ -1900,9 +1906,11 @@ function printWorkspaceReport({schoolName='Établissement scolaire',logoUrl='',t
 
 
 function printVisibleWorkspaceReport({schoolName='Établissement scolaire',title='Rapport de travail'}) {
-  // Règle globale : tous les espaces utilisent la même impression isolée du contenu actif.
+  // Règle globale : impression isolée, identité de l’établissement et zones de visa.
   const source=document.querySelector('[data-print-report]')||document.querySelector('.adminContent');
   if(!source){alert('Aucun rapport disponible dans cette rubrique.');return;}
+  const logo=source.querySelector('[data-school-logo] img, .mrpen-hero-school-mark img, .school-logo img')||document.querySelector('[data-school-logo] img, .mrpen-hero-school-mark img, .school-logo img');
+  const logoUrl=logo?.currentSrc||logo?.src||'';
   const clone=source.cloneNode(true);
   clone.querySelectorAll('details').forEach(el=>{el.open=true;});
   clone.querySelectorAll('button,input,select,textarea,form,[role="button"],[data-print-exclude],.no-print,.sectionToolbar,.adminHeader,.logoutButton,.sidebar,.bottomNav,.appNav').forEach(el=>el.remove());
@@ -1910,7 +1918,8 @@ function printVisibleWorkspaceReport({schoolName='Établissement scolaire',title
   const popup=window.open('','_blank');
   if(!popup){alert('Autorisez les fenêtres contextuelles pour imprimer le rapport.');return;}
   const safe=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-  popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+safe(title)+'</title><style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172b4d;font-size:11px;margin:0;line-height:1.45}h1{font-size:20px;text-align:center;margin:0 0 16px}h2,h3{color:#123b70;break-after:avoid}p{line-height:1.45}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #94a3b8;padding:6px;text-align:left;overflow-wrap:anywhere}th{background:#eaf1fb}article,section,details{break-inside:auto;margin-bottom:12px}details>summary{font-weight:bold;margin:10px 0;color:#123b70}.adminContent{width:100%!important;max-width:none!important;margin:0!important;padding:0!important}.panel,.planCard{box-shadow:none!important;max-width:none!important;break-inside:avoid}img{max-width:100%;height:auto}@media print{button,form,input,select,textarea,[data-print-exclude],.no-print{display:none!important}body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body><h1>'+safe(schoolName)+' — '+safe(title)+'</h1><main>'+clone.innerHTML+'</main><script>window.onload=function(){window.focus();window.print();};</script></body></html>');
+  const logoMarkup=logoUrl?'<img src="'+safe(logoUrl)+'" alt="Logo de l’établissement" style="width:62px;height:62px;object-fit:contain">':'';
+  popup.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+safe(title)+'</title><style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172b4d;font-size:11px;margin:0;line-height:1.45}.document-head{display:flex;align-items:center;justify-content:center;gap:14px;border-bottom:2px solid #234b78;padding-bottom:10px;margin-bottom:14px}.document-head h1{font-size:19px;text-align:left;margin:0}.document-title{font-size:16px;text-align:center;margin:12px 0 18px;color:#123b70}h2,h3{color:#123b70;break-after:avoid}p{line-height:1.45}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #94a3b8;padding:6px;text-align:left;overflow-wrap:anywhere}th{background:#eaf1fb}thead{display:table-header-group}tr{break-inside:avoid}article,section,details{break-inside:auto;margin-bottom:12px}details>summary{font-weight:bold;margin:10px 0;color:#123b70}.adminContent{width:100%!important;max-width:none!important;margin:0!important;padding:0!important}.panel,.planCard{box-shadow:none!important;max-width:none!important}img{max-width:100%;height:auto}.document-signatures{display:flex;justify-content:space-around;gap:24px;margin-top:42px;break-inside:avoid;text-align:center}.document-signatures>div{flex:1;min-width:0}.signature-space{height:48px;border-bottom:1px solid #64748b;margin:0 8px 5px}@media print{button,form,input,select,textarea,[data-print-exclude],.no-print{display:none!important}body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body><header class="document-head">'+logoMarkup+'<h1>'+safe(schoolName)+'</h1></header><h2 class="document-title">'+safe(title)+'</h2><main>'+clone.innerHTML+'</main><footer class="document-signatures"><div><strong>Le responsable du document</strong><div class="signature-space"></div><span>Nom, signature et date</span></div><div><strong>Visa de la direction</strong><div class="signature-space"></div><span>Nom, signature et cachet</span></div></footer><script>window.onload=function(){window.focus();window.print();};</script></body></html>');
   popup.document.close();
 }
 
