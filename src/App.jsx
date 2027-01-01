@@ -5087,6 +5087,13 @@ function AdminDashboard({ profile, onLogout }) {
   const [paymentNotice, setPaymentNotice] = useState('');
   const [processingPayment, setProcessingPayment] = useState(null);
   const [activeSection, setActiveSection] = useState('menu');
+  const [exchangeRate, setExchangeRate] = useState(null);
+  const [rateInput, setRateInput] = useState('');
+  const [rateSource, setRateSource] = useState('Cotations de changeurs et bureaux de change de Kinshasa');
+  const [rateSourceCount, setRateSourceCount] = useState('3');
+  const [savingRate, setSavingRate] = useState(false);
+  const [rateNotice, setRateNotice] = useState('');
+  const [rateError, setRateError] = useState('');
 
   const adminSections = [
     { id: 'overview', title: 'Vue générale', description: 'Voir les indicateurs de tous les établissements', icon: LayoutGrid },
@@ -5145,6 +5152,69 @@ function AdminDashboard({ profile, onLogout }) {
     setProcessingPayment(null);
   }
 
+  async function loadExchangeRate() {
+    const { data, error: loadError } = await supabase
+      .from('exchange_rates')
+      .select('id, rate, market, source, source_count, confidence, observed_at')
+      .eq('currency_pair', 'USD/CDF')
+      .order('observed_at', { ascending: false })
+      .limit(1);
+    if (loadError) {
+      setRateError('Chargement du taux impossible : ' + loadError.message);
+      return;
+    }
+    const latest = data?.[0] || null;
+    setExchangeRate(latest);
+    if (latest) setRateInput(String(latest.rate));
+  }
+
+  async function saveExchangeRate(e) {
+    e.preventDefault();
+    const rate = Number(String(rateInput).replace(',', '.'));
+    const source = rateSource.trim();
+    if (!Number.isFinite(rate) || rate <= 0 || !source) {
+      setRateError('Saisissez un taux positif et indiquez sa provenance.');
+      return;
+    }
+    setSavingRate(true);
+    setRateError('');
+    setRateNotice('');
+    const { data, error: insertError } = await supabase
+      .from('exchange_rates')
+      .insert({
+        currency_pair: 'USD/CDF',
+        rate,
+        market: 'Kinshasa',
+        source,
+        source_count: rateSourceCount ? Number(rateSourceCount) : null,
+        confidence: 'à vérifier',
+        observed_at: new Date().toISOString(),
+        created_by: profile.id
+      })
+      .select('id, rate, market, source, source_count, confidence, observed_at')
+      .single();
+    if (insertError) {
+      setRateError('Enregistrement du taux impossible : ' + insertError.message);
+      setSavingRate(false);
+      return;
+    }
+    setExchangeRate(data);
+    let updateFailure = '';
+    for (const plan of plans) {
+      const converted = Math.round(Number(plan.price_usd || 0) * rate);
+      const { error: updateError } = await supabase
+        .from('subscription_plans')
+        .update({ price_cdf: converted })
+        .eq('id', plan.id);
+      if (updateError) updateFailure = updateError.message;
+    }
+    await loadPlans();
+    setRateNotice(updateFailure
+      ? 'Taux enregistré. Certains forfaits n’ont pas pu être recalculés : ' + updateFailure
+      : 'Taux enregistré. Tous les forfaits ont été recalculés en CDF.');
+    setSavingRate(false);
+  }
+
   async function loadPlans() {
     setLoadingPlans(true);
     setError('');
@@ -5157,7 +5227,7 @@ function AdminDashboard({ profile, onLogout }) {
     setLoadingPlans(false);
   }
 
-  useEffect(() => { loadPlans(); loadPayments(); }, []);
+  useEffect(() => { loadPlans(); loadPayments(); loadExchangeRate(); }, []);
 
   function startEdit(plan) {
     setEditingId(plan.id);
@@ -5189,15 +5259,14 @@ function AdminDashboard({ profile, onLogout }) {
       name: form.name.trim(),
       description: form.description.trim() || null,
       duration_months: Number(form.duration_months),
-      price_cdf: Number(form.price_cdf),
+      price_cdf: exchangeRate ? Math.round(Number(form.price_usd) * Number(exchangeRate.rate)) : 0,
       price_usd: Number(form.price_usd),
       is_active: Boolean(form.is_active)
     };
 
-    if (!payload.name || ![1, 3, 6, 12].includes(payload.duration_months) ||
-        !Number.isFinite(payload.price_cdf) || payload.price_cdf < 0 ||
+    if (!exchangeRate || !payload.name || ![1, 3, 6, 12].includes(payload.duration_months) ||
         !Number.isFinite(payload.price_usd) || payload.price_usd < 0) {
-      setError('Vérifiez le nom, la durée et les deux tarifs. Les montants doivent être positifs ou égaux à zéro.');
+      setError(!exchangeRate ? 'Enregistrez d’abord un taux USD/CDF dans le panneau de change.' : 'Vérifiez le nom, la durée et le prix en dollars. Le montant doit être positif ou égal à zéro.');
       setSaving(false);
       return;
     }
@@ -5274,8 +5343,26 @@ function AdminDashboard({ profile, onLogout }) {
         <div style={{ display: activeSection === 'plans' ? 'block' : 'none' }}>
         <section style={styles.panel}>
           <div style={styles.panelTitle}>
+            <div><h2>Taux du marché de Kinshasa</h2><p>Référence USD/CDF utilisée pour convertir les forfaits.</p></div>
+            <span style={styles.duration}>{exchangeRate?.observed_at ? 'Dernière saisie : ' + new Date(exchangeRate.observed_at).toLocaleString('fr-FR') : 'Aucun taux'}</span>
+          </div>
+          {exchangeRate && <div style={styles.note}>Taux actuel : <strong>{Number(exchangeRate.rate).toLocaleString('fr-FR')} CDF pour 1 USD</strong> · Source : {exchangeRate.source}{exchangeRate.source_count ? ' · ' + exchangeRate.source_count + ' sources' : ''}</div>}
+          <form onSubmit={saveExchangeRate}>
+            <div style={styles.formGrid}>
+              <div style={styles.field}><label style={styles.label}>Taux du dollar (CDF pour 1 USD)</label><input style={styles.textInput} type="number" min="1" step="0.01" value={rateInput} onChange={e=>setRateInput(e.target.value)} required placeholder="Ex. 2270" /></div>
+              <div style={styles.field}><label style={styles.label}>Nombre de cotations consultées</label><input style={styles.textInput} type="number" min="1" step="1" value={rateSourceCount} onChange={e=>setRateSourceCount(e.target.value)} placeholder="Ex. 3" /></div>
+              <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Source / bureaux consultés</label><input style={styles.textInput} value={rateSource} onChange={e=>setRateSource(e.target.value)} required /></div>
+            </div>
+            <div style={styles.note}>Saisissez le taux moyen ou médian observé auprès de plusieurs changeurs ou bureaux de change de Kinshasa. Chaque saisie est conservée dans l’historique. Le système ne prétend pas relever automatiquement des cotations privées.</div>
+            {rateError && <p style={styles.error}>{rateError}</p>}
+            {rateNotice && <p style={styles.notice}><CheckCircle2 size={17}/>{rateNotice}</p>}
+            <button type="submit" disabled={savingRate} style={styles.primaryButton}>{savingRate ? <LoaderCircle size={18}/> : <RefreshCw size={17}/>} {savingRate ? 'Enregistrement...' : 'Enregistrer le taux et recalculer les forfaits'}</button>
+          </form>
+        </section>
+        <section style={styles.panel}>
+          <div style={styles.panelTitle}>
             <div><h2>{editingId ? 'Modifier un forfait' : 'Créer un forfait'}</h2>
-              <p>Définissez le prix en francs congolais et en dollars américains.</p></div>
+              <p>Fixez le prix en dollars ; le montant en CDF est calculé avec le taux de Kinshasa.</p></div>
             {editingId && <button type="button" onClick={resetForm} style={styles.secondaryButton}>Annuler</button>}
           </div>
           <form onSubmit={savePlan}>
@@ -5295,9 +5382,9 @@ function AdminDashboard({ profile, onLogout }) {
                   <option value={12}>Annuel (12 mois)</option>
                 </select>
               </div>              <div style={styles.field}>
-                <label style={styles.label}>Prix en CDF</label>                <input style={styles.textInput} type="number" min="0" step="0.01"
-                  value={form.price_cdf} placeholder="Ex. 50000"
-                  onChange={e => setForm({ ...form, price_cdf: e.target.value })} required />
+                <label style={styles.label}>Équivalent en CDF (calcul automatique)</label>
+                <input style={{...styles.textInput,background:'#f1f5f9'}} type="text" readOnly
+                  value={exchangeRate && form.price_usd !== '' ? Math.round(Number(form.price_usd || 0) * Number(exchangeRate.rate)).toLocaleString('fr-FR') + ' CDF' : 'Taux non disponible'} />
               </div>
               <div style={styles.field}>
                 <label style={styles.label}>Prix en USD</label>
@@ -5310,7 +5397,7 @@ function AdminDashboard({ profile, onLogout }) {
                   onChange={e => setForm({ ...form, is_active: e.target.checked })} /> Forfait actif et visible</label>
               </div>
             </div>
-            <div style={styles.note}>Une modification de tarif s'applique aux futurs abonnements. Les abonnements déjà payés conservent leur montant initial.</div>
+            <div style={styles.note}>Taux utilisé : {exchangeRate ? Number(exchangeRate.rate).toLocaleString('fr-FR') + ' CDF/USD' : 'non défini'}. Une modification de tarif s'applique aux futurs abonnements. Les paiements déjà enregistrés conservent leur montant initial.</div>
             {error && <p style={styles.error}>{error}</p>}
             {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
             <button type="submit" disabled={saving} style={styles.primaryButton}>
