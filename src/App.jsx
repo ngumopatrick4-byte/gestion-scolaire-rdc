@@ -4521,6 +4521,11 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
         {error && <p style={styles.error}>{error}</p>}
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
         {restrictedAccess ? <>
+          <section style={{...styles.panel,border:'1px solid #f59e0b',background:'#fffbeb'}}>
+            <div className={styles.panelTitle}><div><h2>Accès à l’établissement limité</h2><p>{accessReason || 'L’accès aux services de l’établissement est actuellement limité.'}</p></div></div>
+            <p style={styles.note}>{subscriptionOnly ? 'Vous pouvez uniquement effectuer le réabonnement. Les autres rubriques resteront indisponibles jusqu’à la confirmation du paiement.' : 'Cette limitation a été décidée par l’administration Mr-pen. Le paiement ne permet pas de lever une suspension administrative. Contactez Mr-pen pour obtenir des précisions.'}</p>
+          </section>
+          {subscriptionOnly ? <>
           <div style={styles.sectionToolbar}><span style={styles.sectionVisualIcon}><CreditCard size={27}/></span><strong>Réabonnement de l’établissement</strong></div>
           {activeSection === 'plans' ? <>
             <section style={styles.panel}>
@@ -4540,7 +4545,11 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
                   <div style={styles.field}><label style={styles.label}>Devise</label><select style={styles.textInput} value={currency} onChange={e=>setCurrency(e.target.value)}><option value="CDF">Franc congolais (CDF)</option><option value="USD">Dollar américain (USD)</option></select></div>
                   <div style={styles.field}><label style={styles.label}>Moyen de paiement</label><select style={styles.textInput} value={method} onChange={e=>setMethod(e.target.value)}><option value="mpesa">M-Pesa</option><option value="airtel_money">Airtel Money</option><option value="manual">Cash (espèces)</option></select></div>
                   <div style={{...styles.field,gridColumn:'1 / -1',padding:14,border:'1px solid #bfdbfe',borderRadius:10,background:'#eff6ff'}}>
-                    {method==='manual' ? <><strong>Paiement en espèces (Cash)</strong><p style={{margin:'8px 0 4px'}}>Remettez le montant directement à l’administration Mr-pen et demandez un reçu. Votre déclaration sera vérifiée manuellement avant toute réactivation.</p><p style={{margin:'4px 0'}}>Bénéficiaire : <strong>Patrick NGUMO EPENDO</strong></p></> : <><strong>Destinataire du versement</strong><p style={{margin:'8px 0 4px'}}>Nom : <strong>Patrick NGUMO EPENDO</strong></p><p style={{margin:'4px 0'}}>Numéro {method==='mpesa'?'M-Pesa':'Airtel Money'} : <strong>{method==='mpesa'?'+243 820 666 191':'0975402532'}</strong></p></>}
+                    {method==='manual' ? <><strong>Paiement en espèces (Cash)</strong><p style={{margin:'8px 0 4px'}}>Remettez le montant directement à l’administration Mr-pen et demandez un reçu. Votre déclaration sera vérifiée manuellement avant toute réactivation.</p><p style={{margin:'4px 0'}}>Bénéficiaire : <strong>Patrick NGUMO EPENDO</strong></p></> : <section style={styles.panel}>
+            <div className={styles.panelTitle}><div><h2>Contacter l’administration Mr-pen</h2><p>Veuillez communiquer avec l’administration pour connaître le motif de cette suspension et les démarches de régularisation.</p></div></div>
+            <p style={styles.note}>Aucun paiement de réabonnement ne peut être soumis depuis cet écran tant que la suspension administrative est en vigueur.</p>
+          </section>}
+        </> : <><strong>Destinataire du versement</strong><p style={{margin:'8px 0 4px'}}>Nom : <strong>Patrick NGUMO EPENDO</strong></p><p style={{margin:'4px 0'}}>Numéro {method==='mpesa'?'M-Pesa':'Airtel Money'} : <strong>{method==='mpesa'?'+243 820 666 191':'0975402532'}</strong></p></>}
                   </div>
                   <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>{method==='manual'?'Référence du reçu (facultative)':'Code de transaction'}</label><input style={styles.textInput} value={reference} onChange={e=>setReference(e.target.value)} placeholder={method==='manual'?'Numéro du reçu, si disponible':'Code reçu après le transfert'} required={method!=='manual'} /></div>
                 </div>
