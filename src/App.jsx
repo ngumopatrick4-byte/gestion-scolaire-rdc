@@ -4681,10 +4681,11 @@ function SchoolArticleSettings({ profile }) {
     if(!canManage) return;
     setSaving(true); setError(''); setNotice('');
     const payload = {...settings,school_uuid:profile.school_id,updated_by:profile.id,updated_at:new Date().toISOString()};
-    const {error:saveError} = await supabase.from('school_article_settings')
-      .upsert(payload,{onConflict:'school_uuid'});
+    const {data:savedSettings,error:saveError} = await supabase.from('school_article_settings')
+      .upsert(payload,{onConflict:'school_uuid'})
+      .select('uniform_enabled,sportswear_enabled,communication_notebook_enabled,communication_notebook_responsible').single();
     if(saveError) setError('Enregistrement impossible : '+saveError.message);
-    else setNotice('Les choix de vente de votre établissement ont été enregistrés.');
+    else { setSettings(savedSettings); setNotice('Les choix de vente ont été enregistrés et vérifiés.'); }
     setSaving(false);
     if(!saveError) await loadSettings();
   }
@@ -4702,7 +4703,7 @@ function SchoolArticleSettings({ profile }) {
     {error&&<p style={styles.error}>{error}</p>}
     {notice&&<p style={styles.notice}><CheckCircle2 size={17}/>{notice}</p>}
     {loading?<p style={styles.muted}>Chargement de la configuration...</p>:<>
-      <div style={styles.note}>Aucun article n’est obligatoire. Vous pouvez activer les trois, seulement certains, ou désactiver les trois. Cela ne bloque jamais l’inscription d’un élève et ne crée aucun frais automatiquement.</div>
+      <div style={styles.note}>Aucun article n’est obligatoire. Vous pouvez activer les trois, seulement certains, ou désactiver les trois. Cela ne bloque jamais l’inscription d’un élève et ne crée aucun frais automatiquement. Les changements ne deviennent actifs qu’après avoir appuyé sur « Enregistrer les choix de l’école ».</div>
       <form onSubmit={saveSettings} style={{display:'grid',gap:12,marginTop:14}}>
         {articleRows.map(item=><label key={item.key} style={{display:'flex',alignItems:'flex-start',gap:12,padding:13,border:'1px solid #dbe5f0',borderRadius:11,background:settings[item.key]?'#f0f7ff':'#fff',cursor:canManage?'pointer':'default'}}>
           <input type="checkbox" checked={!!settings[item.key]} disabled={!canManage}
@@ -4735,6 +4736,7 @@ function SchoolArticleSalesWorkspace({ profile }) {
   const [students,setStudents]=useState([]);
   const [sales,setSales]=useState([]);
   const [payments,setPayments]=useState([]);
+  const [stockEntries,setStockEntries]=useState([]);
   const [loading,setLoading]=useState(true);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
@@ -4765,12 +4767,14 @@ function SchoolArticleSalesWorkspace({ profile }) {
       else setStudents(st.data||[]);
     } else setStudents([]);
     if(canReport) {
-      const [sa,pa]=await Promise.all([
+      const [sa,pa,se]=await Promise.all([
         supabase.from('school_article_sales_summary').select('id,student_id,article_id,quantity,unit_price,total_amount,amount_paid,balance,sale_number,sold_at').eq('school_uuid',profile.school_id).order('sold_at',{ascending:false}),
-        supabase.from('school_article_sale_payments').select('id,sale_id,amount,payment_method,receipt_number,transaction_reference,paid_at').eq('school_uuid',profile.school_id).order('paid_at',{ascending:false})
+        supabase.from('school_article_sale_payments').select('id,sale_id,amount,payment_method,receipt_number,transaction_reference,paid_at').eq('school_uuid',profile.school_id).order('paid_at',{ascending:false}),
+        isLeader ? supabase.from('school_article_stock_entries').select('id,article_id,quantity,note,created_by,created_at').eq('school_uuid',profile.school_id).order('created_at',{ascending:false}) : Promise.resolve({data:[],error:null})
       ]);
       if(sa.error) setError('Journal des ventes : '+sa.error.message); else setSales(sa.data||[]);
       if(pa.error) setError('Journal des encaissements : '+pa.error.message); else setPayments(pa.data||[]);
+      if(se.error) setError('Historique des entrées de stock : '+se.error.message); else setStockEntries(se.data||[]);
     }
     setLoading(false);
   }
@@ -4949,11 +4953,15 @@ function SchoolArticleSalesWorkspace({ profile }) {
           <div style={styles.planCard}><span style={styles.planDescription}>Encaissements articles</span><strong style={{fontSize:20,color:'#087a4a'}}>{money(totalCollected)}</strong></div>
           <div style={styles.planCard}><span style={styles.planDescription}>Soldes à recouvrer</span><strong style={{fontSize:20,color:'#b45309'}}>{money(totalBalance)}</strong></div>
         </div>
-        {!isLeader&&<><h3>Journal des ventes (distinct des frais scolaires)</h3>
+        <><h3>Journal des ventes (distinct des frais scolaires)</h3>
         {sales.length===0?<div style={styles.empty}>Aucune vente enregistrée.</div>:<div style={styles.planList}>{sales.map(s=>{const a=articleById(s.article_id),st=studentById(s.student_id);return <article key={s.id} style={styles.planCard}><div style={styles.planTop}><strong>{s.sale_number}</strong><span style={s.balance>0?styles.pendingBadge:styles.activeBadge}>{s.balance>0?'Solde dû':'Payé'}</span></div><p style={styles.planDescription}>{a?.name||'Article'} · {st?studentLabel(st):'Élève #'+s.student_id} · Qté : {s.quantity}</p><p style={styles.planDescription}>Total {money(s.total_amount)} · Payé {money(s.amount_paid)} · Solde {money(s.balance)}</p><p style={styles.planDescription}>{new Date(s.sold_at).toLocaleString('fr-FR')}</p>{s.balance>0&&(profile.role==='percepteur'||(profile.role==='directeur_etudes'&&a?.category==='cahier_communication'&&settings.communication_notebook_responsible==='directeur_etudes'))&&<button type="button" style={styles.secondaryButton} onClick={()=>{setPaymentForm({sale_id:String(s.id),amount:String(s.balance),payment_method:'cash',reference:''});setTab('collect');}}>Encaisser le solde</button>}</article>})}</div>}
-        </>}
+        </>
         <h3 style={{marginTop:20}}>Journal des reçus d’articles</h3>
         {payments.length===0?<div style={styles.empty}>Aucun encaissement d’article.</div>:<div style={styles.planList}>{payments.map(p=><article key={p.id} style={styles.planCard}><div style={styles.planTop}><strong>{p.receipt_number}</strong><strong>{money(p.amount)}</strong></div><p style={styles.planDescription}>Mode : {p.payment_method} · Référence : {p.transaction_reference||'—'}</p><p style={styles.planDescription}>{new Date(p.paid_at).toLocaleString('fr-FR')}</p></article>)}</div>}
+        {isLeader&&<>
+          <h3 style={{marginTop:20}}>Historique des entrées de stock</h3>
+          {stockEntries.length===0?<div style={styles.empty}>Aucune entrée de stock enregistrée.</div>:<div style={styles.planList}>{stockEntries.map(entry=>{const article=articleById(entry.article_id);return <article key={entry.id} style={styles.planCard}><strong>{article?.name||'Article supprimé du catalogue'}</strong><p style={styles.planDescription}>Quantité reçue : <strong>+{Number(entry.quantity).toLocaleString('fr-FR')}</strong></p><p style={styles.planDescription}>Provenance / note : {entry.note||'—'}</p><p style={styles.planDescription}>{new Date(entry.created_at).toLocaleString('fr-FR')}</p></article>})}</div>}
+        </>}
       </>}
       {tab==='collect'&&<form onSubmit={collectBalance}><h3>Encaisser un solde de vente</h3><div style={styles.formGrid}><div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Vente concernée</label><select style={styles.textInput} value={paymentForm.sale_id} onChange={e=>setPaymentForm(v=>({...v,sale_id:e.target.value}))} required><option value="">Choisir la vente</option>{sales.filter(s=>Number(s.balance)>0).map(s=><option key={s.id} value={s.id}>{s.sale_number} · Solde {money(s.balance)}</option>)}</select></div><div style={styles.field}><label style={styles.label}>Montant reçu (CDF)</label><input style={styles.textInput} type="number" min="0.01" step="0.01" value={paymentForm.amount} onChange={e=>setPaymentForm(v=>({...v,amount:e.target.value}))} required/></div><div style={styles.field}><label style={styles.label}>Mode de paiement</label><select style={styles.textInput} value={paymentForm.payment_method} onChange={e=>setPaymentForm(v=>({...v,payment_method:e.target.value}))}><option value="cash">Cash</option><option value="mpesa">M-Pesa</option><option value="airtel_money">Airtel Money</option><option value="bank">Banque</option></select></div><div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Référence (facultative)</label><input style={styles.textInput} value={paymentForm.reference} onChange={e=>setPaymentForm(v=>({...v,reference:e.target.value}))}/></div></div><button type="submit" disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer le versement et le reçu séparé'}</button></form>}
     </>}
