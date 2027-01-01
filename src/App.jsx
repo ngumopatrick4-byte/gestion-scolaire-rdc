@@ -2505,14 +2505,17 @@ function ParentDashboard({ profile, onLogout }) {
               const childMarks=marksByStudent[child.id]||[];
               const childFees=feesByStudent[child.id]||[];
               const childPayments=paymentsByStudent[child.id]||[];
-              const due=childFees.reduce((sum,row)=>sum+Number(row.amount_due||0),0);
-              const paid=childPayments.reduce((sum,row)=>sum+Number(row.amount_paid||0),0);
+              const currencies=[...new Set([...childFees.map(row=>row.currency||'CDF'),...childPayments.map(row=>row.currency||'CDF')])];
+              const financialLines=currencies.map(currency=>{
+                const due=childFees.filter(row=>(row.currency||'CDF')===currency).reduce((sum,row)=>sum+Number(row.amount_due||0),0);
+                const paid=childPayments.filter(row=>(row.currency||'CDF')===currency).reduce((sum,row)=>sum+Number(row.amount_paid||0),0);
+                return {currency,due,paid,remaining:Math.max(0,due-paid)};
+              });
               const pending=parentConvocations.filter(row=>String(row.student_id)===String(child.id)&&!convocationAcks[row.id]?.confirmed_at).length;
               return <article key={child.id} style={{...styles.planCard,margin:0}}>
                 <div style={styles.planTop}><strong style={{color:'#123b70'}}>{childName(child)||'Élève'}</strong><span style={styles.duration}>{child.matricule||'Matricule non attribué'}</span></div>
                 <p style={styles.planDescription}>Résultats publiés : <strong>{childMarks.length}</strong></p>
-                <p style={styles.planDescription}>Frais enregistrés : <strong>{due.toLocaleString('fr-FR')} CDF</strong></p>
-                <p style={styles.planDescription}>Versements confirmés : <strong>{paid.toLocaleString('fr-FR')} CDF</strong></p>
+                {financialLines.length?financialLines.map(line=><p key={line.currency} style={styles.planDescription}>{line.currency} · Attendu : <strong>{line.due.toLocaleString('fr-FR')}</strong> · Payé : <strong>{line.paid.toLocaleString('fr-FR')}</strong> · Solde : <strong>{line.remaining.toLocaleString('fr-FR')}</strong></p>):<p style={styles.planDescription}>Aucun frais enregistré.</p>}
                 <p style={styles.planDescription}>Convocations à lire : <strong style={{color:pending?'#be123c':'#087a4a'}}>{pending}</strong></p>
                 <button type="button" onClick={()=>{setSelectedChildId(child.id);setParentRequestedTab('overview');setParentNavActive('children');document.getElementById('parent-children')?.scrollIntoView({behavior:'smooth',block:'start'});}} style={{...styles.secondaryButton,marginTop:8}}>Ouvrir le dossier de l’enfant →</button>
               </article>;
