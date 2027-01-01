@@ -5774,6 +5774,18 @@ function StudentManagement({ profile }) {
   const [responsableNom, setResponsableNom] = useState('');
   const [responsableAdresse, setResponsableAdresse] = useState('');
   const [responsableTelephone, setResponsableTelephone] = useState('');
+  const [provenanceType, setProvenanceType] = useState('premiere_inscription');
+  const [previousSchoolName, setPreviousSchoolName] = useState('');
+  const [previousSchoolProvince, setPreviousSchoolProvince] = useState('');
+  const [previousSchoolCity, setPreviousSchoolCity] = useState('');
+  const [previousSchoolYear, setPreviousSchoolYear] = useState('');
+  const [previousSchoolClass, setPreviousSchoolClass] = useState('');
+  const [previousSchoolOption, setPreviousSchoolOption] = useState('');
+  const [previousSchoolResult, setPreviousSchoolResult] = useState('');
+  const [previousBulletinFile, setPreviousBulletinFile] = useState(null);
+  const [previousTransferFile, setPreviousTransferFile] = useState(null);
+  const [previousOtherFile, setPreviousOtherFile] = useState(null);
+  const [formerStudentId, setFormerStudentId] = useState('');
   const [editingStudent, setEditingStudent] = useState(null);
   const [transferTargets, setTransferTargets] = useState({});
   const [loading, setLoading] = useState(true);
@@ -5790,7 +5802,7 @@ function StudentManagement({ profile }) {
       supabase.from('schools').select('name,prefect_name,director_name').eq('school_uuid', profile.school_id).maybeSingle(),
       supabase.from('school_years').select('id,name,is_current').eq('school_uuid', profile.school_id).order('name', { ascending: false }),
       supabase.from('classes').select('id,name,grade,section,option,capacity,school_year_id').eq('school_uuid', profile.school_id).order('name'),
-      supabase.from('students').select('id,matricule,nom,post_nom,prenom,sexe,date_naissance,lieu_naissance,adresse,telephone,responsable_nom,responsable_adresse,responsable_telephone').eq('school_uuid', profile.school_id).order('nom'),
+      supabase.from('students').select('id,matricule,nom,post_nom,prenom,sexe,date_naissance,lieu_naissance,adresse,telephone,responsable_nom,responsable_adresse,responsable_telephone,provenance_type,previous_school_name,previous_school_province,previous_school_city,previous_school_year,previous_school_class,previous_school_option,previous_school_result,previous_bulletin_path,previous_transfer_certificate_path,previous_other_document_path').eq('school_uuid', profile.school_id).order('nom'),
       supabase.from('enrollments').select('id,student_id,class_id,school_year_id,status,enrollment_date').eq('school_uuid', profile.school_id).order('created_at', { ascending: false })
     ]);
     if (school.error) setError('Établissement : ' + school.error.message);
@@ -5850,6 +5862,11 @@ function StudentManagement({ profile }) {
     setNom(''); setPostNom(''); setPrenom(''); setSexe('');
     setDateNaissance(''); setLieuNaissance(''); setAdresse(''); setTelephone('');
     setResponsableNom(''); setResponsableAdresse(''); setResponsableTelephone('');
+    setProvenanceType('premiere_inscription');
+    setPreviousSchoolName(''); setPreviousSchoolProvince(''); setPreviousSchoolCity('');
+    setPreviousSchoolYear(''); setPreviousSchoolClass(''); setPreviousSchoolOption('');
+    setPreviousSchoolResult(''); setPreviousBulletinFile(null); setPreviousTransferFile(null);
+    setPreviousOtherFile(null); setFormerStudentId('');
     setEditingStudent(null);
   }
 
@@ -5867,14 +5884,52 @@ function StudentManagement({ profile }) {
     setResponsableNom(student.responsable_nom || '');
     setResponsableAdresse(student.responsable_adresse || '');
     setResponsableTelephone(student.responsable_telephone || '');
+    setProvenanceType(student.provenance_type || 'premiere_inscription');
+    setPreviousSchoolName(student.previous_school_name || '');
+    setPreviousSchoolProvince(student.previous_school_province || '');
+    setPreviousSchoolCity(student.previous_school_city || '');
+    setPreviousSchoolYear(student.previous_school_year || '');
+    setPreviousSchoolClass(student.previous_school_class || '');
+    setPreviousSchoolOption(student.previous_school_option || '');
+    setPreviousSchoolResult(student.previous_school_result || '');
+    setPreviousBulletinFile(null); setPreviousTransferFile(null); setPreviousOtherFile(null);
+    setFormerStudentId('');
     setError(''); setNotice('');
     document.getElementById('student-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function uploadAdmissionDocuments() {
+    const files = [
+      ['bulletin', previousBulletinFile],
+      ['certificat-transfert', previousTransferFile],
+      ['autre-document', previousOtherFile]
+    ].filter(([, file]) => file);
+    const uploaded = {};
+    for (const [key, file] of files) {
+      if (!['application/pdf','image/jpeg','image/png','image/webp'].includes(file.type)) {
+        throw new Error('Format non accepté pour ' + file.name + '. Utilisez PDF, JPG, PNG ou WEBP.');
+      }
+      if (file.size > 10 * 1024 * 1024) throw new Error('Chaque document doit faire 10 Mo maximum.');
+      const safeName = file.name.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-zA-Z0-9._-]+/g,'-').slice(-90);
+      const randomPart = window.crypto?.randomUUID ? window.crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
+      const path = profile.school_id + '/' + randomPart + '-' + safeName;
+      const { error: uploadError } = await supabase.storage.from('student-admission-documents').upload(path, file, { contentType:file.type, upsert:false });
+      if (uploadError) {
+        if (Object.values(uploaded).length) await supabase.storage.from('student-admission-documents').remove(Object.values(uploaded));
+        throw new Error('Téléversement du document impossible : ' + uploadError.message);
+      }
+      uploaded[key] = path;
+    }
+    return uploaded;
   }
 
   async function saveStudent(e) {
     e.preventDefault();
     setSaving(true); setError(''); setNotice('');
     if (editingStudent) {
+      let uploaded = {};
+      try { uploaded = await uploadAdmissionDocuments(); }
+      catch (uploadError) { setError(uploadError.message); setSaving(false); return; }
       const { error: updateError } = await supabase.from('students').update({
         nom: nom.trim(), post_nom: postNom.trim() || null, prenom: prenom.trim() || null,
         sexe: sexe || null, date_naissance: dateNaissance || null,
@@ -5882,7 +5937,18 @@ function StudentManagement({ profile }) {
         telephone: telephone.trim() || null,
         responsable_nom: responsableNom.trim() || null,
         responsable_adresse: responsableAdresse.trim() || null,
-        responsable_telephone: responsableTelephone.trim() || null
+        responsable_telephone: responsableTelephone.trim() || null,
+        provenance_type: provenanceType,
+        previous_school_name: provenanceType === 'autre_ecole' ? previousSchoolName.trim() || null : null,
+        previous_school_province: provenanceType === 'autre_ecole' ? previousSchoolProvince.trim() || null : null,
+        previous_school_city: provenanceType === 'autre_ecole' ? previousSchoolCity.trim() || null : null,
+        previous_school_year: provenanceType === 'autre_ecole' ? previousSchoolYear.trim() || null : null,
+        previous_school_class: provenanceType === 'autre_ecole' ? previousSchoolClass.trim() || null : null,
+        previous_school_option: provenanceType === 'autre_ecole' ? previousSchoolOption.trim() || null : null,
+        previous_school_result: provenanceType === 'autre_ecole' ? previousSchoolResult || null : null,
+        ...(uploaded.bulletin ? {previous_bulletin_path:uploaded.bulletin} : {}),
+        ...(uploaded['certificat-transfert'] ? {previous_transfer_certificate_path:uploaded['certificat-transfert']} : {}),
+        ...(uploaded['autre-document'] ? {previous_other_document_path:uploaded['autre-document']} : {})
       }).eq('id', editingStudent.id).eq('school_uuid', profile.school_id);
       if (updateError) setError('Modification impossible : ' + updateError.message);
       else {
@@ -5907,7 +5973,23 @@ function StudentManagement({ profile }) {
       setSaving(false);
       return;
     }
+    if (provenanceType === 'ancien_eleve' && !formerStudentId) {
+      setError('Sélectionnez le dossier de l’ancien élève.');
+      setSaving(false);
+      return;
+    }
+    if (provenanceType === 'ancien_eleve' && enrollments.some(en => String(en.student_id) === String(formerStudentId) && String(en.school_year_id) === String(schoolYear.id) && ['inscrit','active'].includes(en.status))) {
+      setError('Cet élève possède déjà une inscription active pour cette année scolaire.');
+      setSaving(false);
+      return;
+    }
+    let uploaded = {};
+    try { uploaded = await uploadAdmissionDocuments(); }
+    catch (uploadError) { setError(uploadError.message); setSaving(false); return; }
+
     const matricule = 'ELV-' + Date.now().toString().slice(-8);
+    let studentId = provenanceType === 'ancien_eleve' ? Number(formerStudentId) : null;
+    if (provenanceType !== 'ancien_eleve') {
     const { data: created, error: studentError } = await supabase.from('students').insert({
       school_uuid: profile.school_id, matricule, nom: nom.trim(),
       post_nom: postNom.trim() || null, prenom: prenom.trim() || null,
@@ -5917,22 +5999,36 @@ function StudentManagement({ profile }) {
       responsable_nom: responsableNom.trim() || null,
       responsable_adresse: responsableAdresse.trim() || null,
       responsable_telephone: responsableTelephone.trim() || null,
+      provenance_type: provenanceType,
+      previous_school_name: provenanceType === 'autre_ecole' ? previousSchoolName.trim() || null : null,
+      previous_school_province: provenanceType === 'autre_ecole' ? previousSchoolProvince.trim() || null : null,
+      previous_school_city: provenanceType === 'autre_ecole' ? previousSchoolCity.trim() || null : null,
+      previous_school_year: provenanceType === 'autre_ecole' ? previousSchoolYear.trim() || null : null,
+      previous_school_class: provenanceType === 'autre_ecole' ? previousSchoolClass.trim() || null : null,
+      previous_school_option: provenanceType === 'autre_ecole' ? previousSchoolOption.trim() || null : null,
+      previous_school_result: provenanceType === 'autre_ecole' ? previousSchoolResult || null : null,
+      previous_bulletin_path: uploaded.bulletin || null,
+      previous_transfer_certificate_path: uploaded['certificat-transfert'] || null,
+      previous_other_document_path: uploaded['autre-document'] || null,
       classe_id: schoolClass.id, annee_scolaire: schoolYear.name
     }).select('id').single();
     if (studentError) {
+      if (Object.values(uploaded).length) await supabase.storage.from('student-admission-documents').remove(Object.values(uploaded));
       setError('Enregistrement de l’élève impossible : ' + studentError.message);
       setSaving(false);
       return;
     }
+    studentId = created.id;
+    }
     const { error: enrollmentError } = await supabase.from('enrollments').insert({
-      school_uuid: profile.school_id, student_id: created.id,
+      school_uuid: profile.school_id, student_id: studentId,
       class_id: schoolClass.id, school_year_id: schoolYear.id, status: 'inscrit'
     });
     if (enrollmentError) {
       setNotice('La fiche de l’élève a été créée avec le matricule ' + matricule + ', mais son inscription en classe reste à terminer.');
       setError('Inscription en classe impossible : ' + enrollmentError.message);
     } else {
-      setNotice('Élève inscrit avec succès. Matricule : ' + matricule);
+      setNotice(provenanceType === 'ancien_eleve' ? 'Ancien élève réinscrit avec succès. Son matricule et son historique sont conservés.' : 'Élève inscrit avec succès. Matricule : ' + matricule);
       clearForm();
       await loadStudents();
     }
@@ -6061,7 +6157,36 @@ function StudentManagement({ profile }) {
             <div style={styles.field}><label style={styles.label}>Lieu de naissance</label><input style={styles.textInput} value={lieuNaissance} onChange={e => setLieuNaissance(e.target.value)} /></div>
             <div style={styles.field}><label style={styles.label}>Adresse</label><input style={styles.textInput} value={adresse} onChange={e => setAdresse(e.target.value)} /></div>
             <div style={styles.field}><label style={styles.label}>Téléphone de l’élève</label><input style={styles.textInput} value={telephone} onChange={e => setTelephone(e.target.value)} /></div>
-            <div style={{...styles.field,gridColumn:'1 / -1'}}><strong>Identification du parent ou responsable</strong></div>
+            <div style={{...styles.field,gridColumn:'1 / -1',marginTop:10}}><strong>Parcours scolaire antérieur</strong><p style={styles.planDescription}>Indiquez d’où vient l’élève. Les documents sont conservés dans l’espace privé de cet établissement.</p></div>
+            <div style={{...styles.field,gridColumn:'1 / -1'}}>
+              <label style={styles.label}>Provenance de l’élève *</label>
+              <select style={styles.textInput} value={provenanceType} onChange={e=>{setProvenanceType(e.target.value);setFormerStudentId('');}} disabled={!!editingStudent && false}>
+                <option value="premiere_inscription">Première inscription scolaire</option>
+                <option value="autre_ecole">Nouvel élève venant d’une autre école</option>
+                <option value="ancien_eleve">Ancien élève de notre établissement</option>
+              </select>
+            </div>
+            {provenanceType === 'ancien_eleve' && !editingStudent && <div style={{...styles.field,gridColumn:'1 / -1'}}>
+              <label style={styles.label}>Dossier de l’ancien élève *</label>
+              <select style={styles.textInput} value={formerStudentId} onChange={e=>setFormerStudentId(e.target.value)} required>
+                <option value="">Choisir dans les anciens dossiers</option>
+                {students.map(st=><option key={st.id} value={st.id}>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')} · {st.matricule}</option>)}
+              </select>
+              <small style={styles.planDescription}>Le dossier existant sera réutilisé : aucun doublon ne sera créé.</small>
+            </div>}
+            {provenanceType === 'autre_ecole' && <>
+              <div style={styles.field}><label style={styles.label}>Nom de l’ancienne école *</label><input style={styles.textInput} value={previousSchoolName} onChange={e=>setPreviousSchoolName(e.target.value)} required /></div>
+              <div style={styles.field}><label style={styles.label}>Province d’origine</label><input style={styles.textInput} value={previousSchoolProvince} onChange={e=>setPreviousSchoolProvince(e.target.value)} placeholder="Ex. Mongala, Kinshasa..." /></div>
+              <div style={styles.field}><label style={styles.label}>Ville / Territoire</label><input style={styles.textInput} value={previousSchoolCity} onChange={e=>setPreviousSchoolCity(e.target.value)} /></div>
+              <div style={styles.field}><label style={styles.label}>Année scolaire précédente</label><input style={styles.textInput} value={previousSchoolYear} onChange={e=>setPreviousSchoolYear(e.target.value)} placeholder="Ex. 2025-2026" /></div>
+              <div style={styles.field}><label style={styles.label}>Classe fréquentée</label><input style={styles.textInput} value={previousSchoolClass} onChange={e=>setPreviousSchoolClass(e.target.value)} /></div>
+              <div style={styles.field}><label style={styles.label}>Option (si applicable)</label><input style={styles.textInput} value={previousSchoolOption} onChange={e=>setPreviousSchoolOption(e.target.value)} /></div>
+              <div style={styles.field}><label style={styles.label}>Résultat obtenu</label><select style={styles.textInput} value={previousSchoolResult} onChange={e=>setPreviousSchoolResult(e.target.value)}><option value="">Non renseigné</option><option value="reussi">Réussi</option><option value="echoue">Échoué</option><option value="abandon">Abandon</option><option value="autre">Autre / à vérifier</option></select></div>
+              <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Bulletin scolaire précédent (PDF, JPG, PNG ou WEBP · 10 Mo maximum)</label><input type="file" accept=".pdf,image/jpeg,image/png,image/webp" onChange={e=>setPreviousBulletinFile(e.target.files?.[0]||null)} />{editingStudent?.previous_bulletin_path && <small style={styles.planDescription}>Un bulletin est déjà joint. Sélectionnez un fichier uniquement pour le remplacer.</small>}</div>
+              <div style={styles.field}><label style={styles.label}>Certificat de transfert (facultatif)</label><input type="file" accept=".pdf,image/jpeg,image/png,image/webp" onChange={e=>setPreviousTransferFile(e.target.files?.[0]||null)} />{editingStudent?.previous_transfer_certificate_path && <small style={styles.planDescription}>Un certificat est déjà joint.</small>}</div>
+              <div style={styles.field}><label style={styles.label}>Autre document (facultatif)</label><input type="file" accept=".pdf,image/jpeg,image/png,image/webp" onChange={e=>setPreviousOtherFile(e.target.files?.[0]||null)} />{editingStudent?.previous_other_document_path && <small style={styles.planDescription}>Un autre document est déjà joint.</small>}</div>
+            </>}
+            <div style={{...styles.field,gridColumn:'1 / -1',marginTop:10}}><strong>Identification du parent ou responsable</strong></div>
             <div style={styles.field}><label style={styles.label}>Nom complet du responsable</label><input style={styles.textInput} value={responsableNom} onChange={e => setResponsableNom(e.target.value)} placeholder="Nom et post-nom du parent / tuteur" /></div>
             <div style={styles.field}><label style={styles.label}>Adresse du responsable</label><input style={styles.textInput} value={responsableAdresse} onChange={e => setResponsableAdresse(e.target.value)} placeholder="Adresse ou quartier" /></div>
             <div style={styles.field}><label style={styles.label}>Téléphone du responsable</label><input style={styles.textInput} value={responsableTelephone} onChange={e => setResponsableTelephone(e.target.value)} placeholder="Numéro joignable" /></div>
