@@ -7786,7 +7786,7 @@ function StudentAttendanceWorkspace({ profile }) {
   const attendancePageRows=filteredAttendanceStudents.slice((safeAttendancePage-1)*attendancePageSize,safeAttendancePage*attendancePageSize);
   const printAttendanceReport=()=>{
     const rows=filteredAttendanceStudents.map((st,index)=>[index+1,st.matricule||'—',[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' '),({present:'Présent',absent:'Absent',late:'En retard',excused:'Absence justifiée'})[marks[String(st.id)]?.status||'present'],marks[String(st.id)]?.note||'—']);
-    printWorkspaceReport({schoolName:'Établissement scolaire',title:'REGISTRE D’APPEL',subtitle:(selectedClass?.name||'Classe')+' · '+new Date(attendanceDate+'T12:00:00').toLocaleDateString('fr-FR')+' · '+filteredAttendanceStudents.length+' élève(s) filtré(s)',headers:['N°','Matricule','Nom complet','Présence','Observation'],rows,orientation:'landscape',signatureBlocks:['Enseignant / Responsable de l’appel','Chef d’établissement']});
+    printWorkspaceReport({schoolName:document.querySelector('.mrpen-hero-school-name')?.textContent?.trim()||'Établissement scolaire',title:'REGISTRE D’APPEL',subtitle:(selectedClass?.name||'Classe')+' · '+new Date(attendanceDate+'T12:00:00').toLocaleDateString('fr-FR')+' · '+filteredAttendanceStudents.length+' élève(s) filtré(s)',headers:['N°','Matricule','Nom complet','Présence','Observation'],rows,orientation:'landscape',signatureBlocks:['Enseignant / Responsable de l’appel','Chef d’établissement']});
   };
 
   async function saveAttendance() {
