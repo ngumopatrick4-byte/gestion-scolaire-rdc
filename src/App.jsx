@@ -6869,6 +6869,11 @@ function StaffManagement({ profile }) {
   const [datePriseService, setDatePriseService] = useState('');
   const [statut, setStatut] = useState('actif');
   const [academicGrade, setAcademicGrade] = useState('');
+  const [domaineSpecialisation, setDomaineSpecialisation] = useState('');
+  const [lieuNaissance, setLieuNaissance] = useState('');
+  const [nationalite, setNationalite] = useState('Congolaise');
+  const [etatCivil, setEtatCivil] = useState('');
+  const [nombreEnfants, setNombreEnfants] = useState('');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(null);
   const [selectedStaff, setSelectedStaff] = useState(null);
@@ -6882,10 +6887,23 @@ function StaffManagement({ profile }) {
     setLoading(true);
     setError('');
     const { data, error: loadError } = await supabase.from('staff')
-      .select('id,matricule,nom,post_nom,prenom,sexe,date_naissance,telephone,email,adresse,fonction,academic_grade,type_engagement,date_prise_service,statut,created_at')
+      .select('id,matricule,nom,post_nom,prenom,sexe,date_naissance,telephone,email,adresse,fonction,academic_grade,domaine_specialisation,type_engagement,date_prise_service,statut,created_at')
       .eq('school_uuid', profile.school_id).order('nom');
     if (loadError) setError('Chargement du personnel impossible : ' + loadError.message);
-    else setStaff(data || []);
+    else {
+      let rows = data || [];
+      if (canEdit && rows.length) {
+        const { data: privateRows, error: privateError } = await supabase.from('staff_private_details')
+          .select('staff_id,lieu_naissance,nationalite,etat_civil,nombre_enfants_biologiques')
+          .eq('school_uuid', profile.school_id);
+        if (privateError) setError('Fiches confidentielles : ' + privateError.message);
+        else {
+          const privateById = new Map((privateRows || []).map(item => [item.staff_id, item]));
+          rows = rows.map(person => ({...person, ...(privateById.get(person.id) || {})}));
+        }
+      }
+      setStaff(rows);
+    }
     setLoading(false);
   }
 
@@ -6895,7 +6913,9 @@ function StaffManagement({ profile }) {
     setNom(''); setPostNom(''); setPrenom(''); setSexe('');
     setDateNaissance(''); setTelephone(''); setEmail(''); setAdresse('');
     setFonction('enseignant'); setTypeEngagement('permanent');
-    setDatePriseService(''); setStatut('actif'); setAcademicGrade(''); setEditing(null);
+    setDatePriseService(''); setStatut('actif'); setAcademicGrade('');
+    setDomaineSpecialisation(''); setLieuNaissance(''); setNationalite('Congolaise');
+    setEtatCivil(''); setNombreEnfants(''); setEditing(null);
   }
 
   function editStaff(person) {
@@ -6907,6 +6927,11 @@ function StaffManagement({ profile }) {
     setTelephone(person.telephone || ''); setEmail(person.email || '');
     setAdresse(person.adresse || ''); setFonction(person.fonction || 'enseignant');
     setAcademicGrade(person.academic_grade || '');
+    setDomaineSpecialisation(person.domaine_specialisation || '');
+    setLieuNaissance(person.lieu_naissance || '');
+    setNationalite(person.nationalite || 'Congolaise');
+    setEtatCivil(person.etat_civil || '');
+    setNombreEnfants(person.nombre_enfants_biologiques == null ? '' : String(person.nombre_enfants_biologiques));
     setTypeEngagement(person.type_engagement || 'permanent');
     setDatePriseService(person.date_prise_service || '');
     setStatut(person.statut || 'actif');
@@ -6924,8 +6949,9 @@ function StaffManagement({ profile }) {
       prenom: prenom.trim() || null, sexe: sexe || null,
       date_naissance: dateNaissance || null, telephone: telephone.trim() || null,
       email: email.trim() || null, adresse: adresse.trim() || null,
-      fonction, academic_grade: academicGrade.trim() || null, type_engagement: typeEngagement,
-      date_prise_service: datePriseService || null, statut
+      fonction, academic_grade: academicGrade.trim() || null,
+      domaine_specialisation: domaineSpecialisation.trim() || null,
+      type_engagement: typeEngagement, date_prise_service: datePriseService || null, statut
     };
     let result;
     if (editing) {
@@ -6935,13 +6961,26 @@ function StaffManagement({ profile }) {
       result = await supabase.from('staff').insert({
         ...values, school_uuid: profile.school_id,
         matricule: 'PER-' + Date.now().toString().slice(-8)
-      });
+      }).select('id').single();
     }
     if (result.error) setError('Enregistrement impossible : ' + result.error.message);
     else {
-      setNotice(editing ? 'Fiche du personnel modifiée avec succès.' : 'Membre du personnel enregistré avec succès.');
-      clearForm();
-      await loadStaff();
+      const staffId = editing ? editing.id : result.data?.id;
+      const privateValues = {
+        staff_id: staffId, school_uuid: profile.school_id,
+        lieu_naissance: lieuNaissance.trim() || null,
+        nationalite: nationalite.trim() || null,
+        etat_civil: etatCivil || null,
+        nombre_enfants_biologiques: nombreEnfants === '' ? null : Number(nombreEnfants),
+        updated_at: new Date().toISOString()
+      };
+      const { error: privateError } = await supabase.from('staff_private_details').upsert(privateValues, {onConflict:'staff_id'});
+      if (privateError) setError('Fiche professionnelle enregistrée, mais les informations confidentielles n’ont pas été enregistrées : ' + privateError.message);
+      else {
+        setNotice(editing ? 'Fiche du personnel modifiée avec succès.' : 'Membre du personnel enregistré avec succès.');
+        clearForm();
+        await loadStaff();
+      }
     }
     setSaving(false);
   }
@@ -6950,6 +6989,32 @@ function StaffManagement({ profile }) {
     [person.nom, person.post_nom, person.prenom, person.matricule, person.telephone, person.fonction]
       .filter(Boolean).join(' ').toLowerCase().includes(search.toLowerCase())
   );
+  function printStaffList(rows, includePrivate = false) {
+    const esc = value => String(value ?? '—').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    const popup = window.open('', '_blank');
+    if (!popup) { alert('Autorisez les fenêtres contextuelles pour imprimer.'); return; }
+    const body = rows.map(person => `<tr><td>${esc(person.matricule)}</td><td>${esc([person.nom,person.post_nom,person.prenom].filter(Boolean).join(' '))}</td><td>${esc(functionLabel(person.fonction))}</td><td>${esc(person.academic_grade)}</td><td>${esc(person.domaine_specialisation)}</td><td>${esc(person.telephone)}</td><td>${esc(person.statut)}</td></tr>`).join('');
+    popup.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Liste du personnel</title><style>@page{size:A4 landscape;margin:14mm}body{font-family:Arial,sans-serif;color:#172b4d}h1,h2{text-align:center}p{font-size:12px}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #9aa9bb;padding:6px;text-align:left}th{background:#eaf2fb}.sign{display:flex;justify-content:space-between;margin-top:45px}.sign div{width:40%;text-align:center}</style></head><body><h1>${esc(profile.school_name || 'Établissement scolaire')}</h1><h2>LISTE NOMINATIVE DU PERSONNEL</h2><p>Année scolaire : ____________ · Généré le : ${new Date().toLocaleDateString('fr-FR')} · Effectif : ${rows.length}</p><table><thead><tr><th>Matricule</th><th>Nom complet</th><th>Fonction</th><th>Grade / diplôme</th><th>Domaine</th><th>Téléphone</th><th>Statut</th></tr></thead><tbody>${body}</tbody></table><div class="sign"><div>Le Chef d’établissement<br><br>Signature et cachet</div><div>Le responsable administratif<br><br>Signature</div></div><script>window.onload=()=>window.print()</script></body></html>`);
+    popup.document.close();
+  }
+
+  function printStaffCard(person) {
+    const esc = value => String(value ?? 'Non renseigné').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    const popup = window.open('', '_blank');
+    if (!popup) { alert('Autorisez les fenêtres contextuelles pour imprimer.'); return; }
+    const fields = [
+      ['Matricule',person.matricule],['Nom',person.nom],['Post-nom',person.post_nom],['Prénom',person.prenom],
+      ['Sexe',person.sexe==='M'?'Masculin':person.sexe==='F'?'Féminin':null],['Date de naissance',person.date_naissance],
+      ['Lieu de naissance',person.lieu_naissance],['Nationalité',person.nationalite],['État civil',person.etat_civil],
+      ['Enfants biologiques',person.nombre_enfants_biologiques],['Téléphone',person.telephone],['E-mail',person.email],
+      ['Adresse',person.adresse],['Fonction',functionLabel(person.fonction)],['Grade / diplôme',person.academic_grade],
+      ['Domaine de spécialisation',person.domaine_specialisation],['Engagement',person.type_engagement],
+      ['Date de prise de service',person.date_prise_service],['Statut',person.statut]
+    ];
+    popup.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Fiche du personnel</title><style>@page{size:A4;margin:18mm}body{font-family:Arial,sans-serif;color:#172b4d}h1,h2{text-align:center}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.item{border-bottom:1px solid #d5deea;padding:7px}.label{font-size:10px;color:#64748b}.value{font-weight:600;margin-top:3px}.sign{display:flex;justify-content:space-between;margin-top:55px}.sign div{width:40%;text-align:center}</style></head><body><h1>${esc(profile.school_name || 'Établissement scolaire')}</h1><h2>FICHE INDIVIDUELLE DU PERSONNEL</h2><p>Date d’édition : ${new Date().toLocaleDateString('fr-FR')}</p><div class="grid">${fields.map(([label,value])=>`<div class="item"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div></div>`).join('')}</div><div class="sign"><div>Le membre du personnel<br><br>Signature</div><div>Le Chef d’établissement<br><br>Signature et cachet</div></div><script>window.onload=()=>window.print()</script></body></html>`);
+    popup.document.close();
+  }
+
   const functionLabel = value => ({
     chef_etablissement: 'Chef d’établissement',
     directeur_etudes: 'Directeur des études',
@@ -6981,12 +7046,17 @@ function StaffManagement({ profile }) {
           <div style={styles.field}><label style={styles.label}>Prénom</label><input style={styles.textInput} value={prenom} onChange={e=>setPrenom(e.target.value)} /></div>
           <div style={styles.field}><label style={styles.label}>Sexe</label><select style={styles.textInput} value={sexe} onChange={e=>setSexe(e.target.value)}><option value="">Choisir</option><option value="M">Masculin</option><option value="F">Féminin</option></select></div>
           <div style={styles.field}><label style={styles.label}>Date de naissance</label><input type="date" style={styles.textInput} value={dateNaissance} onChange={e=>setDateNaissance(e.target.value)} /></div>
+          <div style={styles.field}><label style={styles.label}>Lieu de naissance</label><input style={styles.textInput} value={lieuNaissance} onChange={e=>setLieuNaissance(e.target.value)} /></div>
+          <div style={styles.field}><label style={styles.label}>Nationalité</label><input style={styles.textInput} value={nationalite} onChange={e=>setNationalite(e.target.value)} /></div>
+          <div style={styles.field}><label style={styles.label}>État civil</label><select style={styles.textInput} value={etatCivil} onChange={e=>setEtatCivil(e.target.value)}><option value="">Choisir</option><option value="celibataire">Célibataire</option><option value="marie">Marié(e)</option><option value="divorce">Divorcé(e)</option><option value="veuf">Veuf / Veuve</option><option value="autre">Autre</option></select></div>
+          <div style={styles.field}><label style={styles.label}>Nombre d’enfants biologiques</label><input type="number" min="0" step="1" style={styles.textInput} value={nombreEnfants} onChange={e=>setNombreEnfants(e.target.value)} /></div>
           <div style={styles.field}><label style={styles.label}>Téléphone</label><input style={styles.textInput} value={telephone} onChange={e=>setTelephone(e.target.value)} /></div>
           <div style={styles.field}><label style={styles.label}>Adresse e-mail</label><input type="email" style={styles.textInput} value={email} onChange={e=>setEmail(e.target.value)} /></div>
           <div style={styles.field}><label style={styles.label}>Adresse / quartier</label><input style={styles.textInput} value={adresse} onChange={e=>setAdresse(e.target.value)} /></div>
           {canEdit ? <div style={styles.field}><label style={styles.label}>Fonction *</label><select style={styles.textInput} value={fonction} onChange={e=>setFonction(e.target.value)}><option value="enseignant">Enseignant</option>
               <option value="directeur_etudes">Directeur des études</option><option value="chef_etablissement">Chef d’établissement</option><option value="charge_discipline">Chargé de discipline</option><option value="comptable">Comptable</option><option value="percepteur">Percepteur</option><option value="secretaire">Secrétaire</option><option value="autre">Autre</option></select></div> : <div style={styles.field}><label style={styles.label}>Fonction</label><input style={styles.textInput} value="Enseignant" disabled /></div>}
           {<div style={styles.field}><label style={styles.label}>Grade académique / diplôme</label><select style={styles.textInput} value={academicGrade} onChange={e=>setAcademicGrade(e.target.value)}><option value="">Choisir le diplôme</option>{academicGrade && !['Diplôme d’État','Gradué','Licencié'].includes(academicGrade) && <option value={academicGrade}>{academicGrade}</option>}<option value="Diplôme d’État">Diplôme d’État</option><option value="Gradué">Gradué</option><option value="Licencié">Licencié</option></select></div>}
+          <div style={styles.field}><label style={styles.label}>Domaine de spécialisation</label><input style={styles.textInput} value={domaineSpecialisation} onChange={e=>setDomaineSpecialisation(e.target.value)} placeholder="Ex. Mathématiques, Sciences infirmières..." /></div>
           <div style={styles.field}><label style={styles.label}>Type d’engagement</label><select style={styles.textInput} value={typeEngagement} onChange={e=>setTypeEngagement(e.target.value)}><option value="permanent">Permanent</option><option value="temporaire">Temporaire</option><option value="journalier">Journalier</option></select></div>
           <div style={styles.field}><label style={styles.label}>Date de prise de service</label><input type="date" style={styles.textInput} value={datePriseService} onChange={e=>setDatePriseService(e.target.value)} /></div>
           <div style={styles.field}><label style={styles.label}>Statut</label><select style={styles.textInput} value={statut} onChange={e=>setStatut(e.target.value)}><option value="actif">Actif</option><option value="suspendu">Suspendu</option><option value="sorti">Sorti de l’établissement</option></select></div>
@@ -7001,6 +7071,7 @@ function StaffManagement({ profile }) {
       {!selectedStaff && <>
       <div style={{...styles.panelTitle, marginTop:24}}>
         <div><h3>Liste du personnel</h3><p>{staff.length} membre(s) enregistré(s).</p></div>
+        <button type="button" onClick={()=>printStaffList(filtered, profile.role==='chef_etablissement')} style={styles.secondaryButton}>Imprimer la liste</button>
       </div>
       <div style={styles.field}><label style={styles.label}>Rechercher par nom, matricule, téléphone ou fonction</label><input style={styles.textInput} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Saisir un nom ou un matricule..." /></div>
       {loading ? <p style={styles.muted}>Chargement...</p> : filtered.length === 0 ? <div style={styles.empty}>Aucun membre du personnel trouvé.</div> : (
@@ -7033,7 +7104,7 @@ function StaffManagement({ profile }) {
             <div><strong>Date de prise de service</strong><p style={styles.planDescription}>{selectedStaff.date_prise_service || 'Non renseignée'}</p></div>
             <div><strong>Statut</strong><p style={styles.planDescription}>{selectedStaff.statut==='actif'?'Actif':selectedStaff.statut==='suspendu'?'Suspendu':'Sorti de l’établissement'}</p></div>
           </div>
-          {canEdit && <button type="button" onClick={()=>editStaff(selectedStaff)} style={styles.primaryButton}><Pencil size={15}/> Modifier la fiche de cet enseignant</button>}
+          {canEdit && <><button type="button" onClick={()=>printStaffCard(selectedStaff)} style={styles.secondaryButton}>Imprimer la fiche individuelle</button><button type="button" onClick={()=>editStaff(selectedStaff)} style={styles.primaryButton}><Pencil size={15}/> Modifier la fiche du personnel</button></>}
         </article>
       )}
       </div>
