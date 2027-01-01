@@ -2722,7 +2722,7 @@ function ParentDashboard({ profile, onLogout }) {
         </section>
 
       <section id="parent-calendar" style={{...styles.panel,display:parentNavActive === "calendar" ? "block" : "none"}}>
-          <div style={styles.panelTitle}><div><h2>Calendrier scolaire</h2><p>Dates et événements communiqués par l’établissement et calendrier général.</p></div><span style={styles.duration}>{calendarEvents.length} événement(s)</span></div>
+          <div style={styles.panelTitle}><div><h2>Calendrier scolaire</h2><p>Dates et événements communiqués par l’établissement et calendrier général.</p></div><button type="button" onClick={()=>{setParentNavActive('dashboard');document.getElementById('parent-dashboard')?.scrollIntoView({behavior:'smooth',block:'start'});}} style={styles.secondaryButton}><ArrowLeft size={15}/> Retour au menu</button><span style={styles.duration}>{calendarEvents.length} événement(s)</span></div>
           {calendarEvents.length ? <div style={styles.planList}>{calendarEvents.map(event => <article key={event.id} style={styles.planCard}>
             <div style={styles.planTop}><h3 style={{margin:0,color:'#123b70'}}>{event.title}</h3><span style={styles.duration}>{event.verified ? 'Vérifié' : 'Information'}</span></div>
             <p style={styles.planDescription}>{new Date(event.start_date+'T00:00:00').toLocaleDateString('fr-FR')}{event.end_date && event.end_date !== event.start_date ? ' au '+new Date(event.end_date+'T00:00:00').toLocaleDateString('fr-FR') : ''}</p>
