@@ -4729,7 +4729,7 @@ function SchoolArticleSettings({ profile }) {
 function SchoolArticleSalesWorkspace({ profile }) {
   const isLeader=['chef_etablissement','directeur_etudes'].includes(profile.role);
   const canReport=['chef_etablissement','directeur_etudes','comptable','percepteur'].includes(profile.role);
-  const [tab,setTab]=useState('sales');
+  const [tab,setTab]=useState(['chef_etablissement','directeur_etudes'].includes(profile.role)?'overview':'sales');
   const [settings,setSettings]=useState({uniform_enabled:false,sportswear_enabled:false,communication_notebook_enabled:false,communication_notebook_responsible:'percepteur'});
   const [articles,setArticles]=useState([]);
   const [students,setStudents]=useState([]);
@@ -4766,8 +4766,8 @@ function SchoolArticleSalesWorkspace({ profile }) {
     } else setStudents([]);
     if(canReport) {
       const [sa,pa]=await Promise.all([
-        supabase.from('school_article_sales_summary').select('id,student_id,article_id,quantity,unit_price,total_amount,amount_paid,balance,sale_number,sold_at').eq('school_uuid',profile.school_id).order('sold_at',{ascending:false}).limit(150),
-        supabase.from('school_article_sale_payments').select('id,sale_id,amount,payment_method,receipt_number,transaction_reference,paid_at').eq('school_uuid',profile.school_id).order('paid_at',{ascending:false}).limit(150)
+        supabase.from('school_article_sales_summary').select('id,student_id,article_id,quantity,unit_price,total_amount,amount_paid,balance,sale_number,sold_at').eq('school_uuid',profile.school_id).order('sold_at',{ascending:false}),
+        supabase.from('school_article_sale_payments').select('id,sale_id,amount,payment_method,receipt_number,transaction_reference,paid_at').eq('school_uuid',profile.school_id).order('paid_at',{ascending:false})
       ]);
       if(sa.error) setError('Journal des ventes : '+sa.error.message); else setSales(sa.data||[]);
       if(pa.error) setError('Journal des encaissements : '+pa.error.message); else setPayments(pa.data||[]);
@@ -4788,6 +4788,11 @@ function SchoolArticleSalesWorkspace({ profile }) {
   const totalSales=sales.reduce((n,s)=>n+Number(s.total_amount||0),0);
   const totalCollected=payments.reduce((n,p)=>n+Number(p.amount||0),0);
   const totalBalance=sales.reduce((n,s)=>n+Number(s.balance||0),0);
+  const totalQuantitySold=sales.reduce((n,s)=>n+Number(s.quantity||0),0);
+  const totalStock=articles.reduce((n,a)=>n+Number(a.stock_available||0),0);
+  const salesByArticle=articles.map(a=>({...a,quantitySold:sales.filter(s=>Number(s.article_id)===Number(a.id)).reduce((n,s)=>n+Number(s.quantity||0),0),salesValue:sales.filter(s=>Number(s.article_id)===Number(a.id)).reduce((n,s)=>n+Number(s.total_amount||0),0),collected:sales.filter(s=>Number(s.article_id)===Number(a.id)).reduce((n,s)=>n+Number(s.amount_paid||0),0),balance:sales.filter(s=>Number(s.article_id)===Number(a.id)).reduce((n,s)=>n+Number(s.balance||0),0)}));
+  const recentDays=Array.from({length:7},(_,i)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(6-i));const key=d.toLocaleDateString('fr-CA');return {key,label:d.toLocaleDateString('fr-FR',{weekday:'short'}),value:sales.filter(s=>new Date(s.sold_at).toLocaleDateString('fr-CA')===key).reduce((n,s)=>n+Number(s.total_amount||0),0)};});
+  const maxDailySales=Math.max(1,...recentDays.map(d=>d.value));
 
   async function saveArticle(e) {
     e.preventDefault();
@@ -4858,12 +4863,36 @@ function SchoolArticleSalesWorkspace({ profile }) {
     <div style={{...styles.note,border:'1px solid #93c5fd',background:'#eff6ff',color:'#1e3a8a',fontWeight:700}}>CAISSE INDÉPENDANTE — Aucune vente, recette, dette ou quittance d’article n’est ajoutée aux frais scolaires. Les deux comptabilités restent séparées.</div>
     {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}><CheckCircle2 size={17}/>{notice}</p>}
     <div style={{display:'flex',flexWrap:'wrap',gap:8,margin:'14px 0'}}>
-      <button type="button" onClick={()=>setTab('sales')} style={{...styles.secondaryButton,border:tab==='sales'?'2px solid #2563eb':undefined}}>Nouvelle vente</button>
+      {isLeader&&<button type="button" onClick={()=>setTab('overview')} style={{...styles.secondaryButton,border:tab==='overview'?'2px solid #2563eb':undefined}}>Vue générale</button>}
+      {profile.role==='percepteur'||(profile.role==='directeur_etudes'&&settings.communication_notebook_responsible==='directeur_etudes')?<button type="button" onClick={()=>setTab('sales')} style={{...styles.secondaryButton,border:tab==='sales'?'2px solid #2563eb':undefined}}>Nouvelle vente</button>:null}
+      <button type="button" onClick={()=>setTab('info')} style={{...styles.secondaryButton,border:tab==='info'?'2px solid #2563eb':undefined}}>Articles en vente</button>
       {isLeader&&<button type="button" onClick={()=>setTab('catalog')} style={{...styles.secondaryButton,border:tab==='catalog'?'2px solid #2563eb':undefined}}>Catalogue et prix</button>}
       {isLeader&&<button type="button" onClick={()=>setTab('stock')} style={{...styles.secondaryButton,border:tab==='stock'?'2px solid #2563eb':undefined}}>Entrées de stock</button>}
       {canReport&&<button type="button" onClick={()=>setTab('history')} style={{...styles.secondaryButton,border:tab==='history'?'2px solid #2563eb':undefined}}>Journal et rapports</button>}
     </div>
     {loading?<p style={styles.muted}>Chargement du module de vente...</p>:<>
+      {tab==='overview'&&isLeader&&<>
+        <h3>Supervision commerciale — sans détail des acheteurs</h3>
+        <p style={styles.planDescription}>Indicateurs globaux de l’établissement. Les ventes d’articles restent séparées des frais scolaires.</p>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginBottom:16}}>
+          <div style={styles.planCard}><span style={styles.planDescription}>Stock restant (unités)</span><strong style={{fontSize:22,color:'#123b70'}}>{totalStock.toLocaleString('fr-FR')}</strong></div>
+          <div style={styles.planCard}><span style={styles.planDescription}>Articles vendus (unités)</span><strong style={{fontSize:22,color:'#123b70'}}>{totalQuantitySold.toLocaleString('fr-FR')}</strong></div>
+          <div style={styles.planCard}><span style={styles.planDescription}>Valeur totale des ventes</span><strong style={{fontSize:19,color:'#123b70'}}>{money(totalSales)}</strong></div>
+          <div style={styles.planCard}><span style={styles.planDescription}>Argent effectivement encaissé</span><strong style={{fontSize:19,color:'#087a4a'}}>{money(totalCollected)}</strong></div>
+          <div style={styles.planCard}><span style={styles.planDescription}>Montants restant dus</span><strong style={{fontSize:19,color:'#b45309'}}>{money(totalBalance)}</strong></div>
+        </div>
+        <h3>Évolution des ventes — 7 derniers jours</h3>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(7,minmax(0,1fr))',gap:7,alignItems:'end',minHeight:135,padding:'10px 4px',borderBottom:'1px solid #dbe5ef'}}>
+          {recentDays.map(d=><div key={d.key} style={{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'end',gap:5,height:125}}><small style={{fontSize:9,color:'#64748b',textAlign:'center'}}>{d.value?Math.round(d.value).toLocaleString('fr-FR'):'0'}</small><div title={money(d.value)} style={{width:'70%',height:Math.max(4,d.value/maxDailySales*82),background:'#3b82c4',borderRadius:'5px 5px 0 0'}}/><small style={{fontSize:10,color:'#475569'}}>{d.label}</small></div>)}
+        </div>
+        <h3 style={{marginTop:18}}>Stock et ventes par article</h3>
+        {salesByArticle.length===0?<div style={styles.empty}>Aucun article au catalogue.</div>:<div style={styles.planList}>{salesByArticle.map(a=><article key={a.id} style={styles.planCard}><strong>{a.name}</strong><p style={styles.planDescription}>{categoryLabel(a.category)} · Stock restant : <strong>{Number(a.stock_available||0).toLocaleString('fr-FR')}</strong></p><p style={styles.planDescription}>Quantité vendue : {a.quantitySold.toLocaleString('fr-FR')} · Valeur : {money(a.salesValue)}</p><p style={styles.planDescription}>Encaissé : {money(a.collected)} · Reste dû : {money(a.balance)}</p></article>)}</div>}
+      </>}
+      {tab==='info'&&<>
+        <h3>Articles actuellement proposés aux élèves</h3>
+        <p style={styles.planDescription}>Consultation uniquement : les prix et articles sont définis par la direction. Aucun droit de modification n’est accordé ici.</p>
+        {articles.filter(a=>a.is_active&&Number(a.stock_available)>0&&((a.category==='uniforme'&&settings.uniform_enabled)||(a.category==='vareuse'&&settings.sportswear_enabled)||(a.category==='cahier_communication'&&settings.communication_notebook_enabled))).length===0?<div style={styles.empty}>Aucun article n’est actuellement disponible à la vente.</div>:<div style={styles.planList}>{articles.filter(a=>a.is_active&&Number(a.stock_available)>0&&((a.category==='uniforme'&&settings.uniform_enabled)||(a.category==='vareuse'&&settings.sportswear_enabled)||(a.category==='cahier_communication'&&settings.communication_notebook_enabled))).map(a=><article key={a.id} style={styles.planCard}><strong>{a.name}</strong><p style={styles.planDescription}>{categoryLabel(a.category)} · {money(a.unit_price)}</p>{a.detail&&<p style={styles.planDescription}>{a.detail}</p>}</article>)}</div>}
+      </>}
       {tab==='sales'&&<>
         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginBottom:14}}>
           <div style={styles.planCard}><span style={styles.planDescription}>Articles disponibles</span><strong style={{fontSize:22,color:'#123b70'}}>{sellableArticles.length}</strong></div>
