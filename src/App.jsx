@@ -7039,7 +7039,10 @@ function StaffManagement({ profile }) {
       </div>
       <div hidden={activeSection !== 'register'}>
       {canCreate ? <form onSubmit={saveStaff}>
-        <h3>{editing ? 'Modifier la fiche du personnel' : 'Enregistrer un membre du personnel'}</h3>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}>
+          <h3 style={{margin:0}}>{editing ? 'Modifier la fiche du personnel' : 'Enregistrer un membre du personnel'}</h3>
+          <button type="button" onClick={()=>{clearForm();setActiveSection('');setError('');setNotice('');setSelectedStaff(null);}} style={styles.secondaryButton}>Fermer</button>
+        </div>
         <div style={styles.formGrid}>
           <div style={styles.field}><label style={styles.label}>Nom *</label><input style={styles.textInput} value={nom} onChange={e=>setNom(e.target.value)} required /></div>
           <div style={styles.field}><label style={styles.label}>Post-nom</label><input style={styles.textInput} value={postNom} onChange={e=>setPostNom(e.target.value)} /></div>
@@ -7063,8 +7066,10 @@ function StaffManagement({ profile }) {
         </div>
         {error && <p style={styles.error}>{error}</p>}
         {notice && <p style={styles.notice}><CheckCircle2 size={17} /> {notice}</p>}
-        <button type="submit" disabled={saving} style={styles.primaryButton}>{saving ? <LoaderCircle size={18}/> : <Plus size={18}/>} {saving ? 'Enregistrement...' : editing ? 'Enregistrer les modifications' : 'Enregistrer le membre du personnel'}</button>
-        {editing && <button type="button" onClick={clearForm} style={{...styles.secondaryButton, marginLeft:8}}>Annuler</button>}
+        <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
+          <button type="submit" disabled={saving} style={styles.primaryButton}>{saving ? <LoaderCircle size={18}/> : <Plus size={18}/>} {saving ? 'Enregistrement...' : editing ? 'Enregistrer les modifications' : 'Enregistrer le membre du personnel'}</button>
+          <button type="button" disabled={saving} onClick={()=>{clearForm();setError('');setNotice('');}} style={styles.secondaryButton}>Annuler / Effacer</button>
+        </div>
       </form> : <div style={styles.note}>Consultation uniquement : le chef d’établissement gère les fiches du personnel.</div>}
       </div>
       <div hidden={activeSection !== 'list'}>
