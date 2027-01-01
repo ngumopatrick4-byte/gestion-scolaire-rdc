@@ -2564,7 +2564,20 @@ function ParentDashboard({ profile, onLogout }) {
       const paid = payments.filter(x=>(x.currency||'CDF')===currency).reduce((sum,x)=>sum+Number(x.amount_paid||0),0);
       return {currency,due,paid,remaining:Math.max(0,due-paid)};
     }).filter(x=>x.due>0||x.paid>0);
-    return {children:children.length,results:Object.values(marksByStudent).flat().length,balances};
+    const allAttendance = Object.values(attendanceByStudent).flat();
+    const attendanceSummary = {
+      present: allAttendance.filter(row => String(row.status||'').toLowerCase()==='present').length,
+      absent: allAttendance.filter(row => String(row.status||'').toLowerCase()==='absent').length,
+      late: allAttendance.filter(row => ['late','retard'].includes(String(row.status||'').toLowerCase())).length,
+      excused: allAttendance.filter(row => String(row.status||'').toLowerCase()==='excused').length
+    };
+    const allMarks = Object.values(marksByStudent).flat();
+    const scoredMarks = allMarks.filter(row => Number.isFinite(Number(row.score)) && Number(row.max_score_snapshot)>0);
+    const resultsSummary = {
+      count: allMarks.length,
+      average: scoredMarks.length ? scoredMarks.reduce((sum,row)=>sum+(Number(row.score)/Number(row.max_score_snapshot))*100,0)/scoredMarks.length : null
+    };
+    return {children:children.length,results:allMarks.length,balances,attendanceSummary,resultsSummary};
   })();
 
   return (
