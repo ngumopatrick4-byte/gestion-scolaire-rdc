@@ -2372,6 +2372,17 @@ function ParentDashboard({ profile, onLogout }) {
 
   const childName = child => [child.nom, child.post_nom, child.prenom].filter(Boolean).join(' ');
   const unreadConvocations = parentConvocations.filter(item => !convocationAcks[item.id]?.confirmed_at).length;
+  const parentOverview = (() => {
+    const charges = Object.values(feesByStudent).flat();
+    const payments = Object.values(paymentsByStudent).flat();
+    const currencies = [...new Set([...charges.map(x=>x.currency||'CDF'),...payments.map(x=>x.currency||'CDF')])];
+    const balances = currencies.map(currency => {
+      const due = charges.filter(x=>(x.currency||'CDF')===currency).reduce((sum,x)=>sum+Number(x.amount_due||0),0);
+      const paid = payments.filter(x=>(x.currency||'CDF')===currency).reduce((sum,x)=>sum+Number(x.amount_paid||0),0);
+      return {currency,due,paid,remaining:Math.max(0,due-paid)};
+    }).filter(x=>x.due>0||x.paid>0);
+    return {children:children.length,results:Object.values(marksByStudent).flat().length,balances};
+  })();
 
   return (
     <main className="mrpen-workspace-layout" style={styles.adminPage}>
@@ -2402,6 +2413,38 @@ function ParentDashboard({ profile, onLogout }) {
           </div>
           <button type="button" onClick={()=>document.getElementById('parent-convocations')?.scrollIntoView({behavior:'smooth',block:'start'})} style={{marginTop:13,width:'100%',minHeight:42,border:0,borderRadius:9,background:'#9f1239',color:'#fff',fontWeight:800,cursor:'pointer'}}>Voir la convocation maintenant →</button>
         </section>}
+        <section aria-label="Aperçu de la situation familiale" style={{...styles.panel,marginBottom:18}}>
+          <div style={styles.panelTitle}>
+            <div><h2>Vue d’ensemble familiale</h2><p>Résumé des informations disponibles pour les enfants rattachés à votre compte.</p></div>
+            <span style={styles.duration}>Actualisé à l’ouverture</span>
+          </div>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:12}}>
+            <article style={{...styles.planCard,margin:0}}>
+              <div style={{fontSize:25,fontWeight:850,color:'#123b70'}}>{parentOverview.children}</div>
+              <strong style={{fontSize:12,color:'#64748b'}}>ENFANT(S) RATTACHÉ(S)</strong>
+            </article>
+            <article style={{...styles.planCard,margin:0}}>
+              <div style={{fontSize:25,fontWeight:850,color:'#123b70'}}>{parentOverview.results}</div>
+              <strong style={{fontSize:12,color:'#64748b'}}>RÉSULTAT(S) PUBLIÉ(S)</strong>
+            </article>
+            <article style={{...styles.planCard,margin:0}}>
+              <div style={{fontSize:25,fontWeight:850,color:unreadConvocations?'#be123c':'#123b70'}}>{unreadConvocations}</div>
+              <strong style={{fontSize:12,color:'#64748b'}}>CONVOCATION(S) À LIRE</strong>
+            </article>
+          </div>
+          <div style={{marginTop:14}}>
+            <h3 style={{fontSize:14,color:'#123b70',margin:'0 0 9px'}}>Situation des frais scolaires</h3>
+            {parentOverview.balances.length ? <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10}}>
+              {parentOverview.balances.map(item=><article key={item.currency} style={{...styles.planCard,margin:0}}>
+                <strong style={{color:'#123b70'}}>{item.currency}</strong>
+                <p style={styles.planDescription}>Attendu : {item.due.toLocaleString('fr-FR')} {item.currency}</p>
+                <p style={styles.planDescription}>Payé : {item.paid.toLocaleString('fr-FR')} {item.currency}</p>
+                <p style={{...styles.planDescription,fontWeight:800,color:item.remaining>0?'#b45309':'#087a4a'}}>Solde : {item.remaining.toLocaleString('fr-FR')} {item.currency}</p>
+              </article>)}
+            </div> : <div style={styles.empty}>Aucun frais scolaire n’est encore disponible pour vos enfants.</div>}
+          </div>
+          <p style={{...styles.muted,fontSize:11,marginTop:10}}>Les montants affichés concernent uniquement les frais et paiements chargés dans les dossiers rattachés. Seuls les paiements confirmés sont comptabilisés.</p>
+        </section>
         <section id="parent-children" style={styles.panel}>
           <div style={styles.panelTitle}>
             <div><h2>Mes enfants</h2><p>Seuls les élèves rattachés à votre compte sont affichés.</p></div>
