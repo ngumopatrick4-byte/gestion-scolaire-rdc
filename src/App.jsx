@@ -286,7 +286,16 @@ function ConversationCenter({ profile }) {
   }, [eligible, profile?.id]);
 
   useEffect(() => {
-    const openFromParentMenu = () => setOpened(true);
+    const openFromParentMenu = event => {
+      const detail = event?.detail || {};
+      setOpened(true);
+      if (detail.newRequest) {
+        setSelected(null); setMessages([]); setCreating(true);
+        setSubject(detail.subject || 'Demande de rendez-vous');
+        setBody(detail.body || 'Bonjour, je souhaite solliciter un rendez-vous avec la direction au sujet de mon enfant. Merci de me communiquer vos disponibilités.');
+        if (detail.studentId) setStudentId(String(detail.studentId));
+      }
+    };
     window.addEventListener('mrpen-open-conversations', openFromParentMenu);
     return () => window.removeEventListener('mrpen-open-conversations', openFromParentMenu);
   }, []);
@@ -543,6 +552,12 @@ function UserProfileControl({ profile, onLogout }) {
   };
   const fullName = profile?.full_name || profile?.email || 'Utilisateur';
   const initials = fullName.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]?.toUpperCase()).join('') || 'U';
+
+  useEffect(() => {
+    const openProfileFromParentMenu = () => setOpen(true);
+    window.addEventListener('mrpen-open-profile', openProfileFromParentMenu);
+    return () => window.removeEventListener('mrpen-open-profile', openProfileFromParentMenu);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -2293,6 +2308,7 @@ function ParentDashboard({ profile, onLogout }) {
   const [parentNavActive, setParentNavActive] = useState('dashboard');
   const [parentRequestedTab, setParentRequestedTab] = useState('overview');
   const [calendarEvents, setCalendarEvents] = useState([]);
+  const [paymentReceiptError, setPaymentReceiptError] = useState('');
   const navigateParent = id => {
     setParentNavActive(id);
     const childTabs = { results: 'results', attendance: 'attendance', finances: 'fees', documents: 'results', conduct: 'conduct' };
@@ -2305,6 +2321,12 @@ function ParentDashboard({ profile, onLogout }) {
       return;
     }
     if (id === 'communication') { window.dispatchEvent(new Event('mrpen-open-conversations')); return; }
+    if (id === 'profile') { window.dispatchEvent(new Event('mrpen-open-profile')); return; }
+    if (id === 'meeting') {
+      const student = children.find(child=>String(child.id)===String(selectedChildId)) || children[0];
+      window.dispatchEvent(new CustomEvent('mrpen-open-conversations',{detail:{newRequest:true,studentId:student?.id,subject:'Demande de rendez-vous avec la direction',body:'Bonjour, je souhaite solliciter un rendez-vous avec la direction au sujet de mon enfant '+(student?childName(student):'')+'. Merci de me communiquer vos disponibilités.'}}));
+      return;
+    }
     if (id === 'children') setSelectedChildId(null);
     const targets = { dashboard: 'parent-dashboard', children: 'parent-children', convocations: 'parent-convocations', calendar: 'parent-calendar' };
     document.getElementById(targets[id] || 'parent-dashboard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2318,7 +2340,10 @@ function ParentDashboard({ profile, onLogout }) {
     { id: 'documents', title: 'Bulletins et documents', icon: BookOpen },
     { id: 'calendar', title: 'Calendrier scolaire', icon: CalendarDays },
     { id: 'convocations', title: 'Convocations', icon: Bell },
-    { id: 'communication', title: 'Communication avec la direction', icon: Mail }
+    { id: 'communication', title: 'Communication avec la direction', icon: Mail },
+    { id: 'communication', title: 'Communication avec la direction', icon: Mail },
+    { id: 'meeting', title: 'Demander un rendez-vous', icon: CalendarDays },
+    { id: 'profile', title: 'Mon profil', icon: Users }
   ];
 
   useEffect(() => {
@@ -2407,6 +2432,30 @@ function ParentDashboard({ profile, onLogout }) {
   }, [profile.id]);
 
   const childName = child => [child.nom, child.post_nom, child.prenom].filter(Boolean).join(' ');
+  const printPaymentReceipt = (payment, child) => {
+    setPaymentReceiptError('');
+    const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    const popup = window.open('', '_blank', 'width=760,height=820');
+    if (!popup) { setPaymentReceiptError('Autorisez les fenêtres contextuelles pour imprimer le reçu.'); return; }
+    const rows = [
+      '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Reçu de paiement</title>',
+      '<style>body{font-family:Arial,sans-serif;color:#172b4d;padding:34px}header{text-align:center;border-bottom:3px solid #123b70;padding-bottom:18px}h1{color:#123b70;font-size:23px}.box{border:1px solid #cbd8e8;border-radius:10px;padding:18px;margin-top:20px}.line{display:flex;justify-content:space-between;gap:20px;padding:10px 0;border-bottom:1px solid #edf1f7}.amount{font-size:25px;font-weight:bold;color:#087a4a;text-align:center;margin:20px}.foot{margin-top:34px;text-align:center;color:#64748b;font-size:12px}</style></head><body>',
+      '<header><h1>',safe(schoolName || 'Établissement scolaire'),'</h1><strong>REÇU DE PAIEMENT SCOLAIRE</strong></header><div class="box">',
+      '<div class="line"><strong>Élève</strong><span>',safe(childName(child) || 'Élève'),'</span></div>',
+      '<div class="line"><strong>Matricule</strong><span>',safe(child.matricule || 'Non attribué'),'</span></div>',
+      '<div class="line"><strong>Référence</strong><span>',safe(payment.transaction_reference || payment.id),'</span></div>',
+      '<div class="line"><strong>Date</strong><span>',safe(formatPaymentDate(payment.payment_date)),'</span></div>',
+      '<div class="line"><strong>Mode de paiement</strong><span>',safe(payment.payment_method || 'Non précisé'),'</span></div>',
+      '<div class="amount">',safe(Number(payment.amount_paid || 0).toLocaleString('fr-FR')),' ',safe(payment.currency || 'CDF'),'</div>',
+      '<p style="text-align:center">Paiement confirmé dans le système scolaire.</p></div><div class="foot">Gestion Scolaire RDC – Mr-pen</div></body></html>'
+    ];
+    popup.document.write(rows.join('')); popup.document.close(); popup.focus(); popup.print();
+  };
+  const parentNotifications = [
+    ...Object.entries(marksByStudent).flatMap(([studentId, rows]) => rows.slice(0,3).map(row => ({kind:'Résultat publié',date:row.assessment_date,studentId,detail:[row.subject_name,row.assessment_title].filter(Boolean).join(' · ')}))),
+    ...Object.entries(paymentsByStudent).flatMap(([studentId, rows]) => rows.slice(0,3).map(row => ({kind:'Paiement confirmé',date:row.payment_date,studentId,detail:Number(row.amount_paid||0).toLocaleString('fr-FR')+' '+(row.currency||'CDF')}))),
+    ...parentConvocations.map(row => ({kind:'Convocation',date:row.convocation_date,studentId:String(row.student_id),detail:row.description||'Rendez-vous avec la direction'}))
+  ].sort((a,b)=>new Date(b.date||0)-new Date(a.date||0)).slice(0,8);
   const unreadConvocations = parentConvocations.filter(item => !convocationAcks[item.id]?.confirmed_at).length;
   const parentOverview = (() => {
     const charges = Object.values(feesByStudent).flat();
@@ -2438,6 +2487,15 @@ function ParentDashboard({ profile, onLogout }) {
           <div className="mrpen-hero-copy"><span className="mrpen-hero-eyebrow">ESPACE FAMILLE</span><h1>Bienvenue {profile.full_name || 'Parent'}</h1><strong className="mrpen-hero-school-name">{schoolName || 'Votre établissement'}</strong><p>Suivi scolaire de vos enfants · Communication avec la direction</p></div>
           <div className="mrpen-hero-flag" aria-label="Drapeau de la RDC"><span>★</span></div>
         </section>
+        {parentNotifications.length > 0 && <section style={{...styles.panel,marginBottom:18}}>
+          <div style={styles.panelTitle}><div><h2>Notifications et actualités</h2><p>Dernières informations publiées concernant vos enfants.</p></div><span style={styles.duration}>{parentNotifications.length} activité(s)</span></div>
+          <div style={{display:'grid',gap:8}}>
+            {parentNotifications.map((item,index)=>{const child=children.find(row=>String(row.id)===String(item.studentId));return <article key={item.kind+'-'+item.studentId+'-'+index} style={{display:'flex',alignItems:'flex-start',gap:10,padding:11,border:'1px solid #e2eaf3',borderRadius:10,background:'#fbfdff'}}>
+              <span style={{width:34,height:34,display:'grid',placeItems:'center',borderRadius:9,background:'#eaf2fb',color:'#174f88'}}>{item.kind==='Convocation'?'🔔':item.kind==='Paiement confirmé'?'₣':'📘'}</span>
+              <div style={{flex:1,minWidth:0}}><strong style={{fontSize:13,color:'#123b70'}}>{item.kind}</strong><p style={{margin:'3px 0',fontSize:12,color:'#475569'}}>{child?childName(child):'Votre enfant'} · {item.detail}</p><small style={{color:'#64748b'}}>{item.date?new Date(item.date+'T00:00:00').toLocaleDateString('fr-FR'):'Date non précisée'}</small></div>
+            </article>;})}
+          </div>
+        </section>}
         {unreadConvocations > 0 && <section role="alert" aria-live="assertive" style={{background:'linear-gradient(120deg,#fff1f2,#ffe4e6)',border:'2px solid #e11d48',borderLeft:'7px solid #be123c',borderRadius:15,padding:'17px 18px',marginBottom:18,boxShadow:'0 7px 22px rgba(190,18,60,.16)'}}>
           <div style={{display:'flex',alignItems:'center',gap:11}}>
             <div style={{width:44,height:44,flexShrink:0,borderRadius:12,background:'#be123c',color:'#fff',display:'grid',placeItems:'center',fontSize:24}}>🔔</div>
@@ -2480,6 +2538,15 @@ function ParentDashboard({ profile, onLogout }) {
             </div> : <div style={styles.empty}>Aucun frais scolaire n’est encore disponible pour vos enfants.</div>}
           </div>
           <p style={{...styles.muted,fontSize:11,marginTop:10}}>Les montants affichés concernent uniquement les frais et paiements chargés dans les dossiers rattachés. Seuls les paiements confirmés sont comptabilisés.</p>
+          <div style={{marginTop:18}}>
+            <div style={styles.panelTitle}><div><h3>Historique des paiements confirmés</h3><p>Les reçus correspondent uniquement aux versements validés par l’établissement.</p></div></div>
+            {paymentReceiptError && <p role="alert" style={styles.error}>{paymentReceiptError}</p>}
+            {Object.values(paymentsByStudent).flat().length ? <div style={{display:'grid',gap:9}}>
+              {Object.entries(paymentsByStudent).flatMap(([studentId,rows])=>rows.map(payment=>({student:children.find(child=>String(child.id)===String(studentId)),payment}))).map(({student,payment})=><article key={payment.id} style={{...styles.planCard,margin:0,display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,flexWrap:'wrap'}}>
+                <div><strong style={{color:'#123b70'}}>{student?childName(student):'Élève rattaché'}</strong><p style={{...styles.planDescription,margin:'4px 0'}}>{Number(payment.amount_paid||0).toLocaleString('fr-FR')} {payment.currency||'CDF'} · {formatPaymentDate(payment.payment_date)}</p><small style={{color:'#087a4a',fontWeight:700}}>Paiement confirmé</small></div>
+                <button type="button" style={styles.secondaryButton} onClick={()=>student&&printPaymentReceipt(payment,student)} disabled={!student}>Imprimer le reçu</button>
+              </article>)}</div> : <div style={styles.empty}>Aucun paiement confirmé n’est encore disponible.</div>}
+          </div>
           <div style={{marginTop:20}}>
             <h3 style={{fontSize:15,color:'#123b70',margin:'0 0 10px'}}>Accès rapide à tous les services</h3>
             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(155px,1fr))',gap:10}}>
@@ -2491,7 +2558,9 @@ function ParentDashboard({ profile, onLogout }) {
                 {id:'documents',title:'Bulletins et documents',Icon:BookOpen,desc:'Documents disponibles'},
                 {id:'calendar',title:'Calendrier scolaire',Icon:CalendarDays,desc:'Dates et événements'},
                 {id:'convocations',title:'Convocations',Icon:Bell,desc:'Rendez-vous avec la direction'},
-                {id:'communication',title:'Écrire à la direction',Icon:Mail,desc:'Messagerie confidentielle'}
+                {id:'meeting',title:'Demander un rendez-vous',Icon:CalendarDays,desc:'Écrire à la direction'},
+                {id:'communication',title:'Écrire à la direction',Icon:Mail,desc:'Messagerie confidentielle'},
+                {id:'profile',title:'Mon profil',Icon:Users,desc:'Photo et compte personnel'}
               ].map(item=><button key={item.id} type="button" onClick={()=>navigateParent(item.id)} style={{...styles.planCard,margin:0,minHeight:104,textAlign:'left',cursor:'pointer',display:'flex',flexDirection:'column',alignItems:'flex-start',gap:7}}>
                 <span style={{width:34,height:34,borderRadius:9,background:'#eaf2fb',color:'#174f88',display:'grid',placeItems:'center'}}><item.Icon size={19}/></span>
                 <strong style={{fontSize:13,color:'#123b70'}}>{item.title}</strong>
