@@ -2605,7 +2605,7 @@ function ParentDashboard({ profile, onLogout }) {
           </div>
           <button type="button" onClick={()=>document.getElementById('parent-convocations')?.scrollIntoView({behavior:'smooth',block:'start'})} style={{marginTop:13,width:'100%',minHeight:42,border:0,borderRadius:9,background:'#9f1239',color:'#fff',fontWeight:800,cursor:'pointer'}}>Voir la convocation maintenant →</button>
         </section>}
-        <section id="parent-dashboard" aria-label="Aperçu de la situation familiale" style={{...styles.panel,marginBottom:18}}>
+        <section id="parent-dashboard" aria-label="Aperçu de la situation familiale" style={{...styles.panel,marginBottom:18,display:parentNavActive === "dashboard" ? "block" : "none"}}>
           <div style={styles.panelTitle}>
             <div><h2>Vue d’ensemble familiale</h2><p>Résumé des informations disponibles pour les enfants rattachés à votre compte.</p></div>
             <span style={styles.duration}>Actualisé à l’ouverture</span>
@@ -2698,7 +2698,7 @@ function ParentDashboard({ profile, onLogout }) {
             })}</div> : <div style={styles.empty}>Les aperçus individuels apparaîtront dès qu’un enfant sera rattaché à votre compte.</div>}
           </div>
         </section>
-        <section id="parent-children" style={styles.panel}>
+        <section id="parent-children" style={{...styles.panel,display:["children","results","attendance","finances","documents"].includes(parentNavActive) ? "block" : "none"}}>
           <div style={styles.panelTitle}>
             <div><h2>Mes enfants</h2><p>Seuls les élèves rattachés à votre compte sont affichés.</p></div><button type="button" onClick={()=>{setParentNavActive('dashboard');document.getElementById('parent-dashboard')?.scrollIntoView({behavior:'smooth',block:'start'});}} style={styles.secondaryButton}><ArrowLeft size={15}/> Retour au menu</button>
             <button type="button" onClick={() => window.location.reload()} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
@@ -2709,7 +2709,7 @@ function ParentDashboard({ profile, onLogout }) {
             : selectedChildId ? <div>
               {children.filter(child => String(child.id) === String(selectedChildId)).map(child => (
                 <StudentDashboard key={child.id} profile={profile} studentId={child.id} schoolUuid={child.school_uuid}
-                  viewerLabel="parent" initialTab={parentRequestedTab} onLogout={onLogout} onBack={() => { setSelectedChildId(null); setParentRequestedTab("overview"); }} />
+                  viewerLabel="parent" initialTab={parentRequestedTab} onLogout={onLogout} onBack={() => { setSelectedChildId(null); setParentRequestedTab("overview"); setParentNavActive("children"); }} />
               ))}
             </div>
             : <div style={styles.planList}>{children.map(child => (
@@ -2721,7 +2721,7 @@ function ParentDashboard({ profile, onLogout }) {
           {notice && <p style={styles.notice}>{notice}</p>}
         </section>
 
-      <section id="parent-calendar" style={styles.panel}>
+      <section id="parent-calendar" style={{...styles.panel,display:parentNavActive === "calendar" ? "block" : "none"}}>
           <div style={styles.panelTitle}><div><h2>Calendrier scolaire</h2><p>Dates et événements communiqués par l’établissement et calendrier général.</p></div><span style={styles.duration}>{calendarEvents.length} événement(s)</span></div>
           {calendarEvents.length ? <div style={styles.planList}>{calendarEvents.map(event => <article key={event.id} style={styles.planCard}>
             <div style={styles.planTop}><h3 style={{margin:0,color:'#123b70'}}>{event.title}</h3><span style={styles.duration}>{event.verified ? 'Vérifié' : 'Information'}</span></div>
@@ -2730,7 +2730,7 @@ function ParentDashboard({ profile, onLogout }) {
           </article>)}</div> : <div style={styles.empty}>Aucun événement futur n’est actuellement publié dans le calendrier.</div>}
         </section>
 
-      <section id="parent-convocations" style={styles.panel}>
+      <section id="parent-convocations" style={{...styles.panel,display:parentNavActive === "convocations" ? "block" : "none"}}>
           <div style={styles.panelTitle}>
             <div><h2>🔔 Convocations de l’établissement</h2><p>Invitations adressées aux parents des enfants rattachés à votre compte.</p></div><button type="button" onClick={()=>{setParentNavActive('dashboard');document.getElementById('parent-dashboard')?.scrollIntoView({behavior:'smooth',block:'start'});}} style={styles.secondaryButton}><ArrowLeft size={15}/> Retour au menu</button>
             <span style={unreadConvocations?styles.pendingBadge:styles.duration}>{unreadConvocations?unreadConvocations+' nouvelle(s)':parentConvocations.length+' invitation(s)'}</span>
