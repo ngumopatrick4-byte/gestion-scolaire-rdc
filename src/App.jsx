@@ -6025,7 +6025,9 @@ function StudentManagement({ profile }) {
       class_id: schoolClass.id, school_year_id: schoolYear.id, status: 'inscrit'
     });
     if (enrollmentError) {
-      setNotice('La fiche de l’élève a été créée avec le matricule ' + matricule + ', mais son inscription en classe reste à terminer.');
+      setNotice(provenanceType === 'ancien_eleve'
+        ? 'Le dossier de l’ancien élève est conservé, mais sa nouvelle inscription en classe reste à terminer.'
+        : 'La fiche de l’élève a été créée avec le matricule ' + matricule + ', mais son inscription en classe reste à terminer.');
       setError('Inscription en classe impossible : ' + enrollmentError.message);
     } else {
       setNotice(provenanceType === 'ancien_eleve' ? 'Ancien élève réinscrit avec succès. Son matricule et son historique sont conservés.' : 'Élève inscrit avec succès. Matricule : ' + matricule);
@@ -6168,7 +6170,17 @@ function StudentManagement({ profile }) {
             </div>
             {provenanceType === 'ancien_eleve' && !editingStudent && <div style={{...styles.field,gridColumn:'1 / -1'}}>
               <label style={styles.label}>Dossier de l’ancien élève *</label>
-              <select style={styles.textInput} value={formerStudentId} onChange={e=>setFormerStudentId(e.target.value)} required>
+              <select style={styles.textInput} value={formerStudentId} onChange={e=>{
+                const id=e.target.value; setFormerStudentId(id);
+                const oldStudent=students.find(item=>String(item.id)===String(id));
+                if(oldStudent){
+                  setNom(oldStudent.nom||''); setPostNom(oldStudent.post_nom||''); setPrenom(oldStudent.prenom||'');
+                  setSexe(oldStudent.sexe||''); setDateNaissance(oldStudent.date_naissance||'');
+                  setLieuNaissance(oldStudent.lieu_naissance||''); setAdresse(oldStudent.adresse||'');
+                  setTelephone(oldStudent.telephone||''); setResponsableNom(oldStudent.responsable_nom||'');
+                  setResponsableAdresse(oldStudent.responsable_adresse||''); setResponsableTelephone(oldStudent.responsable_telephone||'');
+                }
+              }} required>
                 <option value="">Choisir dans les anciens dossiers</option>
                 {students.map(st=><option key={st.id} value={st.id}>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')} · {st.matricule}</option>)}
               </select>
