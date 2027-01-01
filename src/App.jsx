@@ -5,7 +5,7 @@ import {
   GraduationCap, Eye, EyeOff, Lock, Mail, LogOut, School, CalendarDays, BookOpen,
   ShieldCheck, LoaderCircle, CreditCard, Plus, Pencil, RefreshCw,
   CheckCircle2, XCircle, LayoutGrid, ArrowLeft, Building2, Users, Wallet, Gift, ClipboardList,
-  Calculator, Clock, TrendingUp, Bell, Menu, X, BarChart3, Activity
+  Calculator, Clock, TrendingUp, Bell, Menu, X, BarChart3, Activity, ZoomIn, ZoomOut, RotateCcw
 } from 'lucide-react';
 
 const emptyPlan = {
@@ -631,6 +631,43 @@ function UserProfileControl({ profile, onLogout }) {
   </div>;
 }
 
+function GlobalZoomControl() {
+  const [zoom, setZoom] = useState(() => {
+    try {
+      const saved = Number(window.localStorage.getItem('mrpen-platform-zoom'));
+      return Number.isFinite(saved) && saved >= 80 && saved <= 130 ? saved : 100;
+    } catch { return 100; }
+  });
+
+  useEffect(() => {
+    document.documentElement.style.zoom = String(zoom / 100);
+    try { window.localStorage.setItem('mrpen-platform-zoom', String(zoom)); } catch {}
+    return () => { document.documentElement.style.zoom = ''; };
+  }, [zoom]);
+
+  const changeZoom = amount => setZoom(current => Math.max(80, Math.min(130, current + amount)));
+  const buttonStyle = {
+    width:34, height:34, border:'1px solid #cbd8e8', borderRadius:9,
+    background:'#fff', color:'#123b70', display:'grid', placeItems:'center',
+    cursor:'pointer', padding:0
+  };
+
+  return <div role="group" aria-label="Réglage du zoom de la plateforme" style={{
+    position:'fixed', top:12, right:12, zIndex:10020, display:'flex',
+    alignItems:'center', gap:6, padding:'5px 7px', borderRadius:12,
+    background:'#fff', border:'1px solid #d7e2ef',
+    boxShadow:'0 4px 16px rgba(15,40,80,.16)', color:'#123b70'
+  }}>
+    <button type="button" aria-label="Réduire le zoom" title="Réduire" disabled={zoom<=80}
+      onClick={()=>changeZoom(-10)} style={{...buttonStyle,opacity:zoom<=80?.45:1}}><ZoomOut size={17}/></button>
+    <span aria-live="polite" style={{minWidth:43,textAlign:'center',fontSize:12,fontWeight:800}}>{zoom}%</span>
+    <button type="button" aria-label="Agrandir le zoom" title="Agrandir" disabled={zoom>=130}
+      onClick={()=>changeZoom(10)} style={{...buttonStyle,opacity:zoom>=130?.45:1}}><ZoomIn size={17}/></button>
+    <button type="button" aria-label="Réinitialiser le zoom à 100 %" title="Réinitialiser à 100 %"
+      onClick={()=>setZoom(100)} style={{...buttonStyle,width:31,height:34}}><RotateCcw size={15}/></button>
+  </div>;
+}
+
 function App() {
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -714,18 +751,18 @@ function App() {
 
   if (user && profile) {
     if (profile.role === 'super_admin') {
-      return <div className="mrpen-modern-surface"><ModernTheme /><AdminDashboard profile={profile} onLogout={handleLogout} /></div>;
+      return <div className="mrpen-modern-surface"><ModernTheme /><GlobalZoomControl /><AdminDashboard profile={profile} onLogout={handleLogout} /></div>;
     }
     if (profile.role === 'parent') {
-      return <div className="mrpen-modern-surface"><ModernTheme /><ParentDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></div>;
+      return <div className="mrpen-modern-surface"><ModernTheme /><GlobalZoomControl /><ParentDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></div>;
     }
     if (profile.role === 'enseignant') {
-      return <div className="mrpen-modern-surface"><ModernTheme /><TeacherDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></div>;
+      return <div className="mrpen-modern-surface"><ModernTheme /><GlobalZoomControl /><TeacherDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></div>;
     }
     if (profile.role === 'eleve') {
-      return <div className="mrpen-modern-surface"><ModernTheme /><StudentDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></div>;
+      return <div className="mrpen-modern-surface"><ModernTheme /><GlobalZoomControl /><StudentDashboard profile={profile} onLogout={handleLogout} /><ConversationCenter profile={profile} /></div>;
     }
-    return <div className="mrpen-modern-surface"><ModernTheme /><SchoolDashboard profile={workspaceSchoolId ? { ...profile, school_id: workspaceSchoolId } : profile} onLogout={handleLogout} onSwitchSchool={setWorkspaceSchoolId} /><ConversationCenter profile={profile} /></div>;
+    return <div className="mrpen-modern-surface"><ModernTheme /><GlobalZoomControl /><SchoolDashboard profile={workspaceSchoolId ? { ...profile, school_id: workspaceSchoolId } : profile} onLogout={handleLogout} onSwitchSchool={setWorkspaceSchoolId} /><ConversationCenter profile={profile} /></div>;
   }
 
   return (
