@@ -3854,6 +3854,8 @@ function PayrollWorkspace({ profile }) {
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const [preview,setPreview]=useState([]);
+  const [payrollSearch,setPayrollSearch]=useState('');
+  const [payrollPage,setPayrollPage]=useState(1);
   const [activeTab,setActiveTab]=useState('pay');
   const [settingsSection,setSettingsSection]=useState('');
   const [payrollRun,setPayrollRun]=useState(null);
@@ -4006,7 +4008,15 @@ function PayrollWorkspace({ profile }) {
         total_deductions:total,net_pay:base.gross-total};
     });
     setPreview(rows);
+    setPayrollPage(1);
   }
+  const filteredPayrollPreview=preview.filter(row=>
+    [row.staff_name,row.qualification,row.staff_function].filter(Boolean)
+      .some(value=>String(value).toLocaleLowerCase('fr').includes(payrollSearch.trim().toLocaleLowerCase('fr')))
+  );
+  const payrollPageSize=20;
+  const payrollPageCount=Math.max(1,Math.ceil(filteredPayrollPreview.length/payrollPageSize));
+  const visiblePayrollPreview=filteredPayrollPreview.slice((payrollPage-1)*payrollPageSize,payrollPage*payrollPageSize);
   async function saveSettings(){
     if(!canManage)return;
     setSaving(true);setError('');setNotice('');
@@ -4398,7 +4408,7 @@ function PayrollWorkspace({ profile }) {
     </div>}
     {activeTab==='pay'&&<div>{payrollRun&&<div style={{...styles.planCard,marginBottom:12}}><strong>État de validation : {payrollRun.status==='validated'?'Validée par les deux responsables':payrollRun.status==='pending_approval'?'En attente de la deuxième approbation':'Brouillon'}</strong><p style={styles.planDescription}>Comptable : {payrollRun.accountant_approved_at?'Approbation enregistrée':'En attente'} · Chef d’établissement : {payrollRun.head_approved_at?'Approbation enregistrée':'En attente'}</p></div>}<div style={styles.formGrid}><article style={styles.planCard}><strong>{staff.length}</strong><p style={styles.planDescription}>Personnel actif</p></article><article style={styles.planCard}><strong>{money(Object.values(hours).reduce((a,b)=>a+b,0))} h</strong><p style={styles.planDescription}>Heures prestées</p></article><article style={styles.planCard}><strong>{money(preview.reduce((s,x)=>s+x.gross,0))} CDF</strong><p style={styles.planDescription}>Total brut calculé</p></article><article style={styles.planCard}><strong>{money(preview.reduce((s,x)=>s+x.net_pay,0))} CDF</strong><p style={styles.planDescription}>Net total à payer</p></article></div>
       <div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'12px 0'}}><button type="button" onClick={compute} style={styles.primaryButton}>Calculer la paie</button><button type="button" disabled={!preview.length||saving} onClick={savePayroll} style={styles.secondaryButton}>Enregistrer le brouillon</button>{canApprovePayroll&&<button type="button" disabled={!preview.length||saving||payrollRun?.status==='validated'} onClick={validatePayroll} style={styles.primaryButton}>Approuver la paie</button>}<button type="button" disabled={!preview.length} onClick={printPayroll} style={styles.secondaryButton}>Imprimer la fiche collective</button></div>
-      {preview.length>0&&<div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:11,minWidth:1450}}><thead><tr>{payrollHeaders().map(x=><th key={x} style={{padding:7,borderBottom:'2px solid #cbd5e1',textAlign:'left',whiteSpace:'nowrap'}}>{x}</th>)}<th style={{padding:7,borderBottom:'2px solid #cbd5e1'}}>FICHE</th></tr></thead><tbody>{preview.map((x,i)=><tr key={x.staff_id}>{payrollColumns(x,i).map((v,j)=><td key={j} style={{padding:7,borderBottom:'1px solid #e2e8f0',whiteSpace:j===1?'nowrap':'normal'}}>{v}</td>)}<td style={{padding:7,borderBottom:'1px solid #e2e8f0'}}><button type='button' onClick={()=>printIndividualPayroll(x)} style={styles.secondaryButton}>Imprimer</button></td></tr>)}</tbody></table></div>}
+      {preview.length>0&&<div style={{display:'grid',gap:9}}><div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><input type='search' value={payrollSearch} onChange={e=>{setPayrollSearch(e.target.value);setPayrollPage(1);}} placeholder='Rechercher un agent, grade ou fonction…' style={{...styles.textInput,flex:'1 1 240px',minWidth:180}}/><span style={styles.planDescription}>{filteredPayrollPreview.length} résultat(s) · {preview.length} agent(s)</span></div><div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:11,minWidth:1450}}><thead><tr>{payrollHeaders().map(x=><th key={x} style={{padding:7,borderBottom:'2px solid #cbd5e1',textAlign:'left',whiteSpace:'nowrap'}}>{x}</th>)}<th style={{padding:7,borderBottom:'2px solid #cbd5e1'}}>FICHE</th></tr></thead><tbody>{visiblePayrollPreview.map(x=>{const i=preview.findIndex(row=>String(row.staff_id)===String(x.staff_id));return <tr key={x.staff_id}>{payrollColumns(x,i).map((v,j)=><td key={j} style={{padding:7,borderBottom:'1px solid #e2e8f0',whiteSpace:j===1?'nowrap':'normal'}}>{v}</td>)}<td style={{padding:7,borderBottom:'1px solid #e2e8f0'}}><button type='button' onClick={()=>printIndividualPayroll(x)} style={styles.secondaryButton}>Imprimer</button></td></tr>;})}</tbody></table></div><div style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}><span style={styles.planDescription}>Page {Math.min(payrollPage,payrollPageCount)} / {payrollPageCount} · 20 lignes par page</span><div style={{display:'flex',gap:6}}><button type='button' disabled={payrollPage<=1} onClick={()=>setPayrollPage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button type='button' disabled={payrollPage>=payrollPageCount} onClick={()=>setPayrollPage(p=>Math.min(payrollPageCount,p+1))} style={styles.secondaryButton}>Suivant</button></div></div></div>}
       <p style={styles.note}>EN CH = nombre d’enfants officiellement rattachés et inscrits. AB = nombre de prestations marquées « Absent » dans le cahier mensuel. Les retenues pour frais scolaires des enfants rattachés sont incluses dans EN CH et attendent la double validation comptable et direction avant d’être comptabilisées comme paiements confirmés. Les prêts et autres retenues sont regroupés dans AUTRES, sauf les avances. Les montants sont en CDF. Vérifiez les libellés de vos rubriques pour leur classement automatique.</p>
     </div>}
     </>}
