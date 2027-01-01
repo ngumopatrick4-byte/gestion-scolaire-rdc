@@ -4429,7 +4429,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
     ...(canViewSchoolFinance ? [{ id: 'school_finance', title: profile.role === 'percepteur' ? 'Espace perception' : profile.role === 'comptable' ? 'Comptabilité et contrôle des remises' : 'Comptabilité scolaire', description: profile.role === 'percepteur' ? 'Encaisser les frais, imprimer les reçus et transmettre les fonds au comptable' : profile.role === 'comptable' ? 'Contrôler les recettes, confirmer les remises et imprimer les rapports financiers' : 'Superviser les recettes, les validations et les rapports financiers', icon: Wallet }] : []),
     ...(canViewPayroll ? [{ id: 'payroll', title: 'Gestion de la paie', description: 'Calculer les salaires, configurer les retenues et gérer les primes', icon: Wallet }] : []),
     ...(canManageTeam ? [{ id: 'school_settings', title: 'Profil de l’établissement', description: 'Choisir et modifier le type d’école', icon: Building2 }] : []),
-    ...(['chef_etablissement','directeur_etudes','percepteur'].includes(profile.role) ? [{ id: 'school_articles', title: 'Articles scolaires et ventes', description: 'Configurer les articles proposés et leur responsable', icon: ClipboardList }] : []),
+    ...(['chef_etablissement','directeur_etudes','percepteur','comptable'].includes(profile.role) ? [{ id: 'school_articles', title: 'Articles scolaires et ventes', description: 'Ventes, stocks et caisse indépendante des frais scolaires', icon: ClipboardList }] : []),
     ...(canViewSubscription ? [{ id: 'subscription', title: 'Mon abonnement', description: 'Consulter la période d’essai et l’accès', icon: CreditCard }] : []),
     ...(canPay ? [{ id: 'plans', title: 'Forfaits et paiement', description: 'Voir les tarifs et déclarer un paiement', icon: Wallet }] : []),
     ...(canViewSubscription ? [{ id: 'history', title: 'Historique des paiements', description: 'Suivre les déclarations transmises', icon: RefreshCw }] : []),
@@ -4642,7 +4642,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
         {activeSection === 'school_finance' && canViewSchoolFinance && <SchoolFinanceWorkspace profile={profile} />}
         {activeSection === 'payroll' && canViewPayroll && <PayrollWorkspace profile={profile} />}
         {activeSection === 'school_settings' && canManageTeam && <SchoolTypeSettings profile={profile} />}
-        {activeSection === 'school_articles' && ['chef_etablissement','directeur_etudes','percepteur'].includes(profile.role) && <SchoolArticleSettings profile={profile} />}
+        {activeSection === 'school_articles' && ['chef_etablissement','directeur_etudes','percepteur','comptable'].includes(profile.role) && <><SchoolArticleSettings profile={profile} /><SchoolArticleSalesWorkspace profile={profile} /></>}
         </>}
         </>}
         <p style={styles.footer}>© 2026 Mr-pen · Gestion Scolaire RDC</p>
@@ -4722,6 +4722,210 @@ function SchoolArticleSettings({ profile }) {
         {canManage?<button type="submit" disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les choix de l’école'}</button>
           :<p style={styles.planDescription}>Consultation uniquement. Seul le Chef d’établissement ou le Directeur des études peut modifier ces choix.</p>}
       </form>
+    </>}
+  </section>;
+}
+
+function SchoolArticleSalesWorkspace({ profile }) {
+  const isLeader=['chef_etablissement','directeur_etudes'].includes(profile.role);
+  const canReport=['chef_etablissement','directeur_etudes','comptable','percepteur'].includes(profile.role);
+  const [tab,setTab]=useState('sales');
+  const [settings,setSettings]=useState({uniform_enabled:false,sportswear_enabled:false,communication_notebook_enabled:false,communication_notebook_responsible:'percepteur'});
+  const [articles,setArticles]=useState([]);
+  const [students,setStudents]=useState([]);
+  const [sales,setSales]=useState([]);
+  const [payments,setPayments]=useState([]);
+  const [loading,setLoading]=useState(true);
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+  const [articleForm,setArticleForm]=useState({category:'uniforme',name:'',detail:'',unit_price:'',initial_stock:'0'});
+  const [stockForm,setStockForm]=useState({article_id:'',quantity:'',note:''});
+  const [saleForm,setSaleForm]=useState({student_id:'',article_id:'',quantity:'1',amount_paid:'',payment_method:'cash',reference:''});
+  const [paymentForm,setPaymentForm]=useState({sale_id:'',amount:'',payment_method:'cash',reference:''});
+  const [lastReceipt,setLastReceipt]=useState(null);
+
+  async function loadWorkspace() {
+    setLoading(true); setError('');
+    const [cfg,cat,year]=await Promise.all([
+      supabase.from('school_article_settings').select('uniform_enabled,sportswear_enabled,communication_notebook_enabled,communication_notebook_responsible').eq('school_uuid',profile.school_id).maybeSingle(),
+      supabase.from('school_article_stock').select('id,category,name,detail,unit_price,is_active,initial_stock,stock_available').eq('school_uuid',profile.school_id).order('category').order('name'),
+      supabase.from('school_years').select('id').eq('school_uuid',profile.school_id).eq('is_current',true).maybeSingle()
+    ]);
+    if(cfg.error) setError('Configuration : '+cfg.error.message);
+    else if(cfg.data) setSettings(cfg.data);
+    if(cat.error) setError('Articles : '+cat.error.message); else setArticles(cat.data||[]);
+    if(year.error) setError('Année scolaire : '+year.error.message);
+    else if(year.data?.id) {
+      const st=await supabase.from('students')
+        .select('id,matricule,nom,post_nom,prenom,enrollments!inner(status,school_year_id)')
+        .eq('school_uuid',profile.school_id).eq('enrollments.status','inscrit')
+        .eq('enrollments.school_year_id',year.data.id).order('nom');
+      if(st.error) setError('Élèves inscrits : '+st.error.message);
+      else setStudents(st.data||[]);
+    } else setStudents([]);
+    if(canReport) {
+      const [sa,pa]=await Promise.all([
+        supabase.from('school_article_sales_summary').select('id,student_id,article_id,quantity,unit_price,total_amount,amount_paid,balance,sale_number,sold_at').eq('school_uuid',profile.school_id).order('sold_at',{ascending:false}).limit(150),
+        supabase.from('school_article_sale_payments').select('id,sale_id,amount,payment_method,receipt_number,transaction_reference,paid_at').eq('school_uuid',profile.school_id).order('paid_at',{ascending:false}).limit(150)
+      ]);
+      if(sa.error) setError('Journal des ventes : '+sa.error.message); else setSales(sa.data||[]);
+      if(pa.error) setError('Journal des encaissements : '+pa.error.message); else setPayments(pa.data||[]);
+    }
+    setLoading(false);
+  }
+  useEffect(()=>{loadWorkspace();},[profile.school_id]);
+
+  const categoryLabel=cat=>({uniforme:'Uniforme scolaire',vareuse:'Tenue de sport (vareuse)',cahier_communication:'Cahier de communication'}[cat]||cat);
+  const articleById=id=>articles.find(a=>String(a.id)===String(id));
+  const studentById=id=>students.find(s=>String(s.id)===String(id));
+  const studentLabel=s=>s?[s.nom,s.post_nom,s.prenom].filter(Boolean).join(' ')+' · '+(s.matricule||'Sans matricule'):'Élève';
+  const canSellCategory=cat=>cat==='cahier_communication'
+    ? settings.communication_notebook_enabled && profile.role===settings.communication_notebook_responsible
+    : cat==='uniforme' ? settings.uniform_enabled && profile.role==='percepteur'
+    : cat==='vareuse' ? settings.sportswear_enabled && profile.role==='percepteur' : false;
+  const sellableArticles=articles.filter(a=>a.is_active&&canSellCategory(a.category)&&Number(a.stock_available)>0);
+  const totalSales=sales.reduce((n,s)=>n+Number(s.total_amount||0),0);
+  const totalCollected=payments.reduce((n,p)=>n+Number(p.amount||0),0);
+  const totalBalance=sales.reduce((n,s)=>n+Number(s.balance||0),0);
+
+  async function saveArticle(e) {
+    e.preventDefault();
+    if(!isLeader) return;
+    const price=Number(articleForm.unit_price),stock=Number(articleForm.initial_stock);
+    if(!articleForm.name.trim()||!Number.isFinite(price)||price<=0||!Number.isInteger(stock)||stock<0) {setError('Vérifiez le nom, le prix et le stock initial.');return;}
+    setSaving(true);setError('');setNotice('');
+    const {error:saveError}=await supabase.from('school_article_catalog').insert({
+      school_uuid:profile.school_id,category:articleForm.category,name:articleForm.name.trim(),
+      detail:articleForm.detail.trim()||null,unit_price:price,initial_stock:stock,created_by:profile.id
+    });
+    if(saveError) setError('Création de l’article impossible : '+saveError.message);
+    else {setNotice('Article ajouté au catalogue indépendant des frais scolaires.');setArticleForm({category:'uniforme',name:'',detail:'',unit_price:'',initial_stock:'0'});await loadWorkspace();}
+    setSaving(false);
+  }
+
+  async function addStock(e) {
+    e.preventDefault(); if(!isLeader)return;
+    const qty=Number(stockForm.quantity);
+    if(!stockForm.article_id||!Number.isInteger(qty)||qty<=0){setError('Choisissez un article et une quantité valide.');return;}
+    setSaving(true);setError('');setNotice('');
+    const {error:saveError}=await supabase.from('school_article_stock_entries').insert({
+      school_uuid:profile.school_id,article_id:Number(stockForm.article_id),quantity:qty,
+      note:stockForm.note.trim()||null,created_by:profile.id
+    });
+    if(saveError)setError('Entrée de stock impossible : '+saveError.message);
+    else{setNotice('Entrée de stock enregistrée.');setStockForm({article_id:'',quantity:'',note:''});await loadWorkspace();}
+    setSaving(false);
+  }
+
+  async function createSale(e) {
+    e.preventDefault();
+    const article=articleById(saleForm.article_id),student=studentById(saleForm.student_id);
+    const qty=Number(saleForm.quantity),paid=Number(saleForm.amount_paid||0);
+    if(!article||!student||!Number.isInteger(qty)||qty<=0||!Number.isFinite(paid)||paid<0){setError('Complétez correctement l’élève, l’article, la quantité et le paiement.');return;}
+    setSaving(true);setError('');setNotice('');setLastReceipt(null);
+    const {data,error:saveError}=await supabase.rpc('record_school_article_sale',{
+      p_school_uuid:profile.school_id,p_student_id:Number(student.id),p_article_id:Number(article.id),
+      p_quantity:qty,p_amount_paid:paid,p_payment_method:saleForm.payment_method,p_reference:saleForm.reference.trim()||null
+    });
+    if(saveError)setError('Vente non enregistrée : '+saveError.message);
+    else{
+      setLastReceipt({...data,student_name:studentLabel(student),payment_method:saleForm.payment_method});
+      setNotice('Vente enregistrée dans le journal autonome des articles scolaires. Aucun frais scolaire n’a été modifié.');
+      setSaleForm({student_id:'',article_id:'',quantity:'1',amount_paid:'',payment_method:'cash',reference:''});
+      await loadWorkspace();
+    }
+    setSaving(false);
+  }
+
+  async function collectBalance(e) {
+    e.preventDefault();
+    const amount=Number(paymentForm.amount);
+    if(!paymentForm.sale_id||!Number.isFinite(amount)||amount<=0){setError('Sélectionnez une vente et saisissez un montant valide.');return;}
+    setSaving(true);setError('');setNotice('');
+    const {data,error:saveError}=await supabase.rpc('record_school_article_sale_payment',{
+      p_school_uuid:profile.school_id,p_sale_id:Number(paymentForm.sale_id),p_amount:amount,
+      p_payment_method:paymentForm.payment_method,p_reference:paymentForm.reference.trim()||null
+    });
+    if(saveError)setError('Encaissement non enregistré : '+saveError.message);
+    else{setNotice('Versement enregistré. Reçu '+data.receipt_number+' · Solde restant : '+Number(data.balance).toLocaleString('fr-FR')+' CDF.');setPaymentForm({sale_id:'',amount:'',payment_method:'cash',reference:''});await loadWorkspace();}
+    setSaving(false);
+  }
+
+  const money=n=>Number(n||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' CDF';
+  return <section style={styles.panel}>
+    <div style={styles.panelTitle}><div><h2>Ventes des articles scolaires</h2><p>Journal commercial séparé de la caisse des frais scolaires.</p></div><button type="button" onClick={loadWorkspace} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
+    <div style={{...styles.note,border:'1px solid #93c5fd',background:'#eff6ff',color:'#1e3a8a',fontWeight:700}}>CAISSE INDÉPENDANTE — Aucune vente, recette, dette ou quittance d’article n’est ajoutée aux frais scolaires. Les deux comptabilités restent séparées.</div>
+    {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}><CheckCircle2 size={17}/>{notice}</p>}
+    <div style={{display:'flex',flexWrap:'wrap',gap:8,margin:'14px 0'}}>
+      <button type="button" onClick={()=>setTab('sales')} style={{...styles.secondaryButton,border:tab==='sales'?'2px solid #2563eb':undefined}}>Nouvelle vente</button>
+      {isLeader&&<button type="button" onClick={()=>setTab('catalog')} style={{...styles.secondaryButton,border:tab==='catalog'?'2px solid #2563eb':undefined}}>Catalogue et prix</button>}
+      {isLeader&&<button type="button" onClick={()=>setTab('stock')} style={{...styles.secondaryButton,border:tab==='stock'?'2px solid #2563eb':undefined}}>Entrées de stock</button>}
+      {canReport&&<button type="button" onClick={()=>setTab('history')} style={{...styles.secondaryButton,border:tab==='history'?'2px solid #2563eb':undefined}}>Journal et rapports</button>}
+    </div>
+    {loading?<p style={styles.muted}>Chargement du module de vente...</p>:<>
+      {tab==='sales'&&<>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginBottom:14}}>
+          <div style={styles.planCard}><span style={styles.planDescription}>Articles disponibles</span><strong style={{fontSize:22,color:'#123b70'}}>{sellableArticles.length}</strong></div>
+          <div style={styles.planCard}><span style={styles.planDescription}>Élèves inscrits</span><strong style={{fontSize:22,color:'#123b70'}}>{students.length}</strong></div>
+        </div>
+        {sellableArticles.length===0?<div style={styles.empty}>Aucun article disponible à la vente pour votre fonction. Vérifiez les choix de l’établissement, le responsable désigné et le stock.</div>:
+        <form onSubmit={createSale}>
+          <div style={styles.formGrid}>
+            <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Élève inscrit dans cet établissement</label><select style={styles.textInput} value={saleForm.student_id} onChange={e=>setSaleForm(v=>({...v,student_id:e.target.value}))} required><option value="">Choisir l’élève</option>{students.map(s=><option key={s.id} value={s.id}>{studentLabel(s)}</option>)}</select></div>
+            <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Article acheté</label><select style={styles.textInput} value={saleForm.article_id} onChange={e=>setSaleForm(v=>({...v,article_id:e.target.value}))} required><option value="">Choisir uniforme, vareuse ou cahier activé</option>{sellableArticles.map(a=><option key={a.id} value={a.id}>{categoryLabel(a.category)} — {a.name} · {money(a.unit_price)} · Stock : {a.stock_available}</option>)}</select></div>
+            <div style={styles.field}><label style={styles.label}>Quantité</label><input style={styles.textInput} type="number" min="1" step="1" value={saleForm.quantity} onChange={e=>setSaleForm(v=>({...v,quantity:e.target.value}))} required/></div>
+            <div style={styles.field}><label style={styles.label}>Montant encaissé maintenant (CDF)</label><input style={styles.textInput} type="number" min="0" step="0.01" value={saleForm.amount_paid} onChange={e=>setSaleForm(v=>({...v,amount_paid:e.target.value}))} placeholder="0 si vente à crédit"/></div>
+            <div style={styles.field}><label style={styles.label}>Mode de paiement</label><select style={styles.textInput} value={saleForm.payment_method} onChange={e=>setSaleForm(v=>({...v,payment_method:e.target.value}))}><option value="cash">Espèces (Cash)</option><option value="mpesa">M-Pesa</option><option value="airtel_money">Airtel Money</option><option value="bank">Banque</option></select></div>
+            <div style={styles.field}><label style={styles.label}>Référence de transaction (facultative)</label><input style={styles.textInput} value={saleForm.reference} onChange={e=>setSaleForm(v=>({...v,reference:e.target.value}))} placeholder="Référence du paiement"/></div>
+          </div>
+          {saleForm.article_id&&<p style={styles.note}>Total estimé : <strong>{money(Number(articleById(saleForm.article_id)?.unit_price||0)*Number(saleForm.quantity||0))}</strong>. Le stock sera diminué par la vente. Le reçu sera numéroté séparément des reçus de frais scolaires.</p>}
+          <button type="submit" disabled={saving||!saleForm.student_id||!saleForm.article_id} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer la vente indépendante'}</button>
+        </form>}
+        {lastReceipt&&<div style={{...styles.planCard,marginTop:16,border:'2px solid #93c5fd'}}>
+          <h3 style={{marginTop:0,color:'#123b70'}}>Ticket de vente · {lastReceipt.sale_number}</h3>
+          <p style={styles.planDescription}>Élève : {lastReceipt.student_name}</p><p style={styles.planDescription}>Article : {lastReceipt.article_name}</p>
+          <p style={styles.planDescription}>Total : <strong>{money(lastReceipt.total_amount)}</strong> · Payé : <strong>{money(lastReceipt.amount_paid)}</strong> · Solde : <strong>{money(lastReceipt.balance)}</strong></p>
+          {lastReceipt.receipt_number&&<p style={styles.planDescription}>Reçu de paiement : <strong>{lastReceipt.receipt_number}</strong></p>}
+          <p style={{...styles.planDescription,fontWeight:700}}>RECETTE ARTICLES SCOLAIRES — NE FAIT PAS PARTIE DES FRAIS SCOLAIRES.</p>
+          <button type="button" onClick={()=>window.print()} style={styles.secondaryButton}>Imprimer le ticket</button>
+        </div>}
+      </>}
+      {tab==='catalog'&&isLeader&&<>
+        <form onSubmit={saveArticle} style={{marginBottom:18}}>
+          <h3>Ajouter un article au catalogue</h3><div style={styles.formGrid}>
+            <div style={styles.field}><label style={styles.label}>Catégorie</label><select style={styles.textInput} value={articleForm.category} onChange={e=>setArticleForm(v=>({...v,category:e.target.value}))}><option value="uniforme">Uniforme scolaire</option><option value="vareuse">Tenue de sport (vareuse)</option><option value="cahier_communication">Cahier de communication</option></select></div>
+            <div style={styles.field}><label style={styles.label}>Nom / variante</label><input style={styles.textInput} value={articleForm.name} onChange={e=>setArticleForm(v=>({...v,name:e.target.value}))} placeholder="Ex. Chemise blanche taille 12" required/></div>
+            <div style={styles.field}><label style={styles.label}>Détail (facultatif)</label><input style={styles.textInput} value={articleForm.detail} onChange={e=>setArticleForm(v=>({...v,detail:e.target.value}))} placeholder="Taille, couleur, modèle..."/></div>
+            <div style={styles.field}><label style={styles.label}>Prix unitaire (CDF)</label><input style={styles.textInput} type="number" min="1" step="0.01" value={articleForm.unit_price} onChange={e=>setArticleForm(v=>({...v,unit_price:e.target.value}))} required/></div>
+            <div style={styles.field}><label style={styles.label}>Stock initial</label><input style={styles.textInput} type="number" min="0" step="1" value={articleForm.initial_stock} onChange={e=>setArticleForm(v=>({...v,initial_stock:e.target.value}))} required/></div>
+          </div><button type="submit" disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Ajouter l’article'}</button>
+        </form>
+        <h3>Catalogue de l’établissement</h3>
+        {articles.length===0?<div style={styles.empty}>Aucun article enregistré.</div>:<div style={styles.planList}>{articles.map(a=><article key={a.id} style={styles.planCard}><div style={styles.planTop}><strong>{a.name}</strong><span style={a.is_active?styles.activeBadge:styles.inactiveBadge}>{a.is_active?'Actif':'Désactivé'}</span></div><p style={styles.planDescription}>{categoryLabel(a.category)} · {money(a.unit_price)} · Stock disponible : <strong>{a.stock_available}</strong></p>{a.detail&&<p style={styles.planDescription}>{a.detail}</p>}<button type="button" style={styles.secondaryButton} onClick={async()=>{const {error:e}=await supabase.from('school_article_catalog').update({is_active:!a.is_active,updated_at:new Date().toISOString()}).eq('id',a.id).eq('school_uuid',profile.school_id);if(e)setError(e.message);else await loadWorkspace();}}>{a.is_active?'Désactiver':'Réactiver'}</button></article>)}</div>}
+      </>}
+      {tab==='stock'&&isLeader&&<>
+        <form onSubmit={addStock}>
+          <h3>Enregistrer une entrée de stock</h3><div style={styles.formGrid}>
+            <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Article</label><select style={styles.textInput} value={stockForm.article_id} onChange={e=>setStockForm(v=>({...v,article_id:e.target.value}))} required><option value="">Choisir l’article</option>{articles.map(a=><option key={a.id} value={a.id}>{a.name} · Stock actuel : {a.stock_available}</option>)}</select></div>
+            <div style={styles.field}><label style={styles.label}>Quantité reçue</label><input style={styles.textInput} type="number" min="1" step="1" value={stockForm.quantity} onChange={e=>setStockForm(v=>({...v,quantity:e.target.value}))} required/></div>
+            <div style={styles.field}><label style={styles.label}>Note / provenance</label><input style={styles.textInput} value={stockForm.note} onChange={e=>setStockForm(v=>({...v,note:e.target.value}))} placeholder="Fournisseur, livraison..."/></div>
+          </div><button type="submit" disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer l’entrée de stock'}</button>
+        </form>
+        <div style={styles.planList}>{articles.map(a=><article key={a.id} style={styles.planCard}><strong>{a.name}</strong><p style={styles.planDescription}>Stock disponible : {a.stock_available}</p></article>)}</div>
+      </>}
+      {tab==='history'&&canReport&&<>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginBottom:14}}>
+          <div style={styles.planCard}><span style={styles.planDescription}>Valeur des ventes</span><strong style={{fontSize:20,color:'#123b70'}}>{money(totalSales)}</strong></div>
+          <div style={styles.planCard}><span style={styles.planDescription}>Encaissements articles</span><strong style={{fontSize:20,color:'#087a4a'}}>{money(totalCollected)}</strong></div>
+          <div style={styles.planCard}><span style={styles.planDescription}>Soldes à recouvrer</span><strong style={{fontSize:20,color:'#b45309'}}>{money(totalBalance)}</strong></div>
+        </div>
+        <h3>Journal des ventes (distinct des frais scolaires)</h3>
+        {sales.length===0?<div style={styles.empty}>Aucune vente enregistrée.</div>:<div style={styles.planList}>{sales.map(s=>{const a=articleById(s.article_id),st=studentById(s.student_id);return <article key={s.id} style={styles.planCard}><div style={styles.planTop}><strong>{s.sale_number}</strong><span style={s.balance>0?styles.pendingBadge:styles.activeBadge}>{s.balance>0?'Solde dû':'Payé'}</span></div><p style={styles.planDescription}>{a?.name||'Article'} · {st?studentLabel(st):'Élève #'+s.student_id} · Qté : {s.quantity}</p><p style={styles.planDescription}>Total {money(s.total_amount)} · Payé {money(s.amount_paid)} · Solde {money(s.balance)}</p><p style={styles.planDescription}>{new Date(s.sold_at).toLocaleString('fr-FR')}</p>{s.balance>0&&profile.role==='percepteur'&&<button type="button" style={styles.secondaryButton} onClick={()=>{setPaymentForm({sale_id:String(s.id),amount:String(s.balance),payment_method:'cash',reference:''});setTab('collect');}}>Encaisser le solde</button>}</article>})}</div>}
+        <h3 style={{marginTop:20}}>Journal des reçus d’articles</h3>
+        {payments.length===0?<div style={styles.empty}>Aucun encaissement d’article.</div>:<div style={styles.planList}>{payments.map(p=><article key={p.id} style={styles.planCard}><div style={styles.planTop}><strong>{p.receipt_number}</strong><strong>{money(p.amount)}</strong></div><p style={styles.planDescription}>Mode : {p.payment_method} · Référence : {p.transaction_reference||'—'}</p><p style={styles.planDescription}>{new Date(p.paid_at).toLocaleString('fr-FR')}</p></article>)}</div>}
+      </>}
+      {tab==='collect'&&<form onSubmit={collectBalance}><h3>Encaisser un solde de vente</h3><div style={styles.formGrid}><div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Vente concernée</label><select style={styles.textInput} value={paymentForm.sale_id} onChange={e=>setPaymentForm(v=>({...v,sale_id:e.target.value}))} required><option value="">Choisir la vente</option>{sales.filter(s=>Number(s.balance)>0).map(s=><option key={s.id} value={s.id}>{s.sale_number} · Solde {money(s.balance)}</option>)}</select></div><div style={styles.field}><label style={styles.label}>Montant reçu (CDF)</label><input style={styles.textInput} type="number" min="0.01" step="0.01" value={paymentForm.amount} onChange={e=>setPaymentForm(v=>({...v,amount:e.target.value}))} required/></div><div style={styles.field}><label style={styles.label}>Mode de paiement</label><select style={styles.textInput} value={paymentForm.payment_method} onChange={e=>setPaymentForm(v=>({...v,payment_method:e.target.value}))}><option value="cash">Cash</option><option value="mpesa">M-Pesa</option><option value="airtel_money">Airtel Money</option><option value="bank">Banque</option></select></div><div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Référence (facultative)</label><input style={styles.textInput} value={paymentForm.reference} onChange={e=>setPaymentForm(v=>({...v,reference:e.target.value}))}/></div></div><button type="submit" disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer le versement et le reçu séparé'}</button></form>}
     </>}
   </section>;
 }
