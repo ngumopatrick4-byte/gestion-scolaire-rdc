@@ -5649,6 +5649,37 @@ function TrialManagement() {
     setSaving(false);
   }
 
+  async function reactivateSubscription(subscription) {
+    if (subscription.status !== 'suspended') return;
+    const now = Date.now();
+    const trialEnd = subscription.trial_ends_at ? new Date(subscription.trial_ends_at).getTime() : 0;
+    const paidEnd = subscription.ends_at ? new Date(subscription.ends_at).getTime() : 0;
+    let restoredStatus = null;
+    if (trialEnd > now) restoredStatus = 'trial';
+    else if (paidEnd > now) restoredStatus = 'active';
+
+    if (!restoredStatus) {
+      setError('Réactivation impossible : la période d’essai ou l’abonnement est déjà arrivé à expiration. Accordez un nouvel essai ou procédez au renouvellement.');
+      setNotice('');
+      return;
+    }
+
+    setSaving(true); setError(''); setNotice('');
+    const { error: updateError } = await supabase
+      .from('school_subscriptions')
+      .update({ status: restoredStatus })
+      .eq('id', subscription.id)
+      .eq('status', 'suspended');
+    if (updateError) setError('Réactivation impossible : ' + updateError.message);
+    else {
+      setNotice(restoredStatus === 'trial'
+        ? 'Essai réactivé. La date de fin initiale a été conservée.'
+        : 'Abonnement réactivé. La date de fin initiale a été conservée.');
+      await loadTrials();
+    }
+    setSaving(false);
+  }
+
   const schoolName = id => schools.find(s => s.school_uuid === id)?.name || id;
   const planName = id => plans.find(p => p.id === id)?.name || 'Forfait';
   const statusLabel = status => ({ trial: 'Essai en cours', suspended: 'Suspendu', expired: 'Expiré', active: 'Abonnement actif', pending: 'En attente', cancelled: 'Annulé' }[status] || status);
@@ -5709,6 +5740,9 @@ function TrialManagement() {
               {sub?.status === 'trial' && <div style={styles.planActions}>
                 <button type="button" disabled={saving} onClick={() => { setSchoolId(school.school_uuid); window.scrollTo({ top: 0, behavior: 'smooth' }); }} style={styles.secondaryButton}>Gérer cet essai</button>
                 <button type="button" disabled={saving} onClick={() => suspendTrial(sub)} style={styles.secondaryButton}><XCircle size={15} /> Suspendre l’essai</button>
+              </div>}
+              {sub?.status === 'suspended' && <div style={styles.planActions}>
+                <button type="button" disabled={saving} onClick={() => reactivateSubscription(sub)} style={styles.primaryButton}><CheckCircle2 size={15} /> Lever la suspension / Réactiver</button>
               </div>}
             </article>;
           })}
