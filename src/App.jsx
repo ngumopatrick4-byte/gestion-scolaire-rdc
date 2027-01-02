@@ -3102,12 +3102,31 @@ function ParentDashboard({ profile, onLogout }) {
                   viewerLabel="parent" initialTab={parentRequestedTab} onLogout={onLogout} onBack={() => { setSelectedChildId(null); setParentRequestedTab("overview"); setParentNavActive("children"); }} />
               ))}
             </div>
-            : <div style={styles.planList}>{children.map(child => (
-              <button key={child.id} type="button" onClick={() => setSelectedChildId(child.id)} style={{...styles.planCard,width:'100%',textAlign:'left',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'space-between',gap:12}}>
-                <h3 style={{margin:0,color:'#123b70'}}>{childName(child) || 'Élève'}</h3>
-                <span style={{color:'#64748b',fontSize:13}}>Ouvrir le dossier →</span>
-              </button>
-            ))}</div>}
+            : <>
+              <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',margin:'10px 0'}}>
+                <input type="search" aria-label="Rechercher un enfant rattaché" style={{...styles.textInput,flex:'1 1 240px'}} value={parentChildSearch} onChange={e=>{setParentChildSearch(e.target.value);setParentChildPage(1);}} placeholder="Rechercher par nom ou matricule…"/>
+                <small style={styles.planDescription}>{filteredParentChildren.length} enfant(s)</small>
+              </div>
+              {!filteredParentChildren.length?<div style={styles.empty}>Aucun enfant ne correspond à cette recherche.</div>:<>
+                <div style={{overflowX:'auto',border:'1px solid #dbe5ef',borderRadius:10}}>
+                  <table style={{width:'100%',minWidth:480,borderCollapse:'collapse',fontSize:12}}>
+                    <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['Élève','Matricule','Dossier'].map(h=><th key={h} style={{padding:9,borderBottom:'1px solid #cbd8e8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+                    <tbody>{visibleParentChildren.map(child=><tr key={child.id}>
+                      <td style={{padding:9,borderBottom:'1px solid #edf1f6',fontWeight:700}}>{childName(child)||'Élève'}</td>
+                      <td style={{padding:9,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{child.matricule||'—'}</td>
+                      <td style={{padding:9,borderBottom:'1px solid #edf1f6'}}><button type="button" onClick={()=>setSelectedChildId(child.id)} style={styles.secondaryButton}>Ouvrir le dossier</button></td>
+                    </tr>)}</tbody>
+                  </table>
+                </div>
+                <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:10}}>
+                  <small style={styles.planDescription}>Page {Math.min(parentChildPage,parentChildPageCount)} / {parentChildPageCount} · 15 enfants par page</small>
+                  <div style={{display:'flex',gap:7}}>
+                    <button type="button" style={styles.secondaryButton} disabled={parentChildPage<=1} onClick={()=>setParentChildPage(p=>Math.max(1,p-1))}>Précédent</button>
+                    <button type="button" style={styles.secondaryButton} disabled={parentChildPage>=parentChildPageCount} onClick={()=>setParentChildPage(p=>Math.min(parentChildPageCount,p+1))}>Suivant</button>
+                  </div>
+                </div>
+              </>}
+            </>}
           {notice && <p style={styles.notice}>{notice}</p>}
         </section>
 
