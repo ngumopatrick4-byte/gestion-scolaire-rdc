@@ -2407,6 +2407,8 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
   const [attendanceSearch, setAttendanceSearch] = useState('');
   const [attendancePage, setAttendancePage] = useState(1);
   const [appreciations, setAppreciations] = useState([]);
+  const [appreciationSearch, setAppreciationSearch] = useState('');
+  const [appreciationPage, setAppreciationPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('overview');
@@ -2493,6 +2495,11 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
   const fullName=student?[student.nom,student.post_nom,student.prenom].filter(Boolean).join(' '):(profile.full_name||'Élève');
   const days={Lundi:1,Mardi:2,Mercredi:3,Jeudi:4,Vendredi:5,Samedi:6};
   const sorted=[...timetable].sort((a,b)=>(days[a.day]-days[b.day])||a.period_no-b.period_no);
+  const filteredAppreciations=appreciations.filter(item=>[item.term||'Période non précisée',item.appreciation||''].join(' ').toLocaleLowerCase('fr').includes(appreciationSearch.trim().toLocaleLowerCase('fr')));
+  const appreciationPageSize=10;
+  const appreciationPageCount=Math.max(1,Math.ceil(filteredAppreciations.length/appreciationPageSize));
+  const safeAppreciationPage=Math.min(appreciationPage,appreciationPageCount);
+  const visibleAppreciations=filteredAppreciations.slice((safeAppreciationPage-1)*appreciationPageSize,safeAppreciationPage*appreciationPageSize);
   const studentSections = [
     {id:'timetable',title:'Emploi du temps',icon:CalendarDays},
     {id:'results',title:'Résultats',icon:BookOpen},
@@ -2668,12 +2675,32 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
                 })():<div style={styles.empty}>Aucun relevé de présence n’est encore disponible.</div>}
               </div>;
             })()}
-            {tab==='conduct'&&<div style={{display:'grid',gap:12}}>
+            {tab==='conduct'&&<div style={{display:'grid',gap:10}}>
               <h3>Appréciations de mes enseignants</h3>
-              {appreciations.length?appreciations.map(item=><article key={item.id} style={styles.planCard}>
-                <div style={styles.planTop}><strong>{item.term||'Période non précisée'}</strong><span style={styles.duration}>Appréciation</span></div>
-                <p style={styles.planDescription}>{item.appreciation}</p>
-              </article>):<div style={styles.empty}>Aucune appréciation n’a encore été enregistrée.</div>}
+              {appreciations.length?<>
+                <div style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>
+                  <input type="search" aria-label="Rechercher une appréciation" value={appreciationSearch} onChange={e=>{setAppreciationSearch(e.target.value);setAppreciationPage(1);}} placeholder="Rechercher une période ou un commentaire…" style={{...styles.textInput,flex:'1 1 240px',minWidth:180}}/>
+                  <small style={styles.planDescription}>{filteredAppreciations.length} appréciation(s)</small>
+                </div>
+                {!filteredAppreciations.length?<div style={styles.empty}>Aucune appréciation ne correspond à cette recherche.</div>:<>
+                  <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10}}>
+                    <table style={{width:'100%',minWidth:520,borderCollapse:'collapse',fontSize:12}}>
+                      <thead><tr style={{background:'#edf4fb',textAlign:'left'}}><th style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8',whiteSpace:'nowrap'}}>Période</th><th style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8'}}>Appréciation</th></tr></thead>
+                      <tbody>{visibleAppreciations.map(item=><tr key={item.id}>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap',fontWeight:700}}>{item.term||'Période non précisée'}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{item.appreciation||'—'}</td>
+                      </tr>)}</tbody>
+                    </table>
+                  </div>
+                  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+                    <small style={styles.planDescription}>Page {safeAppreciationPage} / {appreciationPageCount} · 10 par page</small>
+                    <div style={{display:'flex',gap:6}}>
+                      <button type="button" style={styles.secondaryButton} disabled={safeAppreciationPage<=1} onClick={()=>setAppreciationPage(page=>Math.max(1,page-1))}>Précédent</button>
+                      <button type="button" style={styles.secondaryButton} disabled={safeAppreciationPage>=appreciationPageCount} onClick={()=>setAppreciationPage(page=>Math.min(appreciationPageCount,page+1))}>Suivant</button>
+                    </div>
+                  </div>
+                </>}
+              </>:<div style={styles.empty}>Aucune appréciation n’a encore été enregistrée.</div>}
             </div>} 
           </>}
         </section>
