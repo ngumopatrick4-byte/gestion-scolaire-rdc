@@ -1753,6 +1753,8 @@ function AssessmentWorkspace({ profile }) {
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const [rosterSearch,setRosterSearch]=useState('');
+  const [rosterPage,setRosterPage]=useState(1);
   const rosterRequest=useRef(0);
 
   async function loadWorkspace(){
@@ -1879,6 +1881,10 @@ function AssessmentWorkspace({ profile }) {
   }
 
   const current=assessments.find(x=>x.id===selectedAssessment);
+  const filteredRoster=roster.filter(st=>[st.matricule,st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ').toLowerCase().includes(rosterSearch.trim().toLowerCase()));
+  const rosterPageSize=20;
+  const rosterPageCount=Math.max(1,Math.ceil(filteredRoster.length/rosterPageSize));
+  const visibleRoster=filteredRoster.slice((rosterPage-1)*rosterPageSize,rosterPage*rosterPageSize);
   return <section style={styles.panel}>
     <div style={styles.panelTitle}><div><h2>Évaluations et saisie des notes</h2><p>Les résultats sont isolés par établissement et par dossier d’élève.</p></div><button type="button" onClick={loadWorkspace} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
     {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
@@ -1902,10 +1908,23 @@ function AssessmentWorkspace({ profile }) {
         <div style={styles.planTop}><div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>{current.title}</h3><p style={styles.planDescription}>{current.className} · {current.subjectName} · {current.term}</p></div><span style={current.status==='published'?styles.activeBadge:styles.pendingBadge}>{current.status==='published'?'Publié':current.status==='submitted'?'Transmis à la direction':'Saisie en cours'}</span></div>
         <p style={styles.planDescription}>Barème : {current.max_score} points · Date : {new Date(current.assessment_date+'T12:00:00').toLocaleDateString('fr-FR')}</p>
         {!roster.length?<div style={styles.empty}>Aucun élève inscrit trouvé dans cette classe.</div>:<>
-          <div style={styles.planList}>{roster.map(st=><div key={st.id} style={{...styles.planCard,display:'grid',gridTemplateColumns:'minmax(0,1fr) 100px',gap:10,alignItems:'center'}}>
-            <div><strong>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</strong><p style={styles.planDescription}>Matricule : {st.matricule||'Non renseigné'}</p></div>
-            <div><label style={styles.label}>Note / {current.max_score}</label><input type="number" min="0" max={current.max_score} step="0.25" disabled={current.status==='published'||(profile.role==='enseignant'&&current.status!=='draft')} style={styles.textInput} value={scores[String(st.id)]??''} onChange={e=>setScores(v=>({...v,[String(st.id)]:e.target.value}))}/></div>
-          </div>)}</div>
+          <div style={{...styles.field,marginTop:12}}><label style={styles.label}>Rechercher un élève</label><input style={styles.textInput} value={rosterSearch} onChange={e=>{setRosterSearch(e.target.value);setRosterPage(1);}} placeholder="Nom, post-nom, prénom ou matricule..."/></div>
+          <div style={{overflowX:'auto',border:'1px solid #dce5ef',borderRadius:10}}>
+            <table style={{width:'100%',borderCollapse:'collapse',minWidth:540,fontSize:13}}>
+              <thead><tr style={{background:'#eef4fa',color:'#123b70',textAlign:'left'}}>{['N°','Matricule','Nom complet','Note / '+current.max_score].map(h=><th key={h} style={{padding:10,borderBottom:'1px solid #dce5ef'}}>{h}</th>)}</tr></thead>
+              <tbody>{visibleRoster.map((st,index)=><tr key={st.id}>
+                <td style={{padding:9,borderBottom:'1px solid #e8edf3'}}>{(rosterPage-1)*rosterPageSize+index+1}</td>
+                <td style={{padding:9,borderBottom:'1px solid #e8edf3',whiteSpace:'nowrap'}}>{st.matricule||'—'}</td>
+                <td style={{padding:9,borderBottom:'1px solid #e8edf3',fontWeight:650,minWidth:180}}>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</td>
+                <td style={{padding:9,borderBottom:'1px solid #e8edf3',minWidth:120}}><input aria-label={'Note de '+[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')} type="number" min="0" max={current.max_score} step="0.25" disabled={current.status==='published'||(profile.role==='enseignant'&&current.status!=='draft')} style={styles.textInput} value={scores[String(st.id)]??''} onChange={e=>setScores(v=>({...v,[String(st.id)]:e.target.value}))}/></td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+          {!filteredRoster.length&&<div style={styles.empty}>Aucun élève ne correspond à cette recherche.</div>}
+          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap',marginTop:12}}>
+            <span style={styles.muted}>Page {rosterPage} / {rosterPageCount} · {filteredRoster.length} élève(s)</span>
+            <div style={{display:'flex',gap:8}}><button type="button" style={styles.secondaryButton} disabled={rosterPage<=1} onClick={()=>setRosterPage(p=>Math.max(1,p-1))}>Précédent</button><button type="button" style={styles.secondaryButton} disabled={rosterPage>=rosterPageCount} onClick={()=>setRosterPage(p=>Math.min(rosterPageCount,p+1))}>Suivant</button></div>
+          </div>
           {profile.role==='enseignant'?(current.status==='draft'&&<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les notes'}</button><button type="button" onClick={submitAssessment} disabled={saving} style={styles.secondaryButton}>Transmettre à la direction</button></div>):(current.status!=='published'&&<div style={{display:'flex',gap:9,flexWrap:'wrap',marginTop:14}}><button type="button" onClick={()=>saveMarks(false)} disabled={saving} style={styles.primaryButton}>{saving?'Enregistrement...':'Enregistrer les corrections'}</button>{current.status==='submitted'&&<button type="button" onClick={publishAssessment} disabled={saving||!roster.length||roster.some(st=>scores[String(st.id)]===undefined||scores[String(st.id)]==='')} style={styles.secondaryButton}>{saving?'Validation...':'Apposer le visa et publier'}</button>}</div>)}
         </>}
       </div>}
