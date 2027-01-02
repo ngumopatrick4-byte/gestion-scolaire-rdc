@@ -6549,7 +6549,7 @@ function AdminDashboard({ profile, onLogout }) {
               <small style={styles.muted}>{filteredPayments.length} paiement(s) · Page {safePaymentPage}/{paymentPageCount}</small>
               <div style={{display:'flex',gap:8}}><button disabled={safePaymentPage<=1} onClick={()=>setPaymentPage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button disabled={safePaymentPage>=paymentPageCount} onClick={()=>setPaymentPage(p=>Math.min(paymentPageCount,p+1))} style={styles.secondaryButton}>Suivant</button></div>
             </div></>}
-          <div style={styles.note}>Important : confirmer un paiement valide son règlement. L’activation automatique de l’abonnement sera ajoutée séparément avec une procédure serveur sécurisée.</div>
+          <div style={styles.note}>La confirmation d’un paiement passe par une procédure serveur sécurisée : l’abonnement est activé ou programmé à la suite de la période déjà acquise. Les paiements en attente ne sont pas comptabilisés comme recettes.</div>
         </section>
         </div>
         
@@ -6605,11 +6605,11 @@ function AdminOverview({ onNavigate }) {
     { label: 'Établissements inscrits', value: stats.schools_total, detail: number(stats.schools_active) + ' actifs · ' + number(stats.schools_suspended) + ' suspendus', icon: Building2, section: 'schools' },
     { label: 'Abonnements actifs', value: stats.subscriptions_active_now, detail: 'Accès payants valides actuellement', icon: CheckCircle2, section: 'trials' },
     { label: 'Essais gratuits valides', value: stats.subscriptions_trial, detail: 'Périodes d’essai non expirées', icon: Gift, section: 'trials' },
-    { label: 'Renouvellements programmés', value: stats.subscriptions_scheduled, detail: 'Démarrent après la période acquise', icon: CalendarClock, section: 'trials' },
+    { label: 'Renouvellements programmés', value: stats.subscriptions_scheduled, detail: 'Démarrent après la période acquise', icon: CalendarDays, section: 'trials' },
     { label: 'Abonnements expirés', value: stats.subscriptions_expired, detail: 'Périodes arrivées à terme', icon: Clock, section: 'trials' },
-    { label: 'Abonnements suspendus', value: stats.subscriptions_suspended, detail: 'Accès suspendus', icon: ShieldAlert, section: 'trials' },
+    { label: 'Abonnements suspendus', value: stats.subscriptions_suspended, detail: 'Accès suspendus', icon: ShieldCheck, section: 'trials' },
     { label: 'Paiements à vérifier', value: stats.payments_pending, detail: 'Non comptabilisés comme recettes', icon: Wallet, section: 'payments' },
-    { label: 'Paiements confirmés', value: stats.payments_confirmed, detail: number(stats.payments_rejected) + ' rejetés', icon: BadgeCheck, section: 'payments' },
+    { label: 'Paiements confirmés', value: stats.payments_confirmed, detail: number(stats.payments_rejected) + ' rejetés', icon: CheckCircle2, section: 'payments' },
     { label: 'Forfaits actifs', value: stats.plans_active, detail: 'Tarifs actuellement proposés', icon: CreditCard, section: 'plans' }
   ];
 
@@ -6647,7 +6647,7 @@ function AdminOverview({ onNavigate }) {
               <strong style={{display:'block',fontSize:22,color:'#123b70',marginTop:5}}>{money(stats.revenue_usd,'USD')}</strong>
             </div>
           </div>
-          <button type="button" onClick={() => onNavigate?.('payments')} style={{...styles.secondaryButton,marginTop:12}}>Consulter le journal des paiements <ArrowRight size={15}/></button>
+          <button type="button" onClick={() => onNavigate?.('payments')} style={{...styles.secondaryButton,marginTop:12}}>Consulter le journal des paiements <ChevronRight size={15}/></button>
         </div>
         <div style={{marginTop:12,fontSize:12,color:'#64748b'}}>Comptes super administrateurs : <strong>{number(stats.super_admins)}</strong>. Les montants CDF et USD sont présentés séparément, sans conversion ni double comptage.</div>
       </>}
