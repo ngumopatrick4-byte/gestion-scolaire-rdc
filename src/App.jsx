@@ -2585,6 +2585,8 @@ function ParentDashboard({ profile, onLogout }) {
   const [parentRequestedTab, setParentRequestedTab] = useState('overview');
   const [calendarEvents, setCalendarEvents] = useState([]);
   const [paymentReceiptError, setPaymentReceiptError] = useState('');
+  const [parentPaymentSearch,setParentPaymentSearch]=useState('');
+  const [parentPaymentPage,setParentPaymentPage]=useState(1);
   const [convocationSearch,setConvocationSearch]=useState('');
   const [convocationPage,setConvocationPage]=useState(1);
   const navigateParent = id => {
@@ -2774,6 +2776,11 @@ function ParentDashboard({ profile, onLogout }) {
     };
     return {children:children.length,results:allMarks.length,balances,attendanceSummary,resultsSummary};
   })();
+  const parentPaymentRows=Object.entries(paymentsByStudent).flatMap(([studentId,rows])=>rows.map(payment=>({student:children.find(child=>String(child.id)===String(studentId)),payment}))).sort((a,b)=>new Date(b.payment.payment_date||0)-new Date(a.payment.payment_date||0));
+  const filteredParentPayments=parentPaymentRows.filter(({student,payment})=>[student?childName(student):'Élève rattaché',payment.currency||'CDF',payment.payment_method||'',payment.transaction_reference||'',formatPaymentDate(payment.payment_date)].join(' ').toLowerCase().includes(parentPaymentSearch.trim().toLowerCase()));
+  const parentPaymentPageSize=15;
+  const parentPaymentPageCount=Math.max(1,Math.ceil(filteredParentPayments.length/parentPaymentPageSize));
+  const visibleParentPayments=filteredParentPayments.slice((Math.min(parentPaymentPage,parentPaymentPageCount)-1)*parentPaymentPageSize,Math.min(parentPaymentPage,parentPaymentPageCount)*parentPaymentPageSize);
 
   return (
     <main className="mrpen-workspace-layout" style={styles.adminPage}>
@@ -2834,14 +2841,7 @@ function ParentDashboard({ profile, onLogout }) {
           </div>
           <div style={{marginTop:14}}>
             <h3 style={{fontSize:14,color:'#123b70',margin:'0 0 9px'}}>Situation des frais scolaires</h3>
-            {parentOverview.balances.length ? <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(190px,1fr))',gap:10}}>
-              {parentOverview.balances.map(item=><article key={item.currency} style={{...styles.planCard,margin:0}}>
-                <strong style={{color:'#123b70'}}>{item.currency}</strong>
-                <p style={styles.planDescription}>Attendu : {item.due.toLocaleString('fr-FR')} {item.currency}</p>
-                <p style={styles.planDescription}>Payé : {item.paid.toLocaleString('fr-FR')} {item.currency}</p>
-                <p style={{...styles.planDescription,fontWeight:800,color:item.remaining>0?'#b45309':'#087a4a'}}>Solde : {item.remaining.toLocaleString('fr-FR')} {item.currency}</p>
-              </article>)}
-            </div> : <div style={styles.empty}>Aucun frais scolaire n’est encore disponible pour vos enfants.</div>}
+            {parentOverview.balances.length ? <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12,minWidth:430}}><thead><tr>{['Devise','Montant attendu','Montant payé','Solde restant'].map(label=><th key={label} style={{textAlign:'right',padding:'9px 7px',borderBottom:'2px solid #dbe3ee',color:'#475569'}}>{label}</th>)}</tr></thead><tbody>{parentOverview.balances.map(item=><tr key={item.currency}><td style={{padding:9,borderBottom:'1px solid #edf1f6',fontWeight:800,color:'#123b70'}}>{item.currency}</td><td style={{padding:9,textAlign:'right',borderBottom:'1px solid #edf1f6'}}>{item.due.toLocaleString('fr-FR')}</td><td style={{padding:9,textAlign:'right',borderBottom:'1px solid #edf1f6'}}>{item.paid.toLocaleString('fr-FR')}</td><td style={{padding:9,textAlign:'right',borderBottom:'1px solid #edf1f6',fontWeight:800,color:item.remaining>0?'#b45309':'#087a4a'}}>{item.remaining.toLocaleString('fr-FR')}</td></tr>)}</tbody></table></div> : <div style={styles.empty}>Aucun frais scolaire n’est encore disponible pour vos enfants.</div>}
           </div>
           <div style={{marginTop:16,padding:14,border:'1px solid #dbe6f2',borderRadius:12,background:'#f8fbff'}}>
             <h3 style={{fontSize:14,color:'#123b70',margin:'0 0 12px'}}>Graphique des frais familiaux</h3>
@@ -2873,11 +2873,12 @@ function ParentDashboard({ profile, onLogout }) {
           <div style={{marginTop:18}}>
             <div style={styles.panelTitle}><div><h3>Historique des paiements confirmés</h3><p>Les reçus correspondent uniquement aux versements validés par l’établissement.</p></div></div>
             {paymentReceiptError && <p role="alert" style={styles.error}>{paymentReceiptError}</p>}
-            {Object.values(paymentsByStudent).flat().length ? <div style={{display:'grid',gap:9}}>
-              {Object.entries(paymentsByStudent).flatMap(([studentId,rows])=>rows.map(payment=>({student:children.find(child=>String(child.id)===String(studentId)),payment}))).map(({student,payment})=><article key={payment.id} style={{...styles.planCard,margin:0,display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,flexWrap:'wrap'}}>
-                <div><strong style={{color:'#123b70'}}>{student?childName(student):'Élève rattaché'}</strong><p style={{...styles.planDescription,margin:'4px 0'}}>{Number(payment.amount_paid||0).toLocaleString('fr-FR')} {payment.currency||'CDF'} · {formatPaymentDate(payment.payment_date)}</p><small style={{color:'#087a4a',fontWeight:700}}>Paiement confirmé</small></div>
-                <button type="button" style={styles.secondaryButton} onClick={()=>student&&printPaymentReceipt(payment,student)} disabled={!student}>Imprimer le reçu</button>
-              </article>)}</div> : <div style={styles.empty}>Aucun paiement confirmé n’est encore disponible.</div>}
+            <div style={{display:'flex',gap:9,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',marginBottom:10}}>
+              <input aria-label="Rechercher un paiement" value={parentPaymentSearch} onChange={event=>{setParentPaymentSearch(event.target.value);setParentPaymentPage(1);}} placeholder="Rechercher un élève, une date, une référence..." style={{...styles.textInput,maxWidth:380,height:40}}/>
+              <small style={{color:'#64748b'}}>{filteredParentPayments.length} paiement(s) confirmé(s)</small>
+            </div>
+            {visibleParentPayments.length ? <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12,minWidth:620}}><thead><tr>{['Élève','Date','Montant','Mode / référence','Statut','Reçu'].map(label=><th key={label} style={{textAlign:'left',padding:'9px 7px',borderBottom:'2px solid #dbe3ee',color:'#475569'}}>{label}</th>)}</tr></thead><tbody>{visibleParentPayments.map(({student,payment})=><tr key={payment.id}><td style={{padding:9,borderBottom:'1px solid #edf1f6',fontWeight:700,color:'#123b70'}}>{student?childName(student):'Élève rattaché'}</td><td style={{padding:9,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{formatPaymentDate(payment.payment_date)}</td><td style={{padding:9,borderBottom:'1px solid #edf1f6',fontWeight:800}}>{Number(payment.amount_paid||0).toLocaleString('fr-FR')} {payment.currency||'CDF'}</td><td style={{padding:9,borderBottom:'1px solid #edf1f6'}}>{payment.payment_method||'—'}{payment.transaction_reference?' · '+payment.transaction_reference:''}</td><td style={{padding:9,borderBottom:'1px solid #edf1f6',color:'#087a4a',fontWeight:700}}>Confirmé</td><td style={{padding:9,borderBottom:'1px solid #edf1f6'}}><button type="button" style={styles.secondaryButton} onClick={()=>student&&printPaymentReceipt(payment,student)} disabled={!student}>Imprimer</button></td></tr>)}</tbody></table></div> : <div style={styles.empty}>{parentPaymentRows.length?'Aucun paiement ne correspond à votre recherche.':'Aucun paiement confirmé n’est encore disponible.'}</div>}
+            {filteredParentPayments.length>parentPaymentPageSize&&<div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',marginTop:12}}><small style={{color:'#64748b'}}>Page {Math.min(parentPaymentPage,parentPaymentPageCount)} / {parentPaymentPageCount}</small><div style={{display:'flex',gap:7}}><button type="button" style={styles.secondaryButton} disabled={parentPaymentPage<=1} onClick={()=>setParentPaymentPage(p=>Math.max(1,p-1))}>Précédent</button><button type="button" style={styles.secondaryButton} disabled={parentPaymentPage>=parentPaymentPageCount} onClick={()=>setParentPaymentPage(p=>Math.min(parentPaymentPageCount,p+1))}>Suivant</button></div></div>}
           </div>
           <div style={{marginTop:20}}>
             <h3 style={{fontSize:15,color:'#123b70',margin:'0 0 10px'}}>Accès rapide à tous les services</h3>
