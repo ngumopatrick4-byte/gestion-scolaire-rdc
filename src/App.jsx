@@ -6349,7 +6349,8 @@ function TrialManagement() {
         <div><h2>État des établissements</h2><p>Dernière période d’essai ou abonnement enregistré pour chaque école.</p></div>
       </div>
       {loading ? <p style={styles.muted}>Chargement...</p> : schools.length === 0 ? <div style={styles.empty}>Aucun établissement enregistré.</div> :
-        <div style={{...styles.field,marginBottom:12}}>
+        <>
+<div style={{...styles.field,marginBottom:12}}>
           <label style={styles.label}>Rechercher un établissement</label>
           <input style={styles.textInput} value={trialSearch} onChange={e=>{setTrialSearch(e.target.value);setTrialPage(1);}} placeholder="Nom, identifiant, forfait, statut..."/>
         </div>
@@ -6372,7 +6373,7 @@ function TrialManagement() {
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',marginTop:12}}>
           <small style={styles.muted}>{filteredTrialRows.length} établissement(s) · Page {safeTrialPage}/{trialPageCount}</small>
           <div style={{display:'flex',gap:8}}><button disabled={safeTrialPage<=1} onClick={()=>setTrialPage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button disabled={safeTrialPage>=trialPageCount} onClick={()=>setTrialPage(p=>Math.min(trialPageCount,p+1))} style={styles.secondaryButton}>Suivant</button></div>
-        </div>}
+        </div></>}
       <div style={styles.note}>La durée est limitée à 365 jours par opération. La suspension bloque l’essai sans supprimer l’historique.</div>
     </section>
   );
