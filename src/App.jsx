@@ -6901,9 +6901,17 @@ function TeacherAssignments({ profile }) {
   const [assignmentSearch, setAssignmentSearch] = useState('');
   const [assignmentPage, setAssignmentPage] = useState(1);
   const assignmentPageSize = 20;
+  const [subjectSearch, setSubjectSearch] = useState('');
+  const [subjectPage, setSubjectPage] = useState(1);
+  const subjectPageSize = 20;
 
   const visibleClasses = classes.filter(item => String(item.school_year_id) === String(selectedYear));
   const selectedYearName = years.find(item => String(item.id) === String(selectedYear))?.name || '';
+  const subjectRows = subjectGroups.flatMap(group => group.items.map(item => ({...item,classLabel:group.title,groupSubtitle:group.subtitle})));
+  const filteredSubjectRows = subjectRows.filter(item => [item.name,item.code,item.option_name,item.classLabel,item.groupSubtitle].filter(Boolean).join(' ').toLowerCase().includes(subjectSearch.trim().toLowerCase()));
+  const subjectPageCount = Math.max(1, Math.ceil(filteredSubjectRows.length / subjectPageSize));
+  const safeSubjectPage = Math.min(subjectPage, subjectPageCount);
+  const visibleSubjectRows = filteredSubjectRows.slice((safeSubjectPage - 1) * subjectPageSize, safeSubjectPage * subjectPageSize);
   const teacherNameForSearch = id => {
     const person = teachers.find(item => String(item.id) === String(id));
     return person ? [person.nom, person.post_nom, person.prenom].filter(Boolean).join(' ') : '';
@@ -7131,23 +7139,27 @@ function TeacherAssignments({ profile }) {
           </div>
           <button type="submit" disabled={saving || !subjectName.trim()} style={styles.primaryButton}><Plus size={17} /> Ajouter la matière</button>
         </form>
-        <p style={styles.planDescription}>{subjects.length} matière(s) enregistrée(s) · classement par classe.</p>
-        <div style={{display:'grid',gap:10,marginBottom:22}}>
-          {subjectGroups.map((group,index)=><details key={group.id} open={index===0} style={{border:'1px solid #dbe3ee',borderRadius:12,background:'#fff',overflow:'hidden'}}>
-            <summary style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,padding:'14px 16px',cursor:'pointer',listStyle:'none',background:'#f8fafc'}}>
-              <span><strong style={{display:'block',color:'#172554'}}>{group.title}</strong><small style={{color:'#64748b'}}>{group.subtitle}</small></span>
-              <span style={{whiteSpace:'nowrap',fontSize:13,fontWeight:700,color:'#1d4ed8',background:'#dbeafe',padding:'5px 9px',borderRadius:20}}>{group.items.length} matière(s)</span>
-            </summary>
-            <div style={{padding:'8px 14px 12px'}}>
-              {group.items.length ? group.items.map(item=><div key={item.id} style={{padding:'10px 2px',borderBottom:'1px solid #eef2f7'}}>
-                <strong>{item.name}</strong><p style={{...styles.planDescription,margin:'3px 0 0'}}>{item.code || 'Sans code'}{item.option_name ? ' · Option : ' + item.option_name : ''}</p>
-              </div>) : <p style={styles.muted}>Aucune matière enregistrée pour cette classe.</p>}
-            </div>
-          </details>)}
-          {subjectGroups.length===0 && <div style={styles.empty}>Aucune classe n’est enregistrée pour cette année scolaire.</div>}
-        </div>
+        <p style={styles.planDescription}>{subjectRows.length} matière(s) affichée(s) pour l’année sélectionnée.</p>
+        <div style={styles.field}><label style={styles.label}>Rechercher une matière</label><input style={styles.textInput} value={subjectSearch} onChange={e=>{setSubjectSearch(e.target.value);setSubjectPage(1);}} placeholder="Matière, code, classe ou option..."/></div>
+        {filteredSubjectRows.length===0 ? <div style={styles.empty}>Aucune matière ne correspond à cette recherche pour l’année sélectionnée.</div> : <>
+          <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10,marginTop:10}}>
+            <table style={{width:'100%',minWidth:620,borderCollapse:'collapse',fontSize:12}}>
+              <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['Classe','Niveau','Matière','Code','Option'].map(h=><th key={h} style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+              <tbody>{visibleSubjectRows.map(item=><tr key={item.id}>
+                <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',fontWeight:650}}>{item.classLabel}</td>
+                <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{item.groupSubtitle}</td>
+                <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{item.name}</td>
+                <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{item.code||'—'}</td>
+                <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{item.option_name||'—'}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:10}}>
+            <small style={styles.planDescription}>{filteredSubjectRows.length} matière(s) · Page {safeSubjectPage}/{subjectPageCount} · {subjectPageSize} par page</small>
+            <div style={{display:'flex',gap:7}}><button type="button" style={styles.secondaryButton} disabled={safeSubjectPage<=1} onClick={()=>setSubjectPage(p=>Math.max(1,p-1))}>Précédent</button><button type="button" style={styles.secondaryButton} disabled={safeSubjectPage>=subjectPageCount} onClick={()=>setSubjectPage(p=>Math.min(subjectPageCount,p+1))}>Suivant</button></div>
+          </div>
+        </>}
         <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}} />
-
         </div>
         <div style={{display: assignmentSection === 'rates' ? 'block' : 'none'}}>
         <h3>2. Tarifs horaires par grade académique</h3>
