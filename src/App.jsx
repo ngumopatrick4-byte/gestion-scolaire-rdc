@@ -5100,7 +5100,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
       currency,
       payment_method: method,
       status: 'pending',
-      transaction_reference: reference.trim() || null,
+      transaction_reference: method === 'manual' ? null : (reference.trim() || null),
       payer_name: profile.full_name || null,
       paid_at: new Date().toISOString()
     });
@@ -5166,7 +5166,7 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
                   <div style={{...styles.field,gridColumn:'1 / -1',padding:14,border:'1px solid #bfdbfe',borderRadius:10,background:'#eff6ff'}}>
                     {method==='manual' ? <><strong>Paiement en espèces (Cash)</strong><p style={{margin:'8px 0 4px'}}>Remettez le montant directement à l’administration Mr-pen et demandez un reçu. Votre déclaration sera vérifiée manuellement avant toute activation de l’abonnement.</p><p style={{margin:'4px 0'}}>Bénéficiaire : <strong>Patrick NGUMO EPENDO</strong></p></> : <><strong>Destinataire du versement</strong><p style={{margin:'8px 0 4px'}}>Nom du bénéficiaire : <strong>Patrick NGUMO EPENDO</strong></p><p style={{margin:'4px 0'}}>Numéro {method==='mpesa'?'M-Pesa':'Airtel Money'} : <strong>{method==='mpesa'?'+243 820 666 191':'+243 975 402 532'}</strong></p><p style={{margin:'8px 0 0',fontSize:13,color:'#1e40af'}}>Effectuez le transfert dans votre application {method==='mpesa'?'M-Pesa':'Airtel Money'} ou via le menu USSD, puis revenez avec le code de transaction.</p></>}
                   </div>
-                  <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>{method==='manual'?'Référence du reçu (facultative)':'Code de transaction'}</label><input style={styles.textInput} value={reference} onChange={e=>setReference(e.target.value)} placeholder={method==='manual'?'Numéro du reçu, si disponible':'Code reçu après le transfert'} required={method!=='manual'} /></div>
+                  {method!=='manual' && <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Code de transaction</label><input style={styles.textInput} value={reference} onChange={e=>setReference(e.target.value)} placeholder="Code reçu après le transfert" required /></div>}
                 </div>
                 {selectedPlan && <p style={styles.note}>Montant : <strong>{Number(currency==='CDF'?selectedPlan.price_cdf:selectedPlan.price_usd).toLocaleString(currency==='CDF'?'fr-FR':'en-US')} {currency}</strong> — forfait {selectedPlan.name}.</p>}
                 <button type="submit" disabled={saving || loading || !selectedPlan} style={styles.primaryButton}>{saving?<LoaderCircle size={18}/>:<CreditCard size={18}/>} {saving?'Transmission...':'Envoyer la demande de réabonnement'}</button>
@@ -5262,8 +5262,8 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
                 <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Code de transaction</label><input style={styles.textInput} value={reference} onChange={e=>setReference(e.target.value)} placeholder="Saisissez uniquement le code reçu après le transfert" required /></div>
               </>}
             </div>
-            {selectedPlan && <div style={styles.note}>Montant à verser : <strong>{Number(currency==='CDF'?selectedPlan.price_cdf:selectedPlan.price_usd).toLocaleString(currency==='CDF'?'fr-FR':'en-US')} {currency}</strong> — forfait {selectedPlan.name}. Bénéficiaire : Patrick NGUMO EPENDO. Après transmission du code, l’administration vérifiera la réception effective des fonds avant d’activer l’abonnement.</div>}
-            <button type="submit" disabled={saving || loading || !selectedPlan} style={styles.primaryButton}>{saving?<LoaderCircle size={18}/>:<CreditCard size={18}/>} {saving?'Transmission...':'Envoyer le code de transaction'}</button>
+            {selectedPlan && <div style={styles.note}>Montant à verser : <strong>{Number(currency==='CDF'?selectedPlan.price_cdf:selectedPlan.price_usd).toLocaleString(currency==='CDF'?'fr-FR':'en-US')} {currency}</strong> — forfait {selectedPlan.name}. {method==='manual'?'Remettez les espèces directement à l’administration Mr-pen. La déclaration restera en attente jusqu’à la vérification manuelle de la réception.':'Bénéficiaire : Patrick NGUMO EPENDO. Après transmission du code, l’administration vérifiera la réception effective des fonds avant d’activer l’abonnement.'}</div>}
+            <button type="submit" disabled={saving || loading || !selectedPlan} style={styles.primaryButton}>{saving?<LoaderCircle size={18}/>:<CreditCard size={18}/>} {saving?'Transmission...':method==='manual'?'Déclarer le paiement en espèces':'Envoyer le code de transaction'}</button>
           </form>}
         </section>}
         </>}
