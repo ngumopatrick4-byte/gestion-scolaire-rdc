@@ -7994,6 +7994,9 @@ function RecruitmentRequestReview({ profile }) {
   const [requests, setRequests] = useState([]);
   const [userId, setUserId] = useState('');
   const [notes, setNotes] = useState({});
+  const [requestSearch, setRequestSearch] = useState('');
+  const [requestPage, setRequestPage] = useState(1);
+  const [expandedRequest, setExpandedRequest] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -8012,6 +8015,12 @@ function RecruitmentRequestReview({ profile }) {
   }
   useEffect(() => { loadRequests(); }, []);
 
+  const filteredRequests = requests.filter(row => [row.candidate_name,row.subject_or_specialty,row.reason,row.status].filter(Boolean).join(' ').toLocaleLowerCase('fr').includes(requestSearch.trim().toLocaleLowerCase('fr')));
+  const requestPageSize = 20;
+  const requestPageCount = Math.max(1,Math.ceil(filteredRequests.length/requestPageSize));
+  const safeRequestPage = Math.min(requestPage,requestPageCount);
+  const visibleRequests = filteredRequests.slice((safeRequestPage-1)*requestPageSize,safeRequestPage*requestPageSize);
+
   async function decide(id, status) {
     if (!userId) return;
     setError(''); setNotice('');
@@ -8027,20 +8036,20 @@ function RecruitmentRequestReview({ profile }) {
     <section style={{...styles.panel,marginTop:18}}>
       <div style={styles.panelTitle}><div><h2>Demandes de recrutement</h2><p>Décidez des propositions transmises par le Directeur des études.</p></div><button type="button" onClick={loadRequests} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
       {error && <p style={styles.error}>{error}</p>}{notice && <p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
-      {loading ? <p style={styles.muted}>Chargement...</p> : requests.length===0 ? <div style={styles.empty}>Aucune demande reçue.</div> :
-        <div style={styles.planList}>{requests.map(r=><article key={r.id} style={{...styles.planCard,padding:0}}>
-          <details>
-          <summary style={{cursor:'pointer',padding:14}}>
-            <strong>{r.candidate_name}</strong>
-            <span style={{display:'block',fontSize:12,color:'#64748b',marginTop:5}}>{r.subject_or_specialty||'Spécialité non précisée'} · {r.status==='approved'?'Approuvée':r.status==='rejected'?'Refusée':'En attente'} · Ouvrir la demande</span>
-          </summary>
-          <div style={{padding:'0 14px 14px'}}>
-          <div style={styles.planTop}><h3>{r.candidate_name}</h3><span style={r.status==='approved'?styles.activeBadge:r.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{r.status==='approved'?'Approuvée':r.status==='rejected'?'Refusée':'En attente'}</span></div>
-          <p style={styles.planDescription}>Matière / spécialité : {r.subject_or_specialty || 'Non précisée'}</p><p style={styles.planDescription}>Motif : {r.reason}</p>
-          {r.status==='pending' ? <><div style={styles.field}><label style={styles.label}>Observation (facultative)</label><input style={styles.textInput} value={notes[r.id] || ''} onChange={e=>setNotes(prev=>({...prev,[r.id]:e.target.value}))} placeholder="Motif de la décision"/></div><div style={styles.planActions}><button type="button" onClick={()=>decide(r.id,'approved')} style={styles.primaryButton}>Approuver la demande</button><button type="button" onClick={()=>decide(r.id,'rejected')} style={styles.secondaryButton}>Refuser</button></div></> : null}
-          </div>
-          </details>
-        </article>)}</div>}
+      <div style={{...styles.field,marginTop:12}}><label style={styles.label}>Rechercher une demande</label><input style={styles.textInput} value={requestSearch} onChange={e=>{setRequestSearch(e.target.value);setRequestPage(1);setExpandedRequest('');}} placeholder="Nom, spécialité, motif ou statut..."/></div>
+      {loading ? <p style={styles.muted}>Chargement...</p> : !filteredRequests.length ? <div style={styles.empty}>Aucune demande reçue ou correspondante à la recherche.</div> : <>
+        <div style={{overflowX:'auto',border:'1px solid #dbe4f0',borderRadius:9,marginTop:12}}>
+          <table style={{width:'100%',borderCollapse:'collapse',minWidth:620,fontSize:13}}>
+            <thead><tr style={{background:'#eaf2fb',textAlign:'left'}}>{['Candidat','Spécialité','Date','Statut','Détail'].map(h=><th key={h} style={{padding:9,borderBottom:'1px solid #cbd8e8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+            <tbody>{visibleRequests.map(r=>{const opened=expandedRequest===String(r.id);const statusText=r.status==='approved'?'Approuvée':r.status==='rejected'?'Refusée':'En attente';return <React.Fragment key={r.id}>
+              <tr><td style={{padding:9,borderBottom:'1px solid #edf1f7',fontWeight:650}}>{r.candidate_name}</td><td style={{padding:9,borderBottom:'1px solid #edf1f7'}}>{r.subject_or_specialty||'—'}</td><td style={{padding:9,borderBottom:'1px solid #edf1f7',whiteSpace:'nowrap'}}>{r.created_at?new Date(r.created_at).toLocaleDateString('fr-FR'):'—'}</td><td style={{padding:9,borderBottom:'1px solid #edf1f7',whiteSpace:'nowrap'}}><span style={r.status==='approved'?styles.activeBadge:r.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{statusText}</span></td><td style={{padding:7,borderBottom:'1px solid #edf1f7'}}><button type="button" style={styles.secondaryButton} onClick={()=>setExpandedRequest(opened?'':String(r.id))}>{opened?'Fermer':'Ouvrir'}</button></td></tr>
+              {opened&&<tr><td colSpan={5} style={{padding:12,background:'#f8fafc',borderBottom:'1px solid #edf1f7'}}><strong>Motif :</strong> {r.reason||'Non précisé'}
+                {r.status==='pending'&&<><div style={{...styles.field,marginTop:10}}><label style={styles.label}>Observation (facultative)</label><input style={styles.textInput} value={notes[r.id]||''} onChange={e=>setNotes(prev=>({...prev,[r.id]:e.target.value}))} placeholder="Motif de la décision"/></div><div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" onClick={()=>decide(r.id,'approved')} style={styles.primaryButton}>Approuver la demande</button><button type="button" onClick={()=>decide(r.id,'rejected')} style={styles.secondaryButton}>Refuser</button></div></>}
+              </td></tr>}</React.Fragment>;})}</tbody>
+          </table>
+        </div>
+        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap',marginTop:10}}><small style={styles.planDescription}>{filteredRequests.length} demande(s) · Page {safeRequestPage} / {requestPageCount} · 20 par page</small><div style={{display:'flex',gap:7}}><button type="button" disabled={safeRequestPage<=1} onClick={()=>setRequestPage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button type="button" disabled={safeRequestPage>=requestPageCount} onClick={()=>setRequestPage(p=>Math.min(requestPageCount,p+1))} style={styles.secondaryButton}>Suivant</button></div></div>
+      </>}
     </section>
   );
 }
