@@ -176,6 +176,7 @@ function MenuPhoto({ title = '' }) {
 function ParentAppointmentCenter({profile}) {
  const parent=profile?.role==='parent', direction=['chef_etablissement','directeur_etudes','prefet_etudes'].includes(profile?.role);
  const [open,setOpen]=useState(false),[rows,setRows]=useState([]),[children,setChildren]=useState([]),[student,setStudent]=useState(''),[wish,setWish]=useState(''),[message,setMessage]=useState(''),[offers,setOffers]=useState({}),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [appointmentSearch,setAppointmentSearch]=useState(''),[appointmentPage,setAppointmentPage]=useState(1);
  const labels={requested:'En attente',offered:'Créneau proposé',accepted:'Confirmé',declined:'Refusé',completed:'Terminé'};
  async function load(){
   if(!profile?.id||!profile?.school_id)return;
@@ -204,16 +205,38 @@ function ParentAppointmentCenter({profile}) {
      <textarea rows={3} maxLength={3000} value={message} onChange={e=>setMessage(e.target.value)} placeholder="Motif ou précision..." style={{padding:9,border:'1px solid #cbd5e1',borderRadius:8}}/>
      <button disabled={busy||!children.length} style={{padding:10,border:0,borderRadius:8,background:'#123b68',color:'#fff',fontWeight:700}}>Envoyer la demande</button>
     </form>}
-    {!rows.length?<p style={{fontSize:13,color:'#667085'}}>Aucune demande pour le moment.</p>:rows.map(row=><article key={row.id} style={{padding:11,border:'1px solid #dce5ef',borderRadius:10,marginBottom:9}}>
-     <strong style={{fontSize:13,color:'#123b70'}}>{name(row.student_id)}{direction?' · demande familiale':''}</strong><span style={{float:'right',fontSize:11}}>{labels[row.status]||row.status}</span>
-     {row.parent_message&&<p style={{fontSize:12,color:'#475569'}}>{row.parent_message}</p>}
-     {row.requested_at&&<p style={{fontSize:12}}>Souhait : {new Date(row.requested_at).toLocaleString('fr-FR')}</p>}
-     {row.offered_at&&<p style={{fontSize:12,fontWeight:700,color:'#123b70'}}>Proposition : {new Date(row.offered_at).toLocaleString('fr-FR')}</p>}
-     {row.direction_note&&<p style={{fontSize:12}}>Note : {row.direction_note}</p>}
-     {direction&&row.status==='requested'&&<div style={{display:'grid',gap:7,marginTop:8}}><input type="datetime-local" value={offers[row.id]?.date||''} onChange={e=>setOffers(v=>({...v,[row.id]:{...v[row.id],date:e.target.value}}))} style={{padding:9,border:'1px solid #cbd5e1',borderRadius:8}}/><textarea placeholder="Message de la direction (facultatif)" value={offers[row.id]?.note||''} onChange={e=>setOffers(v=>({...v,[row.id]:{...v[row.id],note:e.target.value}}))} style={{padding:9,border:'1px solid #cbd5e1',borderRadius:8}}/><button disabled={busy||!offers[row.id]?.date} onClick={()=>update(row,{status:'offered',offered_at:new Date(offers[row.id].date).toISOString(),direction_note:offers[row.id].note||null,direction_profile_id:profile.id},'Créneau proposé au parent.')} style={{padding:9,border:0,borderRadius:8,background:'#17618e',color:'#fff'}}>Proposer le créneau</button></div>}
-     {parent&&row.status==='offered'&&<div style={{display:'flex',gap:8,marginTop:8}}><button disabled={busy} onClick={()=>update(row,{status:'accepted'},'Rendez-vous confirmé.')} style={{flex:1,padding:9,border:0,borderRadius:8,background:'#087a4a',color:'#fff'}}>Accepter</button><button disabled={busy} onClick={()=>update(row,{status:'declined'},'Créneau refusé.')} style={{flex:1,padding:9,border:'1px solid #cbd5e1',borderRadius:8,background:'#fff'}}>Refuser</button></div>}
-     {direction&&row.status==='accepted'&&<button disabled={busy} onClick={()=>update(row,{status:'completed'},'Rendez-vous terminé.')} style={{marginTop:8,padding:9,border:0,borderRadius:8,background:'#087a4a',color:'#fff'}}>Marquer comme terminé</button>}
-    </article>)}
+    {!rows.length?<p style={{fontSize:13,color:'#667085'}}>Aucune demande pour le moment.</p>:(()=>{
+     const matchingRows=rows.filter(row=>[name(row.student_id),labels[row.status]||row.status,row.parent_message,row.direction_note,row.requested_at?new Date(row.requested_at).toLocaleString('fr-FR'):'',row.offered_at?new Date(row.offered_at).toLocaleString('fr-FR'):''].filter(Boolean).join(' ').toLocaleLowerCase('fr').includes(appointmentSearch.trim().toLocaleLowerCase('fr')));
+     const pageSize=10,pageCount=Math.max(1,Math.ceil(matchingRows.length/pageSize)),safePage=Math.min(appointmentPage,pageCount);
+     const visibleRows=matchingRows.slice((safePage-1)*pageSize,safePage*pageSize);
+     return <div style={{display:'grid',gap:8}}>
+      <div style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>
+       <input type="search" aria-label="Rechercher une demande de rendez-vous" value={appointmentSearch} onChange={e=>{setAppointmentSearch(e.target.value);setAppointmentPage(1);}} placeholder="Rechercher enfant, statut, message ou date…" style={{flex:'1 1 220px',minWidth:160,padding:9,border:'1px solid #cbd5e1',borderRadius:8}}/>
+       <small style={{fontSize:11,color:'#64748b'}}>{matchingRows.length} demande(s)</small>
+      </div>
+      {!matchingRows.length?<p style={{fontSize:13,color:'#667085'}}>Aucune demande ne correspond à cette recherche.</p>:<>
+       <div style={{overflowX:'auto',border:'1px solid #dce5ef',borderRadius:9}}>
+        <table style={{width:'100%',minWidth:850,borderCollapse:'collapse',fontSize:11}}>
+         <thead><tr style={{background:'#f3f7fb',textAlign:'left'}}>{['Élève','Statut','Message du parent','Souhait','Proposition / note','Action'].map(h=><th key={h} style={{padding:8,borderBottom:'1px solid #dce5ef',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+         <tbody>{visibleRows.map(row=><tr key={row.id}>
+          <td style={{padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700,whiteSpace:'nowrap'}}>{name(row.student_id)}</td>
+          <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{labels[row.status]||row.status}</td>
+          <td style={{padding:8,borderBottom:'1px solid #edf1f6',minWidth:150,maxWidth:220}}>{row.parent_message||'—'}</td>
+          <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{row.requested_at?new Date(row.requested_at).toLocaleString('fr-FR'):'—'}</td>
+          <td style={{padding:8,borderBottom:'1px solid #edf1f6',minWidth:170}}>{row.offered_at&&<div style={{fontWeight:700,color:'#123b70'}}>{new Date(row.offered_at).toLocaleString('fr-FR')}</div>}{row.direction_note||'—'}</td>
+          <td style={{padding:8,borderBottom:'1px solid #edf1f6',minWidth:230}}>
+           {direction&&row.status==='requested'&&<div style={{display:'grid',gap:6}}><input aria-label="Date proposée" type="datetime-local" value={offers[row.id]?.date||''} onChange={e=>setOffers(v=>({...v,[row.id]:{...v[row.id],date:e.target.value}}))} style={{padding:7,border:'1px solid #cbd5e1',borderRadius:7}}/><textarea aria-label="Message de la direction" placeholder="Message de la direction (facultatif)" value={offers[row.id]?.note||''} onChange={e=>setOffers(v=>({...v,[row.id]:{...v[row.id],note:e.target.value}}))} style={{padding:7,border:'1px solid #cbd5e1',borderRadius:7}}/><button disabled={busy||!offers[row.id]?.date} onClick={()=>update(row,{status:'offered',offered_at:new Date(offers[row.id].date).toISOString(),direction_note:offers[row.id].note||null,direction_profile_id:profile.id},'Créneau proposé au parent.')} style={{padding:8,border:0,borderRadius:7,background:'#17618e',color:'#fff'}}>Proposer le créneau</button></div>}
+           {parent&&row.status==='offered'&&<div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button disabled={busy} onClick={()=>update(row,{status:'accepted'},'Rendez-vous confirmé.')} style={{padding:8,border:0,borderRadius:7,background:'#087a4a',color:'#fff'}}>Accepter</button><button disabled={busy} onClick={()=>update(row,{status:'declined'},'Créneau refusé.')} style={{padding:8,border:'1px solid #cbd5e1',borderRadius:7,background:'#fff'}}>Refuser</button></div>}
+           {direction&&row.status==='accepted'&&<button disabled={busy} onClick={()=>update(row,{status:'completed'},'Rendez-vous terminé.')} style={{padding:8,border:0,borderRadius:7,background:'#087a4a',color:'#fff'}}>Terminer</button>}
+           {!((direction&&row.status==='requested')||(parent&&row.status==='offered')||(direction&&row.status==='accepted'))&&<span style={{color:'#64748b'}}>—</span>}
+          </td>
+         </tr>)}</tbody>
+        </table>
+       </div>
+       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}><small style={{fontSize:11,color:'#64748b'}}>Page {safePage} / {pageCount}</small><div style={{display:'flex',gap:6}}><button type="button" disabled={safePage<=1} onClick={()=>setAppointmentPage(p=>Math.max(1,p-1))} style={{padding:7,border:'1px solid #cbd5e1',borderRadius:7,background:'#fff'}}>Précédent</button><button type="button" disabled={safePage>=pageCount} onClick={()=>setAppointmentPage(p=>Math.min(pageCount,p+1))} style={{padding:7,border:'1px solid #cbd5e1',borderRadius:7,background:'#fff'}}>Suivant</button></div></div>
+      </>}
+     </div>;
+    })()}
    </div>
   </section>}
  </div>;
