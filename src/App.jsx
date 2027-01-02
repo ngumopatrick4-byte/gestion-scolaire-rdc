@@ -6510,6 +6510,8 @@ function TrialManagement() {
   const [schools, setSchools] = useState([]);
   const [schoolProfiles, setSchoolProfiles] = useState([]);
   const [expandedSchoolId, setExpandedSchoolId] = useState('');
+  const [schoolDirectorySearch, setSchoolDirectorySearch] = useState('');
+  const [schoolDirectoryPage, setSchoolDirectoryPage] = useState(1);
   const [schoolSubscriptions, setSchoolSubscriptions] = useState([]);
   const [loadingSchools, setLoadingSchools] = useState(false);
   const [plans, setPlans] = useState([]);
@@ -9337,18 +9339,55 @@ function UserManagement({ profile }) {
           </div>;
         })() : <div style={{display:'grid',gap:12}}>
           <div style={{display:'flex',justifyContent:'flex-end'}}><button type="button" onClick={loadSchools} disabled={loadingSchools} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
-          {customerSchools.length===0?<div style={styles.empty}>Aucun établissement client enregistré.</div>:customerSchools.map(school=>{
-            const managers=schoolProfiles.filter(person=>person.school_id===school.school_uuid);
-            const subscription=schoolSubscriptions.find(item=>item.school_uuid===school.school_uuid);
-            const statusLabel=subscription?.status==='active'?'Abonnement actif':subscription?.status==='trial'?'Période d’essai':subscription?.status==='pending'?'En attente':subscription?.status==='expired'?'Expiré':subscription?.status==='suspended'?'Suspendu':subscription?.status||'Aucun abonnement';
-            return <article key={school.school_uuid} style={styles.planCard}>
-              <div style={styles.planTop}><div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>{school.name}</h3><span style={styles.duration}>{school.school_type==='primaire'?'École primaire':school.school_type==='secondaire'?'École secondaire':school.school_type==='complexe'?'Complexe scolaire':'Type non précisé'}</span></div><span style={school.is_active===false?styles.inactiveBadge:subscription?.status==='trial'||subscription?.status==='active'?styles.activeBadge:styles.pendingBadge}>{school.is_active===false?'Établissement suspendu':statusLabel}</span></div>
-              <p style={styles.planDescription}>Responsable : <strong>{schoolProfiles.find(p=>p.school_id===school.school_uuid&&p.role==='chef_etablissement')?.full_name||managers[0]?.full_name||'Non renseigné'}</strong></p>
-              <p style={styles.planDescription}>Comptes utilisateurs : {managers.length} · Créé le : {school.created_at?new Date(school.created_at).toLocaleDateString('fr-FR'):'Date inconnue'}</p>
-              <button type="button" onClick={()=>setSelectedSchoolDetailId(school.school_uuid)} style={styles.primaryButton}><Users size={17}/> Voir les comptes utilisateurs</button>
-              {subscription&&<p style={styles.planDescription}>Fin de l’accès : {subscription.ends_at||subscription.trial_ends_at?new Date(subscription.ends_at||subscription.trial_ends_at).toLocaleDateString('fr-FR'):'Non définie'}</p>}
-            </article>;
-          })}
+          {customerSchools.length===0?<div style={styles.empty}>Aucun établissement client enregistré.</div>:(()=>{
+            const matchingSchools=customerSchools.filter(school=>{
+              const managers=schoolProfiles.filter(person=>person.school_id===school.school_uuid);
+              const subscription=schoolSubscriptions.find(item=>item.school_uuid===school.school_uuid);
+              const status=school.is_active===false?'Établissement suspendu':subscription?.status==='active'?'Abonnement actif':subscription?.status==='trial'?'Période d’essai':subscription?.status||'Aucun abonnement';
+              const type=school.school_type==='primaire'?'École primaire':school.school_type==='secondaire'?'École secondaire':school.school_type==='complexe'?'Complexe scolaire':'Type non précisé';
+              const manager=schoolProfiles.find(p=>p.school_id===school.school_uuid&&p.role==='chef_etablissement')?.full_name||managers[0]?.full_name||'';
+              return [school.name,type,status,manager,school.email,school.phone].filter(Boolean).join(' ').toLocaleLowerCase('fr').includes(schoolDirectorySearch.trim().toLocaleLowerCase('fr'));
+            });
+            const pageSize=15;
+            const pageCount=Math.max(1,Math.ceil(matchingSchools.length/pageSize));
+            const safePage=Math.min(schoolDirectoryPage,pageCount);
+            const visibleSchools=matchingSchools.slice((safePage-1)*pageSize,safePage*pageSize);
+            return <div style={{display:'grid',gap:9}}>
+              <div style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>
+                <input type="search" aria-label="Rechercher un établissement" value={schoolDirectorySearch} onChange={event=>{setSchoolDirectorySearch(event.target.value);setSchoolDirectoryPage(1);}} placeholder="Rechercher établissement, responsable, type ou statut…" style={{...styles.textInput,flex:'1 1 260px',minWidth:180}}/>
+                <small style={styles.planDescription}>{matchingSchools.length} établissement(s) / {customerSchools.length}</small>
+              </div>
+              {!matchingSchools.length?<div style={styles.empty}>Aucun établissement ne correspond à cette recherche.</div>:<>
+                <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10}}>
+                  <table style={{width:'100%',minWidth:850,borderCollapse:'collapse',fontSize:12}}>
+                    <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['Établissement','Type','Responsable','Comptes','Abonnement','Création','Action'].map(h=><th key={h} style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+                    <tbody>{visibleSchools.map(school=>{
+                      const managers=schoolProfiles.filter(person=>person.school_id===school.school_uuid);
+                      const subscription=schoolSubscriptions.find(item=>item.school_uuid===school.school_uuid);
+                      const statusLabel=school.is_active===false?'Établissement suspendu':subscription?.status==='active'?'Abonnement actif':subscription?.status==='trial'?'Période d’essai':subscription?.status==='pending'?'En attente':subscription?.status==='expired'?'Expiré':subscription?.status==='suspended'?'Suspendu':subscription?.status||'Aucun abonnement';
+                      const manager=schoolProfiles.find(p=>p.school_id===school.school_uuid&&p.role==='chef_etablissement')?.full_name||managers[0]?.full_name||'Non renseigné';
+                      return <tr key={school.school_uuid}>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700}}>{school.name}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{school.school_type==='primaire'?'Primaire':school.school_type==='secondaire'?'Secondaire':school.school_type==='complexe'?'Complexe':'Non précisé'}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{manager}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6',textAlign:'center'}}>{managers.length}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700,color:school.is_active===false?'#b91c1c':subscription?.status==='active'||subscription?.status==='trial'?'#087a4a':'#a16207'}}>{statusLabel}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{school.created_at?new Date(school.created_at).toLocaleDateString('fr-FR'):'—'}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}><button type="button" onClick={()=>setSelectedSchoolDetailId(school.school_uuid)} style={styles.primaryButton}><Users size={15}/> Comptes</button></td>
+                      </tr>;
+                    })}</tbody>
+                  </table>
+                </div>
+                <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+                  <small style={styles.planDescription}>Page {safePage} / {pageCount}</small>
+                  <div style={{display:'flex',gap:6}}>
+                    <button type="button" style={styles.secondaryButton} disabled={safePage<=1} onClick={()=>setSchoolDirectoryPage(page=>Math.max(1,page-1))}>Précédent</button>
+                    <button type="button" style={styles.secondaryButton} disabled={safePage>=pageCount} onClick={()=>setSchoolDirectoryPage(page=>Math.min(pageCount,page+1))}>Suivant</button>
+                  </div>
+                </div>
+              </>}
+            </div>;
+          })()}
           <div style={styles.note}>La suspension bloque l’accès aux données côté serveur sans supprimer les dossiers scolaires, élèves, classes, bulletins ou paiements.</div>
         </div>}
       </section>}
