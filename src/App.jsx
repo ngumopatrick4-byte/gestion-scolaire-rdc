@@ -9185,6 +9185,8 @@ function UserManagement({ profile }) {
   const [selectedSchoolDetailId, setSelectedSchoolDetailId] = useState('');
   const [accountListSearch, setAccountListSearch] = useState('');
   const [accountListPage, setAccountListPage] = useState(1);
+  const [schoolDirectorySearch, setSchoolDirectorySearch] = useState('');
+  const [schoolDirectoryPage, setSchoolDirectoryPage] = useState(1);
   const [accountSheetMode, setAccountSheetMode] = useState('');
   const [pendingAccessAction, setPendingAccessAction] = useState(null);
 
