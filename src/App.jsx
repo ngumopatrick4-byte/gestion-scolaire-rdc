@@ -2729,6 +2729,8 @@ function ParentDashboard({ profile, onLogout }) {
   const [parentNavActive, setParentNavActive] = useState('dashboard');
   const [parentRequestedTab, setParentRequestedTab] = useState('overview');
   const [calendarEvents, setCalendarEvents] = useState([]);
+  const [calendarSearch,setCalendarSearch]=useState('');
+  const [calendarPage,setCalendarPage]=useState(1);
   const [paymentReceiptError, setPaymentReceiptError] = useState('');
   const [parentPaymentSearch,setParentPaymentSearch]=useState('');
   const [parentPaymentPage,setParentPaymentPage]=useState(1);
@@ -2890,6 +2892,11 @@ function ParentDashboard({ profile, onLogout }) {
     ...parentConvocations.map(row => ({kind:'Convocation',date:row.convocation_date,studentId:String(row.student_id),detail:row.description||'Rendez-vous avec la direction'}))
   ].sort((a,b)=>new Date(b.date||0)-new Date(a.date||0)).slice(0,8);
   const unreadConvocations = parentConvocations.filter(item => !convocationAcks[item.id]?.confirmed_at).length;
+  const filteredCalendarEvents=calendarEvents.filter(event=>[event.title,event.event_type,event.source_label,event.verified?'Vérifié':'Information',event.start_date,event.end_date].join(' ').toLocaleLowerCase('fr-FR').includes(calendarSearch.trim().toLocaleLowerCase('fr-FR')));
+  const calendarPageSize=15;
+  const calendarPageCount=Math.max(1,Math.ceil(filteredCalendarEvents.length/calendarPageSize));
+  const safeCalendarPage=Math.min(calendarPage,calendarPageCount);
+  const visibleCalendarEvents=filteredCalendarEvents.slice((safeCalendarPage-1)*calendarPageSize,safeCalendarPage*calendarPageSize);
   const filteredParentConvocations=parentConvocations.filter(item=>{
     const child=children.find(student=>String(student.id)===String(item.student_id));
     return [child?childName(child):'votre enfant',child?.matricule,item.description,item.convocation_date,item.convocation_time,item.convocation_location,convocationAcks[item.id]?.confirmed_at?'Prise en compte':'À consulter']
@@ -3106,11 +3113,32 @@ function ParentDashboard({ profile, onLogout }) {
 
       <section id="parent-calendar" style={{...styles.panel,display:parentNavActive === "calendar" ? "block" : "none"}}>
           <div style={styles.panelTitle}><div><h2>Calendrier scolaire</h2><p>Dates et événements communiqués par l’établissement et calendrier général.</p></div><button type="button" onClick={()=>{setParentNavActive('dashboard');document.getElementById('parent-dashboard')?.scrollIntoView({behavior:'smooth',block:'start'});}} style={styles.secondaryButton}><ArrowLeft size={15}/> Retour au menu</button><span style={styles.duration}>{calendarEvents.length} événement(s)</span></div>
-          {calendarEvents.length ? <div style={styles.planList}>{calendarEvents.map(event => <article key={event.id} style={styles.planCard}>
-            <div style={styles.planTop}><h3 style={{margin:0,color:'#123b70'}}>{event.title}</h3><span style={styles.duration}>{event.verified ? 'Vérifié' : 'Information'}</span></div>
-            <p style={styles.planDescription}>{new Date(event.start_date+'T00:00:00').toLocaleDateString('fr-FR')}{event.end_date && event.end_date !== event.start_date ? ' au '+new Date(event.end_date+'T00:00:00').toLocaleDateString('fr-FR') : ''}</p>
-            <p style={styles.planDescription}>{event.event_type}{event.source_label ? ' · '+event.source_label : ''}</p>
-          </article>)}</div> : <div style={styles.empty}>Aucun événement futur n’est actuellement publié dans le calendrier.</div>}
+          {calendarEvents.length ? <>
+            <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',marginTop:12}}>
+              <input type="search" aria-label="Rechercher un événement du calendrier" style={{...styles.textInput,flex:'1 1 240px'}} value={calendarSearch} onChange={e=>{setCalendarSearch(e.target.value);setCalendarPage(1);}} placeholder="Rechercher un événement, une date ou une catégorie…"/>
+              <small style={styles.planDescription}>{filteredCalendarEvents.length} événement(s)</small>
+            </div>
+            {!filteredCalendarEvents.length?<div style={styles.empty}>Aucun événement ne correspond à cette recherche.</div>:<>
+              <div style={{overflowX:'auto',border:'1px solid #dbe5ef',borderRadius:10,marginTop:10}}>
+                <table style={{width:'100%',minWidth:600,borderCollapse:'collapse',fontSize:12}}>
+                  <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['Événement','Date','Catégorie / source','Information'].map(h=><th key={h} style={{padding:9,borderBottom:'1px solid #cbd8e8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+                  <tbody>{visibleCalendarEvents.map(event=><tr key={event.id}>
+                    <td style={{padding:9,borderBottom:'1px solid #edf1f6',fontWeight:700}}>{event.title}</td>
+                    <td style={{padding:9,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{event.start_date?new Date(event.start_date+'T00:00:00').toLocaleDateString('fr-FR'):'—'}{event.end_date&&event.end_date!==event.start_date?' au '+new Date(event.end_date+'T00:00:00').toLocaleDateString('fr-FR'):''}</td>
+                    <td style={{padding:9,borderBottom:'1px solid #edf1f6'}}>{event.event_type||'—'}{event.source_label?' · '+event.source_label:''}</td>
+                    <td style={{padding:9,borderBottom:'1px solid #edf1f6'}}><span style={event.verified?styles.activeBadge:styles.pendingBadge}>{event.verified?'Vérifié':'Information'}</span></td>
+                  </tr>)}</tbody>
+                </table>
+              </div>
+              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:10}}>
+                <small style={styles.planDescription}>Page {safeCalendarPage} / {calendarPageCount} · 15 événements par page</small>
+                <div style={{display:'flex',gap:7}}>
+                  <button type="button" style={styles.secondaryButton} disabled={safeCalendarPage<=1} onClick={()=>setCalendarPage(p=>Math.max(1,p-1))}>Précédent</button>
+                  <button type="button" style={styles.secondaryButton} disabled={safeCalendarPage>=calendarPageCount} onClick={()=>setCalendarPage(p=>Math.min(calendarPageCount,p+1))}>Suivant</button>
+                </div>
+              </div>
+            </>}
+          </> : <div style={styles.empty}>Aucun événement futur n’est actuellement publié dans le calendrier.</div>}
         </section>
 
       <section id="parent-convocations" style={{...styles.panel,display:parentNavActive === "convocations" ? "block" : "none"}}>
