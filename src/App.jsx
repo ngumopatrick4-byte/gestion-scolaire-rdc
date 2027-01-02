@@ -1310,6 +1310,7 @@ function TeacherClassesWorkspace({ profile }) {
   const [students, setStudents] = useState([]);
   const [search, setSearch] = useState('');
   const [expandedStudent, setExpandedStudent] = useState('');
+  const [studentPage, setStudentPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [error, setError] = useState('');
@@ -1370,6 +1371,10 @@ function TeacherClassesWorkspace({ profile }) {
   const normalizedSearch = search.trim().toLocaleLowerCase('fr');
   const filteredStudents = students.filter(st => [st.matricule,st.nom,st.post_nom,st.prenom]
     .filter(Boolean).join(' ').toLocaleLowerCase('fr').includes(normalizedSearch));
+  const studentPageSize = 20;
+  const studentPageCount = Math.max(1, Math.ceil(filteredStudents.length / studentPageSize));
+  const safeStudentPage = Math.min(studentPage, studentPageCount);
+  const visibleStudents = filteredStudents.slice((safeStudentPage - 1) * studentPageSize, safeStudentPage * studentPageSize);
   const levelLabel = selectedClass?.level_type === 'primaire' ? 'Primaire' :
     selectedClass?.level_type === 'education_base' ? 'Éducation de base (secondaire)' :
     selectedClass?.level_type === 'secondaire' ? 'Secondaire' : '';
@@ -1389,25 +1394,41 @@ function TeacherClassesWorkspace({ profile }) {
         <p style={styles.planDescription}>{[levelLabel,selectedClass.grade,selectedClass.section,selectedClass.option].filter(Boolean).join(' · ')}</p>
       </div>}
       <div style={{...styles.field,marginTop:14}}><label style={styles.label}>Rechercher un élève</label>
-        <input style={styles.textInput} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nom, post-nom, prénom ou matricule"/></div>
+        <input style={styles.textInput} value={search} onChange={e=>{setSearch(e.target.value);setStudentPage(1);setExpandedStudent('');}} placeholder="Nom, post-nom, prénom ou matricule"/></div>
       {rosterLoading ? <p style={styles.muted}>Chargement des élèves de cette classe...</p> : !filteredStudents.length ?
-        <div style={styles.empty}>Aucun élève inscrit trouvé dans cette classe.</div> :
-        <div style={styles.planList}>{filteredStudents.map((st,index)=>{
-          const fullName=[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ');
-          const opened=expandedStudent===String(st.id);
-          return <article key={st.id} style={styles.planCard}>
-            <button type="button" onClick={()=>setExpandedStudent(opened?'':String(st.id))}
-              style={{width:'100%',border:0,background:'transparent',padding:0,textAlign:'left',cursor:'pointer',color:'inherit'}}>
-              <div className={styles.planTop}><h3>{index+1}. {fullName}</h3><span style={styles.duration}>{opened?'Fermer':'Voir la fiche'}</span></div>
-              <p style={styles.planDescription}>Matricule : {st.matricule||'Non attribué'} · {st.sexe||'Sexe non renseigné'}</p>
-            </button>
-            {opened && <div style={{marginTop:12,borderTop:'1px solid #e2e8f0',paddingTop:10}}>
-              <p style={styles.planDescription}><strong>Date de naissance :</strong> {st.date_naissance?formatPaymentDate(st.date_naissance):'Non renseignée'}</p>
-              <p style={styles.planDescription}><strong>Lieu de naissance :</strong> {st.lieu_naissance||'Non renseigné'}</p>
-              <p style={styles.note}>Les notes et appréciations de votre matière se consultent dans « Évaluations et notes » et « Appréciations des élèves ». Les résultats officiels restent publiés par la direction.</p>
-            </div>}
-          </article>;
-        })}</div>}
+        <div style={styles.empty}>Aucun élève inscrit trouvé dans cette classe.</div> : <>
+        <div style={{overflowX:'auto',border:'1px solid #dce5ef',borderRadius:10}}>
+          <table style={{width:'100%',borderCollapse:'collapse',minWidth:560,fontSize:13}}>
+            <thead><tr style={{background:'#eef4fa',color:'#123b70',textAlign:'left'}}>
+              {['N°','Matricule','Nom complet','Sexe','Fiche'].map(label=><th key={label} style={{padding:9,borderBottom:'1px solid #dce5ef'}}>{label}</th>)}
+            </tr></thead>
+            <tbody>{visibleStudents.map((st,index)=>{
+              const fullName=[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ');
+              const opened=expandedStudent===String(st.id);
+              return <React.Fragment key={st.id}>
+                <tr>
+                  <td style={{padding:9,borderBottom:'1px solid #e8edf3'}}>{(safeStudentPage-1)*studentPageSize+index+1}</td>
+                  <td style={{padding:9,borderBottom:'1px solid #e8edf3',whiteSpace:'nowrap'}}>{st.matricule||'—'}</td>
+                  <td style={{padding:9,borderBottom:'1px solid #e8edf3',fontWeight:650}}>{fullName}</td>
+                  <td style={{padding:9,borderBottom:'1px solid #e8edf3'}}>{st.sexe||'—'}</td>
+                  <td style={{padding:9,borderBottom:'1px solid #e8edf3'}}><button type="button" style={styles.secondaryButton} onClick={()=>setExpandedStudent(opened?'':String(st.id))}>{opened?'Fermer':'Voir'}</button></td>
+                </tr>
+                {opened&&<tr><td colSpan={5} style={{padding:12,background:'#f8fafc',borderBottom:'1px solid #e8edf3'}}>
+                  <strong>Date de naissance :</strong> {st.date_naissance?formatPaymentDate(st.date_naissance):'Non renseignée'} · <strong>Lieu :</strong> {st.lieu_naissance||'Non renseigné'}
+                  <p style={{...styles.note,marginBottom:0}}>Les notes et appréciations de votre matière se consultent dans « Évaluations et notes » et « Appréciations des élèves ». Les résultats officiels restent publiés par la direction.</p>
+                </td></tr>}
+              </React.Fragment>;
+            })}</tbody>
+          </table>
+        </div>
+        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap',marginTop:12}}>
+          <span style={styles.muted}>Page {safeStudentPage} / {studentPageCount} · {filteredStudents.length} élève(s)</span>
+          <div style={{display:'flex',gap:8}}>
+            <button type="button" style={styles.secondaryButton} disabled={safeStudentPage<=1} onClick={()=>setStudentPage(p=>Math.max(1,p-1))}>Précédent</button>
+            <button type="button" style={styles.secondaryButton} disabled={safeStudentPage>=studentPageCount} onClick={()=>setStudentPage(p=>Math.min(studentPageCount,p+1))}>Suivant</button>
+          </div>
+        </div>
+        </>}
     </>}
   </div>;
 }
