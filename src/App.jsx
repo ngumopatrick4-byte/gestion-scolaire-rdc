@@ -6898,9 +6898,19 @@ function TeacherAssignments({ profile }) {
   const [notice, setNotice] = useState('');
   const [assignmentSection, setAssignmentSection] = useState('menu');
   const [selectedAssignmentId, setSelectedAssignmentId] = useState(null);
+  const [assignmentSearch, setAssignmentSearch] = useState('');
+  const [assignmentPage, setAssignmentPage] = useState(1);
+  const assignmentPageSize = 20;
 
   const visibleClasses = classes.filter(item => String(item.school_year_id) === String(selectedYear));
   const selectedYearName = years.find(item => String(item.id) === String(selectedYear))?.name || '';
+  const filteredAssignments = assignments.filter(item => {
+    const haystack = [teacherNameForSearch(item.staff_id), classNameForSearch(item.class_id), subjectNameForSearch(item.subject_id)].join(' ').toLowerCase();
+    return haystack.includes(assignmentSearch.trim().toLowerCase());
+  });
+  const assignmentPageCount = Math.max(1, Math.ceil(filteredAssignments.length / assignmentPageSize));
+  const safeAssignmentPage = Math.min(assignmentPage, assignmentPageCount);
+  const visibleAssignments = filteredAssignments.slice((safeAssignmentPage - 1) * assignmentPageSize, safeAssignmentPage * assignmentPageSize);
   const subjectGroups = [
     ...visibleClasses.map(cls => ({
       id: String(cls.id),
@@ -7070,6 +7080,12 @@ function TeacherAssignments({ profile }) {
     setScheduleSaving(false);
   }
 
+  const teacherNameForSearch = id => {
+    const person = teachers.find(item => String(item.id) === String(id));
+    return person ? [person.nom, person.post_nom, person.prenom].filter(Boolean).join(' ') : '';
+  };
+  const classNameForSearch = id => classes.find(item => String(item.id) === String(id))?.name || '';
+  const subjectNameForSearch = id => subjects.find(item => String(item.id) === String(id))?.name || '';
   const teacherName = id => {
     const person = teachers.find(item => String(item.id) === String(id));
     return person ? [person.nom, person.post_nom, person.prenom].filter(Boolean).join(' ') : 'Enseignant non disponible';
@@ -7167,23 +7183,33 @@ function TeacherAssignments({ profile }) {
         <div style={{display: assignmentSection === 'saved_assignments' ? 'block' : 'none'}}>
         <h3>4. Affectations enregistrées</h3>
         {assignments.length === 0 ? <div style={styles.empty}>Aucune affectation n’a encore été enregistrée.</div> :
-          <div style={{display:'grid',gap:9}}>
-            {assignments.map(item=><div key={item.id}>
-              <button type="button" onClick={()=>setSelectedAssignmentId(selectedAssignmentId===item.id?null:item.id)}
-                style={{width:'100%',textAlign:'left',padding:'13px 15px',borderRadius:10,border:selectedAssignmentId===item.id?'2px solid #2563eb':'1px solid #dbe4f0',background:selectedAssignmentId===item.id?'#eff6ff':'#fff',color:'#172b4d',cursor:'pointer',display:'flex',justifyContent:'space-between',alignItems:'center',gap:10}}>
-                <span><strong style={{display:'block'}}>{teacherName(item.staff_id)}</strong><small style={{color:'#64748b'}}>{className(item.class_id)} · {subjectNameFor(item.subject_id)}</small></span>
-                <span style={{fontSize:11,fontWeight:700,color:item.is_active?'#15803d':'#64748b'}}>{item.is_active?'Active':'Désactivée'}</span>
-              </button>
-              {selectedAssignmentId===item.id && <article style={{...styles.planCard,marginTop:6,border:'1px solid #bfdbfe'}}>
-                <p style={styles.planDescription}>Année : {yearForClass(item.class_id)} · Matière : {subjectNameFor(item.subject_id)} · Volume prévu : {item.weekly_hours} h/semaine</p>
-                {item.is_active && <AssignmentScheduleEditor
-                  scheduleRows={scheduleRows.filter(row => row.assignment_id === item.id)}
-                  onSave={(weekday, hours) => saveAssignmentSchedule(item.id, weekday, hours)}
-                  saving={scheduleSaving}
-                />}
-                {item.is_active && <button type="button" disabled={saving} onClick={()=>deactivateAssignment(item)} style={styles.secondaryButton}><XCircle size={15}/> Désactiver cette affectation</button>}
-              </article>}
-            </div>)}
+          <div style={{marginTop:10}}>
+            <div style={styles.field}><label style={styles.label}>Rechercher une affectation</label><input style={styles.textInput} value={assignmentSearch} onChange={e=>{setAssignmentSearch(e.target.value);setAssignmentPage(1);setSelectedAssignmentId(null);}} placeholder="Enseignant, classe ou matière..."/></div>
+            {filteredAssignments.length===0 ? <div style={styles.empty}>Aucune affectation ne correspond à cette recherche.</div> : <>
+              <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10}}>
+                <table style={{width:'100%',minWidth:720,borderCollapse:'collapse',fontSize:12}}>
+                  <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['Enseignant','Classe','Matière','Année','Heures / sem.','Statut','Détails'].map(h=><th key={h} style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+                  <tbody>{visibleAssignments.map(item=><tr key={item.id} style={{background:selectedAssignmentId===item.id?'#eff6ff':'#fff'}}>
+                    <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',fontWeight:650}}>{teacherName(item.staff_id)}</td>
+                    <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{className(item.class_id)}</td>
+                    <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{subjectNameFor(item.subject_id)}</td>
+                    <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{yearForClass(item.class_id)}</td>
+                    <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{item.weekly_hours} h</td>
+                    <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{item.is_active?'Active':'Désactivée'}</td>
+                    <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}><button type="button" style={styles.secondaryButton} onClick={()=>setSelectedAssignmentId(selectedAssignmentId===item.id?null:item.id)}>{selectedAssignmentId===item.id?'Fermer':'Consulter'}</button></td>
+                  </tr>)}</tbody>
+                </table>
+              </div>
+              <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:10}}>
+                <small style={styles.planDescription}>{filteredAssignments.length} affectation(s) · Page {safeAssignmentPage}/{assignmentPageCount} · {assignmentPageSize} par page</small>
+                <div style={{display:'flex',gap:7}}><button type="button" style={styles.secondaryButton} disabled={safeAssignmentPage<=1} onClick={()=>setAssignmentPage(p=>Math.max(1,p-1))}>Précédent</button><button type="button" style={styles.secondaryButton} disabled={safeAssignmentPage>=assignmentPageCount} onClick={()=>setAssignmentPage(p=>Math.min(assignmentPageCount,p+1))}>Suivant</button></div>
+              </div>
+            </>}
+            {selectedAssignmentId && assignments.find(item=>item.id===selectedAssignmentId) && (()=>{const item=assignments.find(row=>row.id===selectedAssignmentId);return <article style={{...styles.planCard,marginTop:12,border:'1px solid #bfdbfe'}}>
+              <p style={styles.planDescription}>Année : {yearForClass(item.class_id)} · Matière : {subjectNameFor(item.subject_id)} · Volume prévu : {item.weekly_hours} h/semaine</p>
+              {item.is_active && <AssignmentScheduleEditor scheduleRows={scheduleRows.filter(row=>row.assignment_id===item.id)} onSave={(weekday,hours)=>saveAssignmentSchedule(item.id,weekday,hours)} saving={scheduleSaving}/>}
+              {item.is_active && <button type="button" disabled={saving} onClick={()=>deactivateAssignment(item)} style={styles.secondaryButton}><XCircle size={15}/> Désactiver cette affectation</button>}
+            </article>;})()}
           </div>}
 
         </div>
