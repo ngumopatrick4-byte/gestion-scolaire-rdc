@@ -7169,7 +7169,12 @@ function TeacherAssignments({ profile }) {
             <div style={styles.field}><label style={styles.label}>Tarif par heure (FC) *</label><input type="number" min="1" step="1" style={styles.textInput} value={rateAmount} onChange={e=>setRateAmount(e.target.value)} placeholder="Ex. 5000" required /></div>
           </div>          <button type="submit" disabled={saving} style={styles.primaryButton}><Plus size={17}/> Enregistrer le tarif du grade</button>
         </form>}
-        {gradeRates.length === 0 ? <div style={styles.empty}>Aucun tarif horaire n’est encore défini.</div> : <div style={styles.planList}>{gradeRates.map(rate=><article key={rate.id} style={styles.planCard}><strong>{rate.academic_grade}</strong><p style={styles.planDescription}>{Number(rate.hourly_rate_cdf).toLocaleString('fr-FR')} FC par heure</p></article>)}</div>}
+        {gradeRates.length === 0 ? <div style={styles.empty}>Aucun tarif horaire n’est encore défini.</div> : <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10,marginTop:12}}>
+          <table style={{width:'100%',minWidth:420,borderCollapse:'collapse',fontSize:12}}>
+            <thead><tr style={{background:'#edf4fb',textAlign:'left'}}><th style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8'}}>Grade académique</th><th style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8'}}>Tarif horaire</th><th style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8'}}>Statut</th></tr></thead>
+            <tbody>{gradeRates.map(rate=><tr key={rate.id}><td style={{padding:'8px',borderBottom:'1px solid #edf1f6',fontWeight:650}}>{rate.academic_grade}</td><td style={{padding:'8px',borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{Number(rate.hourly_rate_cdf).toLocaleString('fr-FR')} FC / heure</td><td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{rate.is_active?'Actif':'Désactivé'}</td></tr>)}</tbody>
+          </table>
+        </div>}
         <div style={{borderTop:'1px solid #e2e8f0',margin:'20px 0'}} />
 
         </div>
