@@ -6904,6 +6904,12 @@ function TeacherAssignments({ profile }) {
 
   const visibleClasses = classes.filter(item => String(item.school_year_id) === String(selectedYear));
   const selectedYearName = years.find(item => String(item.id) === String(selectedYear))?.name || '';
+  const teacherNameForSearch = id => {
+    const person = teachers.find(item => String(item.id) === String(id));
+    return person ? [person.nom, person.post_nom, person.prenom].filter(Boolean).join(' ') : '';
+  };
+  const classNameForSearch = id => classes.find(item => String(item.id) === String(id))?.name || '';
+  const subjectNameForSearch = id => subjects.find(item => String(item.id) === String(id))?.name || '';
   const filteredAssignments = assignments.filter(item => {
     const haystack = [teacherNameForSearch(item.staff_id), classNameForSearch(item.class_id), subjectNameForSearch(item.subject_id)].join(' ').toLowerCase();
     return haystack.includes(assignmentSearch.trim().toLowerCase());
@@ -7080,12 +7086,6 @@ function TeacherAssignments({ profile }) {
     setScheduleSaving(false);
   }
 
-  const teacherNameForSearch = id => {
-    const person = teachers.find(item => String(item.id) === String(id));
-    return person ? [person.nom, person.post_nom, person.prenom].filter(Boolean).join(' ') : '';
-  };
-  const classNameForSearch = id => classes.find(item => String(item.id) === String(id))?.name || '';
-  const subjectNameForSearch = id => subjects.find(item => String(item.id) === String(id))?.name || '';
   const teacherName = id => {
     const person = teachers.find(item => String(item.id) === String(id));
     return person ? [person.nom, person.post_nom, person.prenom].filter(Boolean).join(' ') : 'Enseignant non disponible';
