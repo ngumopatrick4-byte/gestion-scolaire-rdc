@@ -2379,6 +2379,8 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
   const [feePaymentSearch, setFeePaymentSearch] = useState('');
   const [feePaymentPage, setFeePaymentPage] = useState(1);
   const [attendanceRecords, setAttendanceRecords] = useState([]);
+  const [attendanceSearch, setAttendanceSearch] = useState('');
+  const [attendancePage, setAttendancePage] = useState(1);
   const [appreciations, setAppreciations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -2576,10 +2578,39 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
                   {label:'Retards',value:counts.late},
                   {label:'Absences justifiées',value:counts.excused}
                 ]}/>
-                {attendanceRecords.length?attendanceRecords.map(row=><article key={row.id} style={styles.planCard}>
-                  <div style={styles.planTop}><strong>{row.attendance_date}</strong><span style={styles.duration}>{row.status==='present'?'Présent':row.status==='absent'?'Absent':row.status==='late'||row.status==='retard'?'En retard':row.status==='excused'?'Absence justifiée':row.status||'Non précisé'}</span></div>
-                  {row.note&&<p style={styles.planDescription}>{row.note}</p>}
-                </article>):<div style={styles.empty}>Aucun relevé de présence n’est encore disponible.</div>}
+                {attendanceRecords.length?(()=>{
+                  const matchingAttendance=attendanceRecords.filter(row=>[row.attendance_date,row.status,row.note].filter(Boolean).join(' ').toLocaleLowerCase('fr').includes(attendanceSearch.trim().toLocaleLowerCase('fr')));
+                  const pageSize=15;
+                  const pageCount=Math.max(1,Math.ceil(matchingAttendance.length/pageSize));
+                  const safePage=Math.min(attendancePage,pageCount);
+                  const visibleAttendance=matchingAttendance.slice((safePage-1)*pageSize,safePage*pageSize);
+                  const attendanceLabel=row=>row.status==='present'?'Présent':row.status==='absent'?'Absent':row.status==='late'||row.status==='retard'?'En retard':row.status==='excused'?'Absence justifiée':row.status||'Non précisé';
+                  return <div style={{display:'grid',gap:8}}>
+                    <div style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>
+                      <input type="search" aria-label="Rechercher un relevé de présence" value={attendanceSearch} onChange={event=>{setAttendanceSearch(event.target.value);setAttendancePage(1);}} placeholder="Rechercher date, statut ou observation…" style={{...styles.textInput,flex:'1 1 240px',minWidth:180}}/>
+                      <small style={styles.planDescription}>{matchingAttendance.length} relevé(s)</small>
+                    </div>
+                    {!matchingAttendance.length?<div style={styles.empty}>Aucun relevé ne correspond à cette recherche.</div>:<>
+                      <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10}}>
+                        <table style={{width:'100%',minWidth:480,borderCollapse:'collapse',fontSize:12}}>
+                          <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['Date','Statut','Observation'].map(label=><th key={label} style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8',whiteSpace:'nowrap'}}>{label}</th>)}</tr></thead>
+                          <tbody>{visibleAttendance.map(row=><tr key={row.id}>
+                            <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{row.attendance_date}</td>
+                            <td style={{padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700}}>{attendanceLabel(row)}</td>
+                            <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{row.note||'—'}</td>
+                          </tr>)}</tbody>
+                        </table>
+                      </div>
+                      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+                        <small style={styles.planDescription}>Page {safePage} / {pageCount}</small>
+                        <div style={{display:'flex',gap:6}}>
+                          <button type="button" style={styles.secondaryButton} disabled={safePage<=1} onClick={()=>setAttendancePage(page=>Math.max(1,page-1))}>Précédent</button>
+                          <button type="button" style={styles.secondaryButton} disabled={safePage>=pageCount} onClick={()=>setAttendancePage(page=>Math.min(pageCount,page+1))}>Suivant</button>
+                        </div>
+                      </div>
+                    </>}
+                  </div>;
+                })():<div style={styles.empty}>Aucun relevé de présence n’est encore disponible.</div>}
               </div>;
             })()}
             {tab==='conduct'&&<div style={{display:'grid',gap:12}}>
