@@ -3007,6 +3007,11 @@ function SchoolFinanceWorkspace({ profile }) {
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const [overdueSearch,setOverdueSearch]=useState('');
+  const [overduePage,setOverduePage]=useState(1);
+  const [pendingSearch,setPendingSearch]=useState('');
+  const [pendingPage,setPendingPage]=useState(1);
+  const financePageSize=15;
 
   const money = value => Number(value||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' CDF';
   const fullName = s => [s?.nom,s?.post_nom,s?.prenom].filter(Boolean).join(' ');
@@ -3082,6 +3087,20 @@ function SchoolFinanceWorkspace({ profile }) {
   const todayKey=new Date().toISOString().slice(0,10);
   const overdueCharges=visibleCharges.filter(c=>c.due_date&&c.due_date<todayKey&&Math.max(0,Number(c.amount_due||0)-(paidByCharge.get(c.id)||0))>0);
   const pendingPayments=payments.filter(p=>p.status==='pending'&&visibleCharges.some(c=>c.id===p.charge_id)&&(profile.role!=='percepteur'||p.received_by===profile.id));
+  const filteredOverdue=overdueCharges.filter(c=>{
+    const student=studentById(c.student_id);
+    const q=overdueSearch.trim().toLocaleLowerCase('fr');
+    return !q||[fullName(student),student?.matricule,c.fee_title,classById(student?.class_id)?.name].some(v=>String(v||'').toLocaleLowerCase('fr').includes(q));
+  });
+  const overduePages=Math.max(1,Math.ceil(filteredOverdue.length/financePageSize));
+  const visibleOverdue=filteredOverdue.slice((overduePage-1)*financePageSize,overduePage*financePageSize);
+  const filteredPending=pendingPayments.filter(p=>{
+    const student=studentById(p.student_id),charge=charges.find(c=>c.id===p.charge_id);
+    const q=pendingSearch.trim().toLocaleLowerCase('fr');
+    return !q||[fullName(student),student?.matricule,charge?.fee_title,p.transaction_reference,p.payment_method].some(v=>String(v||'').toLocaleLowerCase('fr').includes(q));
+  });
+  const pendingPages=Math.max(1,Math.ceil(filteredPending.length/financePageSize));
+  const visiblePending=filteredPending.slice((pendingPage-1)*financePageSize,pendingPage*financePageSize);
   const reportPayments=confirmedPayments.filter(p=>{
     const day=String(p.payment_date||'').slice(0,10);
     const charge=charges.find(c=>c.id===p.charge_id);
@@ -3292,12 +3311,28 @@ function SchoolFinanceWorkspace({ profile }) {
 
       {profile.role==='percepteur'&&<article style={{...styles.planCard,border:'1px solid #fecaca'}}>
         <h3 style={{marginTop:0}}>Alertes des tranches en retard ({overdueCharges.length})</h3>
-        {!overdueCharges.length?<p style={styles.planDescription}>Aucune échéance impayée n’est en retard pour les filtres choisis.</p>:
-          <div style={styles.planList}>{overdueCharges.map(c=>{const s=studentById(c.student_id);const paid=paidByCharge.get(c.id)||0;const balance=Math.max(0,Number(c.amount_due||0)-paid);return <div key={c.id} style={{padding:'9px 0',borderBottom:'1px solid #fee2e2'}}>
-            <strong>{fullName(s)} · {classById(s?.class_id)?.name||'Classe non précisée'}</strong>
-            <p style={styles.planDescription}>{c.fee_title} · Échéance : {new Date(c.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</p>
-            <p style={{...styles.planDescription,color:'#991b1b'}}>Attendu : {money(c.amount_due)} · Payé : {money(paid)} · <strong>Reste : {money(balance)}</strong></p>
-          </div>;})}</div>}
+        {!overdueCharges.length?<p style={styles.planDescription}>Aucune échéance impayée n’est en retard pour les filtres choisis.</p>:<>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:10}}>
+            <input type="search" value={overdueSearch} onChange={e=>{setOverdueSearch(e.target.value);setOverduePage(1);}} placeholder="Rechercher élève, matricule, classe ou frais..." style={{...styles.textInput,flex:'1 1 230px'}}/>
+            <span style={styles.planDescription}>{filteredOverdue.length} résultat(s)</span>
+          </div>
+          <div style={{overflowX:'auto'}}><table style={{width:'100%',minWidth:720,borderCollapse:'collapse',fontSize:12}}>
+            <thead><tr>{['Élève','Classe','Frais','Échéance','Attendu','Payé','Reste'].map(h=><th key={h} style={{textAlign:'left',padding:8,borderBottom:'2px solid #fee2e2',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+            <tbody>{visibleOverdue.map(c=>{const student=studentById(c.student_id);const paid=paidByCharge.get(c.id)||0;const balance=Math.max(0,Number(c.amount_due||0)-paid);return <tr key={c.id}>
+              <td style={{padding:8,borderBottom:'1px solid #fee2e2'}}>{fullName(student)}<small style={{display:'block',color:'#64748b'}}>{student?.matricule||'Sans matricule'}</small></td>
+              <td style={{padding:8,borderBottom:'1px solid #fee2e2'}}>{classById(student?.class_id)?.name||'—'}</td>
+              <td style={{padding:8,borderBottom:'1px solid #fee2e2'}}>{c.fee_title}</td>
+              <td style={{padding:8,borderBottom:'1px solid #fee2e2',whiteSpace:'nowrap'}}>{new Date(c.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</td>
+              <td style={{padding:8,borderBottom:'1px solid #fee2e2',whiteSpace:'nowrap'}}>{money(c.amount_due)}</td>
+              <td style={{padding:8,borderBottom:'1px solid #fee2e2',whiteSpace:'nowrap'}}>{money(paid)}</td>
+              <td style={{padding:8,borderBottom:'1px solid #fee2e2',whiteSpace:'nowrap',fontWeight:800,color:'#991b1b'}}>{money(balance)}</td>
+            </tr>;})}</tbody>
+          </table></div>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginTop:10}}>
+            <span style={styles.planDescription}>Page {Math.min(overduePage,overduePages)} / {overduePages}</span>
+            <div style={{display:'flex',gap:6}}><button type="button" disabled={overduePage<=1} onClick={()=>setOverduePage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button type="button" disabled={overduePage>=overduePages} onClick={()=>setOverduePage(p=>Math.min(overduePages,p+1))} style={styles.secondaryButton}>Suivant</button></div>
+          </div>
+        </>}
       </article>}
 
       <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
@@ -3415,14 +3450,32 @@ function SchoolFinanceWorkspace({ profile }) {
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>4. Validation des versements <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}><article style={styles.planCard}>
         
-        {!canApprove?<p style={styles.planDescription}>La validation est réservée au chef d’établissement et au comptable.</p>:pendingPayments.length===0?<div style={styles.empty}>Aucun versement en attente pour les filtres choisis.</div>:
-          <div style={styles.planList}>{pendingPayments.map(p=>{const s=studentById(p.student_id);const ch=charges.find(c=>c.id===p.charge_id);const isDirection=['chef_etablissement','prefet_etudes'].includes(profile.role);const mine=isDirection?p.head_approved_by:p.accountant_approved_by;const other=isDirection?p.accountant_approved_by:p.head_approved_by;return <article key={p.id} style={styles.planCard}>
-            <div style={styles.planTop}><strong>{fullName(s)} — {ch?.fee_title||'Frais scolaires'}</strong><span style={styles.pendingBadge}>En attente</span></div>
-            <p style={styles.planDescription}>{money(p.amount_paid)} · {new Date(p.payment_date).toLocaleString('fr-FR')} · {({cash:'Espèces',mpesa:'M-Pesa',airtel_money:'Airtel Money',orange_money:'Orange Money',bank:'Banque',other:'Autre',salary_deduction:'Retenue sur salaire'})[p.payment_method]||p.payment_method} · Réf. {p.transaction_reference||'—'}</p>
-            <p style={styles.planDescription}>Chef : {p.head_approved_by?'Validé':'En attente'} · Comptable : {p.accountant_approved_by?'Validé':'En attente'}</p>
-            {mine?<span style={styles.activeBadge}>Votre validation est déjà enregistrée</span>:!other&&p.received_by===profile.id?<p style={styles.error}>Vous avez encaissé ce versement : une autre personne doit le valider.</p>:<button type="button" disabled={saving||!!mine} onClick={()=>approvePayment(p)} style={styles.primaryButton}>Valider en tant que {profile.role==='chef_etablissement'?'chef d’établissement':'comptable'}</button>}
-            <button type="button" onClick={()=>printReceipt(p)} style={{...styles.secondaryButton,marginTop:8}}>Imprimer le reçu provisoire</button>
-          </article>;})}</div>}
+        {!canApprove?<p style={styles.planDescription}>La validation est réservée au chef d’établissement et au comptable.</p>:pendingPayments.length===0?<div style={styles.empty}>Aucun versement en attente pour les filtres choisis.</div>:<>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:10}}>
+            <input type="search" value={pendingSearch} onChange={e=>{setPendingSearch(e.target.value);setPendingPage(1);}} placeholder="Rechercher élève, frais, matricule ou référence..." style={{...styles.textInput,flex:'1 1 230px'}}/>
+            <span style={styles.planDescription}>{filteredPending.length} versement(s)</span>
+          </div>
+          <div style={{overflowX:'auto'}}><table style={{width:'100%',minWidth:900,borderCollapse:'collapse',fontSize:12}}>
+            <thead><tr>{['Élève / frais','Date','Montant','Mode','Référence','Chef','Comptable','Actions'].map(h=><th key={h} style={{textAlign:'left',padding:8,borderBottom:'2px solid #dbe3ee',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+            <tbody>{visiblePending.map(p=>{const student=studentById(p.student_id);const charge=charges.find(c=>c.id===p.charge_id);const isDirection=['chef_etablissement','prefet_etudes'].includes(profile.role);const mine=isDirection?p.head_approved_by:p.accountant_approved_by;const other=isDirection?p.accountant_approved_by:p.head_approved_by;return <tr key={p.id}>
+              <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}><strong>{fullName(student)}</strong><small style={{display:'block',color:'#64748b'}}>{charge?.fee_title||'Frais scolaires'} · {student?.matricule||'Sans matricule'}</small></td>
+              <td style={{padding:8,borderBottom:'1px solid #e2e8f0',whiteSpace:'nowrap'}}>{new Date(p.payment_date).toLocaleString('fr-FR')}</td>
+              <td style={{padding:8,borderBottom:'1px solid #e2e8f0',whiteSpace:'nowrap',fontWeight:700}}>{money(p.amount_paid)}</td>
+              <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}>{({cash:'Espèces',mpesa:'M-Pesa',airtel_money:'Airtel Money',orange_money:'Orange Money',bank:'Banque',other:'Autre',salary_deduction:'Retenue sur salaire'})[p.payment_method]||p.payment_method}</td>
+              <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}>{p.transaction_reference||'—'}</td>
+              <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}>{p.head_approved_by?'Validé':'En attente'}</td>
+              <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}>{p.accountant_approved_by?'Validé':'En attente'}</td>
+              <td style={{padding:8,borderBottom:'1px solid #e2e8f0',minWidth:190}}>
+                {mine?<span style={styles.activeBadge}>Votre validation est déjà enregistrée</span>:!other&&p.received_by===profile.id?<span style={{...styles.error,display:'block'}}>Une autre personne doit valider.</span>:<button type="button" disabled={saving||!!mine} onClick={()=>approvePayment(p)} style={styles.primaryButton}>Valider</button>}
+                <button type="button" onClick={()=>printReceipt(p)} style={{...styles.secondaryButton,marginTop:5}}>Imprimer le reçu provisoire</button>
+              </td>
+            </tr>;})}</tbody>
+          </table></div>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginTop:10}}>
+            <span style={styles.planDescription}>Page {Math.min(pendingPage,pendingPages)} / {pendingPages}</span>
+            <div style={{display:'flex',gap:6}}><button type="button" disabled={pendingPage<=1} onClick={()=>setPendingPage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button type="button" disabled={pendingPage>=pendingPages} onClick={()=>setPendingPage(p=>Math.min(pendingPages,p+1))} style={styles.secondaryButton}>Suivant</button></div>
+          </div>
+        </>}
       </article></div>
       </details>}
       {profile.role==='percepteur'&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
