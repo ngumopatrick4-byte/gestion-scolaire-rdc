@@ -2869,7 +2869,7 @@ function ParentDashboard({ profile, onLogout }) {
     const rows = [
       '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Reçu de paiement</title>',
       '<style>@page{size:A4;margin:18mm}body{font-family:Arial,sans-serif;color:#172b4d;padding:20px}header{text-align:center;border-bottom:3px solid #123b70;padding-bottom:18px}h1{color:#123b70;font-size:23px;margin:8px 0}.box{border:1px solid #cbd8e8;border-radius:10px;padding:18px;margin-top:20px}.line{display:flex;justify-content:space-between;gap:20px;padding:10px 0;border-bottom:1px solid #edf1f7}.amount{font-size:25px;font-weight:bold;color:#087a4a;text-align:center;margin:20px}.signatures{display:flex;gap:28px;margin-top:55px;text-align:center;break-inside:avoid}.signatures>div{flex:1;border-top:1px solid #64748b;padding-top:8px;min-height:72px}.foot{margin-top:34px;text-align:center;color:#64748b;font-size:12px}@media print{body{padding:0}}</style></head><body>',
-      '<header>',logoMarkup,'<h1>',safe(schoolName || 'Établissement scolaire'),'</h1><strong>REÇU DE PAIEMENT SCOLAIRE</strong></header><div class="box">',
+      '<header>',logoMarkup,'<h1>',safe(getActiveSchoolPrintName(schoolName || 'Établissement scolaire')),'</h1><strong>REÇU DE PAIEMENT SCOLAIRE</strong></header><div class="box">',
       '<div class="line"><strong>Élève</strong><span>',safe(childName(child) || 'Élève'),'</span></div>',
       '<div class="line"><strong>Matricule</strong><span>',safe(child.matricule || 'Non attribué'),'</span></div>',
       '<div class="line"><strong>Référence</strong><span>',safe(payment.transaction_reference || payment.id),'</span></div>',
@@ -2878,7 +2878,7 @@ function ParentDashboard({ profile, onLogout }) {
       '<div class="amount">',safe(Number(payment.amount_paid || 0).toLocaleString('fr-FR')),' ',safe(payment.currency || 'CDF'),'</div>',
       '<p style="text-align:center">Paiement confirmé dans le système scolaire.</p></div>',
       '<div class="signatures"><div><strong>Le responsable financier</strong><br><br><br>Nom, signature et cachet</div><div><strong>Le parent / payeur</strong><br><br><br>Nom et signature</div></div>',
-      '<div class="foot">Gestion Scolaire RDC – Mr-pen</div></body></html>'
+      '</body></html>'
     ];
     popup.document.write(rows.join('')); popup.document.close(); popup.focus(); popup.print();
   };
