@@ -23,3 +23,27 @@ p {
   font-size: 16px;
   color: #475569;
 }
+
+/* Tableaux de l'application : garder la dernière colonne accessible sur mobile. */
+.panel table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.panel table thead th:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: #f1f5f9;
+  box-shadow: -5px 0 8px rgba(15, 23, 42, 0.08);
+  white-space: nowrap;
+}
+.panel table tbody td:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: #fff;
+  box-shadow: -5px 0 8px rgba(15, 23, 42, 0.06);
+}
+.panel table tbody tr:hover td:last-child {
+  background: #f8fafc;
+}
