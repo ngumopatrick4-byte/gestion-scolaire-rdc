@@ -2585,6 +2585,8 @@ function ParentDashboard({ profile, onLogout }) {
   const [parentRequestedTab, setParentRequestedTab] = useState('overview');
   const [calendarEvents, setCalendarEvents] = useState([]);
   const [paymentReceiptError, setPaymentReceiptError] = useState('');
+  const [convocationSearch,setConvocationSearch]=useState('');
+  const [convocationPage,setConvocationPage]=useState(1);
   const navigateParent = id => {
     setParentNavActive(id);
     const childTabs = { results: 'results', attendance: 'attendance', finances: 'fees', documents: 'results', conduct: 'conduct' };
@@ -2739,6 +2741,15 @@ function ParentDashboard({ profile, onLogout }) {
     ...parentConvocations.map(row => ({kind:'Convocation',date:row.convocation_date,studentId:String(row.student_id),detail:row.description||'Rendez-vous avec la direction'}))
   ].sort((a,b)=>new Date(b.date||0)-new Date(a.date||0)).slice(0,8);
   const unreadConvocations = parentConvocations.filter(item => !convocationAcks[item.id]?.confirmed_at).length;
+  const filteredParentConvocations=parentConvocations.filter(item=>{
+    const child=children.find(student=>String(student.id)===String(item.student_id));
+    return [child?childName(child):'votre enfant',child?.matricule,item.description,item.convocation_date,item.convocation_time,item.convocation_location,convocationAcks[item.id]?.confirmed_at?'Prise en compte':'À consulter']
+      .filter(Boolean).join(' ').toLocaleLowerCase('fr-FR').includes(convocationSearch.trim().toLocaleLowerCase('fr-FR'));
+  });
+  const convocationPageSize=15;
+  const convocationPageCount=Math.max(1,Math.ceil(filteredParentConvocations.length/convocationPageSize));
+  const safeConvocationPage=Math.min(convocationPage,convocationPageCount);
+  const visibleParentConvocations=filteredParentConvocations.slice((safeConvocationPage-1)*convocationPageSize,safeConvocationPage*convocationPageSize);
   const parentOverview = (() => {
     const charges = Object.values(feesByStudent).flat();
     const payments = Object.values(paymentsByStudent).flat();
@@ -2949,21 +2960,25 @@ function ParentDashboard({ profile, onLogout }) {
             <div><h2>🔔 Convocations de l’établissement</h2><p>Invitations adressées aux parents des enfants rattachés à votre compte.</p></div><button type="button" onClick={()=>{setParentNavActive('dashboard');document.getElementById('parent-dashboard')?.scrollIntoView({behavior:'smooth',block:'start'});}} style={styles.secondaryButton}><ArrowLeft size={15}/> Retour au menu</button>
             <span style={unreadConvocations?styles.pendingBadge:styles.duration}>{unreadConvocations?unreadConvocations+' nouvelle(s)':parentConvocations.length+' invitation(s)'}</span>
           </div>
-          {parentConvocations.length===0 ? <div style={styles.empty}>Aucune convocation disponible pour le moment.</div> :
-            <div style={styles.planList}>{parentConvocations.map(item=>{
+          {parentConvocations.length===0 ? <div style={styles.empty}>Aucune convocation disponible pour le moment.</div> : <>
+            <div style={{...styles.field,marginTop:12}}>
+              <label style={styles.label}>Rechercher une convocation, un enfant, une date ou un motif</label>
+              <input type="search" style={styles.textInput} value={convocationSearch} onChange={e=>{setConvocationSearch(e.target.value);setConvocationPage(1);}} placeholder="Nom, matricule, motif, date, lieu..."/>
+            </div>
+            <div style={{overflowX:'auto',border:'1px solid #dbe5ef',borderRadius:10}}>
+              <table style={{width:'100%',minWidth:700,borderCollapse:'collapse',fontSize:12}}>
+                <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['Enfant','Motif','Date','Heure','Lieu','Statut','Détail'].map(h=><th key={h} style={{padding:9,borderBottom:'1px solid #cbd8e8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+                <tbody>{visibleParentConvocations.map(item=>{
               const child=children.find(student=>String(student.id)===String(item.student_id));
               const ack=convocationAcks[item.id];
-              return <article key={item.id} style={styles.planCard}>
-                <div style={styles.planTop}>
-                  <div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>Convocation concernant {child?childName(child):'votre enfant'}</h3>
-                    <span style={styles.duration}>{child?.matricule?'Matricule : '+child.matricule:''}</span></div>
-                  <span style={ack?.confirmed_at?styles.activeBadge:styles.pendingBadge}>{ack?.confirmed_at?'Prise en compte':'À consulter'}</span>
-                </div>
-                <p style={styles.planDescription}><strong>Motif :</strong> {item.description}</p>
-                <p style={styles.planDescription}><strong>Date du rendez-vous :</strong> {item.convocation_date?new Date(item.convocation_date+'T00:00:00').toLocaleDateString('fr-FR'):'À convenir'}</p>
-                <p style={styles.planDescription}><strong>Heure :</strong> {item.convocation_time?String(item.convocation_time).slice(0,5):'À convenir'}</p>
-                <p style={styles.planDescription}><strong>Lieu :</strong> {item.convocation_location||'À préciser par l’établissement'}</p>
-                {!ack?.confirmed_at&&<button type="button" disabled={!!ackSaving[item.id]} style={styles.primaryButton} onClick={async()=>{
+              return <tr key={item.id}>
+                <td style={{padding:8,borderBottom:'1px solid #e8edf3'}}>{child?childName(child):'Votre enfant'}{child?.matricule&&<small style={{display:'block',color:'#64748b'}}>Matricule : {child.matricule}</small>}</td>
+                <td style={{padding:8,borderBottom:'1px solid #e8edf3'}}>{item.description}</td>
+                <td style={{padding:8,borderBottom:'1px solid #e8edf3',whiteSpace:'nowrap'}}>{item.convocation_date?new Date(item.convocation_date+'T00:00:00').toLocaleDateString('fr-FR'):'À convenir'}</td>
+                <td style={{padding:8,borderBottom:'1px solid #e8edf3',whiteSpace:'nowrap'}}>{item.convocation_time?String(item.convocation_time).slice(0,5):'—'}</td>
+                <td style={{padding:8,borderBottom:'1px solid #e8edf3'}}>{item.convocation_location||'À préciser'}</td>
+                <td style={{padding:8,borderBottom:'1px solid #e8edf3'}}><span style={ack?.confirmed_at?styles.activeBadge:styles.pendingBadge}>{ack?.confirmed_at?'Prise en compte':'À consulter'}</span></td>
+                <td style={{padding:8,borderBottom:'1px solid #e8edf3',minWidth:185}}>{!ack?.confirmed_at&&<button type="button" disabled={!!ackSaving[item.id]} style={styles.primaryButton} onClick={async()=>{
                   setAckSaving(old=>({...old,[item.id]:true}));
                   const {error:saveAckError}=await supabase.from('parent_convocation_acknowledgements').upsert({
                     school_uuid:item.school_uuid,incident_id:item.id,parent_profile_id:profile.id,
@@ -2972,9 +2987,19 @@ function ParentDashboard({ profile, onLogout }) {
                   if(saveAckError)setError('Confirmation impossible : '+saveAckError.message);
                   else setConvocationAcks(old=>({...old,[item.id]:{viewed_at:ack?.viewed_at||new Date().toISOString(),confirmed_at:new Date().toISOString()}}));
                   setAckSaving(old=>({...old,[item.id]:false}));
-                }}>{ackSaving[item.id]?'Confirmation...':'Confirmer la prise de connaissance'}</button>}
-              </article>;
-            })}</div>}
+                }}>{ackSaving[item.id]?'Confirmation...':'Confirmer la prise de connaissance'}</button>}{ack?.confirmed_at&&<span style={{color:'#64748b'}}>Confirmée</span>}</td>
+              </tr>;
+            })}
+            {!visibleParentConvocations.length&&<tr><td colSpan="7" style={{padding:16,textAlign:'center'}}>Aucune convocation ne correspond à cette recherche.</td></tr>}
+            </tbody></table></div>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:10}}>
+              <small style={styles.planDescription}>{filteredParentConvocations.length} convocation(s) · Page {safeConvocationPage}/{convocationPageCount} · {convocationPageSize} par page</small>
+              <div style={{display:'flex',gap:7}}>
+                <button type="button" style={styles.secondaryButton} disabled={safeConvocationPage<=1} onClick={()=>setConvocationPage(p=>Math.max(1,p-1))}>Précédent</button>
+                <button type="button" style={styles.secondaryButton} disabled={safeConvocationPage>=convocationPageCount} onClick={()=>setConvocationPage(p=>Math.min(convocationPageCount,p+1))}>Suivant</button>
+              </div>
+            </div>
+          </>}
         </section>
       </div>
     </main>
