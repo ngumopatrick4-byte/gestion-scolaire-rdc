@@ -3011,6 +3011,8 @@ function SchoolFinanceWorkspace({ profile }) {
   const [overduePage,setOverduePage]=useState(1);
   const [pendingSearch,setPendingSearch]=useState('');
   const [pendingPage,setPendingPage]=useState(1);
+  const [remittanceSearch,setRemittanceSearch]=useState('');
+  const [remittancePage,setRemittancePage]=useState(1);
   const financePageSize=15;
 
   const money = value => Number(value||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' CDF';
@@ -3101,6 +3103,12 @@ function SchoolFinanceWorkspace({ profile }) {
   });
   const pendingPages=Math.max(1,Math.ceil(filteredPending.length/financePageSize));
   const visiblePending=filteredPending.slice((pendingPage-1)*financePageSize,pendingPage*financePageSize);
+  const filteredRemittances=remittances.filter(r=>{
+    const q=remittanceSearch.trim().toLocaleLowerCase('fr');
+    return !q||[r.id,r.note,remittanceActorName(r.submitted_by),String(r.amount_declared),r.period_from,r.period_to].some(v=>String(v||'').toLocaleLowerCase('fr').includes(q));
+  });
+  const remittancePages=Math.max(1,Math.ceil(filteredRemittances.length/financePageSize));
+  const visibleRemittances=filteredRemittances.slice((remittancePage-1)*financePageSize,remittancePage*financePageSize);
   const reportPayments=confirmedPayments.filter(p=>{
     const day=String(p.payment_date||'').slice(0,10);
     const charge=charges.find(c=>c.id===p.charge_id);
@@ -3495,30 +3503,45 @@ function SchoolFinanceWorkspace({ profile }) {
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>6. Suivi des remises de fonds <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}>{(profile.role==='comptable'||profile.role==='chef_etablissement'||profile.role==='percepteur')&&<article style={styles.planCard}>
         
-        {!remittances.length?<div style={styles.empty}>Aucun bordereau de remise enregistré.</div>:<div style={styles.planList}>{remittances.map(r=>{const received=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='received');const validated=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='validated');const difference=received?Number(received.amount_received)-Number(r.amount_declared):null;return <article key={r.id} style={styles.planCard}>
-          <div style={styles.planTop}><strong>{money(r.amount_declared)} · Bordereau transmis le {new Date(r.created_at).toLocaleString('fr-FR')}</strong><span style={validated?styles.activeBadge:styles.pendingBadge}>{validated?'Validation définitive effectuée':received?'Contrôle comptable effectué':'En attente du contrôle comptable'}</span></div>
-          <p style={styles.planDescription}>Bordereau : {r.id.slice(0,8)} · Période : {r.period_from?new Date(r.period_from+'T00:00:00').toLocaleDateString('fr-FR'):'—'} au {r.period_to?new Date(r.period_to+'T00:00:00').toLocaleDateString('fr-FR'):'—'} · {r.note||'Sans observation'}</p>
-          <div style={{margin:'8px 0',padding:'10px 12px',borderRadius:8,background:'#f8fafc',border:'1px solid #e2e8f0'}}>
-            <p style={styles.planDescription}>Bordereau transmis par le percepteur : <strong>{remittanceActorName(r.submitted_by)}</strong></p>
-            {received&&<p style={styles.planDescription}>Contrôle effectué par le comptable : <strong>{remittanceActorName(received.action_by)}</strong></p>}
-            {validated&&<p style={styles.planDescription}>Validation définitive par le Chef d’établissement : <strong>{remittanceActorName(validated.action_by)}</strong></p>}
+        {!remittances.length?<div style={styles.empty}>Aucun bordereau de remise enregistré.</div>:<>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:10}}>
+            <input type="search" value={remittanceSearch} onChange={e=>{setRemittanceSearch(e.target.value);setRemittancePage(1);}} placeholder="Rechercher bordereau, percepteur, montant ou observation..." style={{...styles.textInput,flex:'1 1 250px'}}/>
+            <span style={styles.planDescription}>{filteredRemittances.length} bordereau(x)</span>
           </div>
-          {received&&<div style={{margin:'10px 0',padding:12,borderRadius:9,background:'#f8fafc',border:'1px solid #e2e8f0'}}>
-            <p style={styles.planDescription}>Montant déclaré par le percepteur : <strong>{money(r.amount_declared)}</strong></p>
-            <p style={styles.planDescription}>Fonds réellement reçus et confirmés par le comptable : <strong>{money(received.amount_received)}</strong></p>
-            <p style={styles.planDescription}>Écart (montant reçu moins montant déclaré) : <strong style={{color:difference===0?'#15803d':'#b45309'}}>{money(difference)}</strong></p>
-            {difference!==0&&<p style={{margin:'8px 0',padding:10,borderRadius:8,background:'#fff7ed',color:'#9a3412',fontSize:13,lineHeight:1.5}}>
-              Attention : {difference<0?'le montant reçu est inférieur au montant déclaré.':'le montant reçu dépasse le montant déclaré.'} Le Chef d’établissement doit examiner et faire expliquer cet écart avant la clôture définitive.
-            </p>}
-            {difference===0&&<p style={{margin:'8px 0',padding:10,borderRadius:8,background:'#f0fdf4',color:'#166534',fontSize:13}}>Aucun écart entre le montant déclaré et les fonds confirmés.</p>}
-            <p style={styles.planDescription}>Contrôle comptable effectué le : <strong>{new Date(received.created_at).toLocaleString('fr-FR')}</strong></p>
-            {validated&&<p style={styles.planDescription}>Validation définitive du Chef d’établissement effectuée le : <strong>{new Date(validated.created_at).toLocaleString('fr-FR')}</strong></p>}
-          </div>}
-          {profile.role==='comptable'&&!received&&<><div style={styles.field}><label style={styles.label}>Montant réellement reçu (CDF)</label><input type="number" min="0" step="0.01" style={styles.textInput} value={receivedAmounts[r.id]??String(r.amount_declared)} onChange={e=>setReceivedAmounts(v=>({...v,[r.id]:e.target.value}))}/></div><button type="button" disabled={saving} onClick={()=>recordRemittanceAction(r,'received')} style={styles.primaryButton}>Contrôler et confirmer les fonds réellement reçus</button></>}
-          {profile.role==='chef_etablissement'&&received&&!validated&&<><p style={styles.planDescription}>Le contrôle comptable est terminé. Vérifiez les montants ci-dessus avant de valider définitivement cette remise.</p><button type="button" disabled={saving} onClick={()=>recordRemittanceAction(r,'validated')} style={styles.primaryButton}>Valider définitivement la remise</button></>}
-          {profile.role==='chef_etablissement'&&validated&&<p style={styles.notice}>Cette remise a été validée définitivement par le Chef d’établissement.</p>}
-          {profile.role==='percepteur'&&<p style={styles.planDescription}>{received?'Le comptable a confirmé les fonds réellement reçus.':'En attente du contrôle et de la confirmation du comptable.'} {validated?'Le Chef d’établissement a validé définitivement la remise.':''}</p>}
-        </article>;})}</div>}
+          <div style={{overflowX:'auto'}}><table style={{width:'100%',minWidth:980,borderCollapse:'collapse',fontSize:12}}>
+            <thead><tr>{['Bordereau / période','Transmis par','Déclaré','Reçu confirmé','Écart','État','Actions / détails'].map(h=><th key={h} style={{textAlign:'left',padding:8,borderBottom:'2px solid #dbe3ee',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+            <tbody>{visibleRemittances.map(r=>{
+              const received=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='received');
+              const validated=remittanceActions.find(a=>a.remittance_id===r.id&&a.action_type==='validated');
+              const difference=received?Number(received.amount_received)-Number(r.amount_declared):null;
+              return <tr key={r.id}>
+                <td style={{padding:8,borderBottom:'1px solid #e2e8f0',whiteSpace:'nowrap'}}><strong>{r.id.slice(0,8)}</strong><small style={{display:'block',color:'#64748b'}}>Du {r.period_from?new Date(r.period_from+'T00:00:00').toLocaleDateString('fr-FR'):'—'} au {r.period_to?new Date(r.period_to+'T00:00:00').toLocaleDateString('fr-FR'):'—'}</small><small style={{display:'block',color:'#64748b'}}>Transmis le {new Date(r.created_at).toLocaleString('fr-FR')}</small></td>
+                <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}>{remittanceActorName(r.submitted_by)}</td>
+                <td style={{padding:8,borderBottom:'1px solid #e2e8f0',whiteSpace:'nowrap',fontWeight:700}}>{money(r.amount_declared)}</td>
+                <td style={{padding:8,borderBottom:'1px solid #e2e8f0',whiteSpace:'nowrap'}}>{received?money(received.amount_received):'En attente'}</td>
+                <td style={{padding:8,borderBottom:'1px solid #e2e8f0',whiteSpace:'nowrap',fontWeight:700,color:difference===null?'#64748b':difference===0?'#15803d':'#b45309'}}>{difference===null?'—':money(difference)}</td>
+                <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}><span style={validated?styles.activeBadge:styles.pendingBadge}>{validated?'Validée':received?'Contrôlée':'En attente'}</span></td>
+                <td style={{padding:8,borderBottom:'1px solid #e2e8f0',minWidth:260}}>
+                  {profile.role==='comptable'&&!received&&<div style={{minWidth:210}}><label style={{display:'block',fontSize:11,marginBottom:4}}>Montant réellement reçu (CDF)</label><input type="number" min="0" step="0.01" style={styles.textInput} value={receivedAmounts[r.id]??String(r.amount_declared)} onChange={e=>setReceivedAmounts(v=>({...v,[r.id]:e.target.value}))}/><button type="button" disabled={saving} onClick={()=>recordRemittanceAction(r,'received')} style={{...styles.primaryButton,marginTop:5}}>Confirmer les fonds</button></div>}
+                  {profile.role==='chef_etablissement'&&received&&!validated&&<button type="button" disabled={saving} onClick={()=>recordRemittanceAction(r,'validated')} style={styles.primaryButton}>Valider définitivement</button>}
+                  <details style={{marginTop:6}}><summary style={{cursor:'pointer',color:'#24558a',fontWeight:700}}>Détails et contrôles</summary>
+                    <div style={{padding:'7px 0'}}>
+                      <p style={styles.planDescription}>Observation : {r.note||'Aucune'}</p>
+                      <p style={styles.planDescription}>Percepteur : <strong>{remittanceActorName(r.submitted_by)}</strong></p>
+                      {received&&<><p style={styles.planDescription}>Comptable : <strong>{remittanceActorName(received.action_by)}</strong> · Contrôle du {new Date(received.created_at).toLocaleString('fr-FR')}</p><p style={styles.planDescription}>Montant déclaré : {money(r.amount_declared)} · Fonds reçus : {money(received.amount_received)}</p><p style={{...styles.planDescription,color:difference===0?'#15803d':'#b45309'}}>Écart : {money(difference)}{difference!==0?' — À examiner par le Chef d’établissement.':' — Aucun écart.'}</p></>}
+                      {validated&&<p style={styles.planDescription}>Validation du Chef d’établissement : <strong>{remittanceActorName(validated.action_by)}</strong> · {new Date(validated.created_at).toLocaleString('fr-FR')}</p>}
+                      {profile.role==='percepteur'&&<p style={styles.planDescription}>{received?'Fonds confirmés par le comptable.':'En attente du contrôle comptable.'} {validated?'Remise validée définitivement.':''}</p>}
+                    </div>
+                  </details>
+                </td>
+              </tr>;
+            })}</tbody>
+          </table></div>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginTop:10}}>
+            <span style={styles.planDescription}>Page {Math.min(remittancePage,remittancePages)} / {remittancePages}</span>
+            <div style={{display:'flex',gap:6}}><button type="button" disabled={remittancePage<=1} onClick={()=>setRemittancePage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button type="button" disabled={remittancePage>=remittancePages} onClick={()=>setRemittancePage(p=>Math.min(remittancePages,p+1))} style={styles.secondaryButton}>Suivant</button></div>
+          </div>
+        </>}
       </article>}</div>
       </details>
       <details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
