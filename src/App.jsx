@@ -5697,6 +5697,11 @@ function AdminDashboard({ profile, onLogout }) {
   const [savingRate, setSavingRate] = useState(false);
   const [rateNotice, setRateNotice] = useState('');
   const [rateError, setRateError] = useState('');
+  const [planSearch, setPlanSearch] = useState('');
+  const [planPage, setPlanPage] = useState(1);
+  const [paymentSearch, setPaymentSearch] = useState('');
+  const [paymentPage, setPaymentPage] = useState(1);
+  const adminPageSize = 15;
 
   const adminSections = [
     { id: 'overview', title: 'Vue générale', description: 'Voir les indicateurs de tous les établissements', icon: LayoutGrid },
@@ -5709,6 +5714,15 @@ function AdminDashboard({ profile, onLogout }) {
   const adminPageTitle = activeSection === 'menu'
     ? 'Tableau de bord Mr-pen'
     : (adminSections.find(item => item.id === activeSection)?.title || 'Administration');
+
+  const filteredPlans = plans.filter(plan => [plan.name, plan.description, durationLabels[plan.duration_months], plan.is_active ? 'actif' : 'désactivé'].join(' ').toLowerCase().includes(planSearch.trim().toLowerCase()));
+  const planPageCount = Math.max(1, Math.ceil(filteredPlans.length / adminPageSize));
+  const safePlanPage = Math.min(planPage, planPageCount);
+  const visiblePlans = filteredPlans.slice((safePlanPage - 1) * adminPageSize, safePlanPage * adminPageSize);
+  const filteredPayments = payments.filter(payment => [payment.school_uuid, payment.amount, payment.currency, payment.payment_method, payment.status, payment.transaction_reference, payment.payer_name, payment.payer_phone].join(' ').toLowerCase().includes(paymentSearch.trim().toLowerCase()));
+  const paymentPageCount = Math.max(1, Math.ceil(filteredPayments.length / adminPageSize));
+  const safePaymentPage = Math.min(paymentPage, paymentPageCount);
+  const visiblePayments = filteredPayments.slice((safePaymentPage - 1) * adminPageSize, safePaymentPage * adminPageSize);
 
   async function loadPayments() {
     setLoadingPayments(true);
@@ -6020,29 +6034,26 @@ function AdminDashboard({ profile, onLogout }) {
           </div>
           {loadingPlans ? <p style={styles.muted}><LoaderCircle size={17} /> Chargement des forfaits...</p> :
             plans.length === 0 ? <div style={styles.empty}>Aucun forfait enregistré. Créez votre premier forfait ci-dessus.</div> :
-            <div style={styles.planList}>
-              {plans.map(plan => (
-                <article key={plan.id} style={styles.planCard}>
-                  <div style={styles.planTop}>
-                    <div><h3>{plan.name}</h3><span style={styles.duration}>{durationLabels[plan.duration_months] || plan.duration_months + ' mois'}</span></div>
-                    <span style={plan.is_active ? styles.activeBadge : styles.inactiveBadge}>
-                      {plan.is_active ? 'Actif' : 'Désactivé'}
-                    </span>
-                  </div>
-                  {plan.description && <p style={styles.planDescription}>{plan.description}</p>}
-                  <div style={styles.prices}>
-                    <div><strong>{Number(plan.price_cdf).toLocaleString('fr-FR')} CDF</strong><span>Prix en francs congolais</span></div>
-                    <div><strong>{Number(plan.price_usd).toLocaleString('en-US')} USD</strong><span>Prix en dollars</span></div>
-                  </div>
-                  <div style={styles.planActions}>
-                    <button onClick={() => startEdit(plan)} style={styles.secondaryButton}><Pencil size={15} /> Modifier</button>
-                    <button onClick={() => togglePlan(plan)} style={styles.secondaryButton}>
-                      {plan.is_active ? <XCircle size={15} /> : <CheckCircle2 size={15} />}
-                      {plan.is_active ? 'Désactiver' : 'Activer'}
-                    </button>
-                  </div>
-                </article>
-              ))}
+            <div style={{...styles.field,marginBottom:12}}>
+              <label style={styles.label}>Rechercher un forfait</label>
+              <input style={styles.textInput} value={planSearch} onChange={e=>{setPlanSearch(e.target.value);setPlanPage(1);}} placeholder="Nom, durée, statut..."/>
+            </div>
+            <div style={{overflowX:'auto'}}>
+              <table style={{width:'100%',borderCollapse:'collapse',minWidth:650,fontSize:13}}>
+                <thead><tr style={{background:'#f1f5f9',textAlign:'left'}}>{['Forfait','Durée','Prix CDF','Prix USD','Statut','Actions'].map(label=><th key={label} style={{padding:10,borderBottom:'1px solid #dbe3ed'}}>{label}</th>)}</tr></thead>
+                <tbody>{visiblePlans.map(plan=><tr key={plan.id}>
+                  <td style={{padding:10,borderBottom:'1px solid #e5eaf1'}}><strong>{plan.name}</strong>{plan.description&&<div style={{fontSize:11,color:'#64748b'}}>{plan.description}</div>}</td>
+                  <td style={{padding:10,borderBottom:'1px solid #e5eaf1'}}>{durationLabels[plan.duration_months] || plan.duration_months+' mois'}</td>
+                  <td style={{padding:10,borderBottom:'1px solid #e5eaf1',whiteSpace:'nowrap'}}>{Number(plan.price_cdf).toLocaleString('fr-FR')}</td>
+                  <td style={{padding:10,borderBottom:'1px solid #e5eaf1',whiteSpace:'nowrap'}}>{Number(plan.price_usd).toLocaleString('en-US')}</td>
+                  <td style={{padding:10,borderBottom:'1px solid #e5eaf1'}}><span style={plan.is_active?styles.activeBadge:styles.inactiveBadge}>{plan.is_active?'Actif':'Désactivé'}</span></td>
+                  <td style={{padding:10,borderBottom:'1px solid #e5eaf1',whiteSpace:'nowrap'}}><button onClick={()=>startEdit(plan)} style={styles.secondaryButton}><Pencil size={14}/> Modifier</button> <button onClick={()=>togglePlan(plan)} style={styles.secondaryButton}>{plan.is_active?'Désactiver':'Activer'}</button></td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',marginTop:12}}>
+              <small style={styles.muted}>{filteredPlans.length} forfait(s) · Page {safePlanPage}/{planPageCount}</small>
+              <div style={{display:'flex',gap:8}}><button disabled={safePlanPage<=1} onClick={()=>setPlanPage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button disabled={safePlanPage>=planPageCount} onClick={()=>setPlanPage(p=>Math.min(planPageCount,p+1))} style={styles.secondaryButton}>Suivant</button></div>
             </div>}
         </section>
         </div>
@@ -6056,29 +6067,27 @@ function AdminDashboard({ profile, onLogout }) {
           {paymentNotice && <p style={styles.notice}><CheckCircle2 size={17} /> {paymentNotice}</p>}
           {loadingPayments ? <p style={styles.muted}><LoaderCircle size={17} /> Chargement des paiements...</p> :
             payments.length === 0 ? <div style={styles.empty}>Aucun paiement transmis pour le moment.</div> :
-            <div style={styles.planList}>
-              {payments.map(payment => (
-                <article key={payment.id} style={styles.planCard}>
-                  <div style={styles.planTop}>
-                    <div><h3>{Number(payment.amount).toLocaleString('fr-FR')} {payment.currency}</h3>
-                      <span style={styles.duration}>École : {payment.school_uuid}</span></div>
-                    <span style={payment.status === 'confirmed' ? styles.activeBadge : payment.status === 'pending' ? styles.pendingBadge : styles.inactiveBadge}>
-                      {payment.status === 'confirmed' ? 'Confirmé' : payment.status === 'pending' ? 'En attente' : payment.status === 'rejected' ? 'Rejeté' : payment.status}
-                    </span>
-                  </div>
-                  <p style={styles.planDescription}>Mode : {payment.payment_method || 'Non précisé'} · Référence : {payment.transaction_reference || 'Non fournie'}</p>
-                  <p style={styles.planDescription}>Payeur : {payment.payer_name || 'Non précisé'} · Téléphone : {payment.payer_phone || 'Non précisé'}</p>
-                  <p style={styles.planDescription}>Date : {payment.paid_at ? new Date(payment.paid_at).toLocaleString('fr-FR') : new Date(payment.created_at).toLocaleString('fr-FR')}</p>
-                  {payment.status === 'pending' && <div style={styles.planActions}>
-                    <button disabled={processingPayment === payment.id} onClick={() => reviewPayment(payment, 'confirmed')} style={styles.primaryButton}>
-                      {processingPayment === payment.id ? <LoaderCircle size={15} /> : <CheckCircle2 size={15} />} Confirmer
-                    </button>
-                    <button disabled={processingPayment === payment.id} onClick={() => reviewPayment(payment, 'rejected')} style={styles.secondaryButton}>
-                      <XCircle size={15} /> Rejeter
-                    </button>
-                  </div>}
-                </article>
-              ))}
+            <div style={{...styles.field,marginBottom:12}}>
+              <label style={styles.label}>Rechercher un paiement</label>
+              <input style={styles.textInput} value={paymentSearch} onChange={e=>{setPaymentSearch(e.target.value);setPaymentPage(1);}} placeholder="École, montant, mode, référence, payeur, statut..."/>
+            </div>
+            <div style={{overflowX:'auto'}}>
+              <table style={{width:'100%',borderCollapse:'collapse',minWidth:900,fontSize:12}}>
+                <thead><tr style={{background:'#f1f5f9',textAlign:'left'}}>{['Date','Établissement (ID)','Montant','Mode / Référence','Payeur / Téléphone','Statut','Décision'].map(label=><th key={label} style={{padding:9,borderBottom:'1px solid #dbe3ed'}}>{label}</th>)}</tr></thead>
+                <tbody>{visiblePayments.map(payment=><tr key={payment.id}>
+                  <td style={{padding:9,borderBottom:'1px solid #e5eaf1',whiteSpace:'nowrap'}}>{payment.paid_at?new Date(payment.paid_at).toLocaleDateString('fr-FR'):new Date(payment.created_at).toLocaleDateString('fr-FR')}</td>
+                  <td style={{padding:9,borderBottom:'1px solid #e5eaf1'}}>{payment.school_uuid}</td>
+                  <td style={{padding:9,borderBottom:'1px solid #e5eaf1',whiteSpace:'nowrap'}}><strong>{Number(payment.amount).toLocaleString('fr-FR')} {payment.currency}</strong></td>
+                  <td style={{padding:9,borderBottom:'1px solid #e5eaf1'}}>{payment.payment_method||'Non précisé'}<div style={{color:'#64748b'}}>{payment.transaction_reference||'Sans référence'}</div></td>
+                  <td style={{padding:9,borderBottom:'1px solid #e5eaf1'}}>{payment.payer_name||'Non précisé'}<div style={{color:'#64748b'}}>{payment.payer_phone||'—'}</div></td>
+                  <td style={{padding:9,borderBottom:'1px solid #e5eaf1'}}><span style={payment.status==='confirmed'?styles.activeBadge:payment.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{payment.status==='confirmed'?'Confirmé':payment.status==='pending'?'En attente':payment.status==='rejected'?'Rejeté':payment.status}</span></td>
+                  <td style={{padding:9,borderBottom:'1px solid #e5eaf1',whiteSpace:'nowrap'}}>{payment.status==='pending'?<><button disabled={processingPayment===payment.id} onClick={()=>reviewPayment(payment,'confirmed')} style={styles.primaryButton}>{processingPayment===payment.id?<LoaderCircle size={14}/>:<CheckCircle2 size={14}/>} Confirmer</button> <button disabled={processingPayment===payment.id} onClick={()=>reviewPayment(payment,'rejected')} style={styles.secondaryButton}>Rejeter</button></>:'—'}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',marginTop:12}}>
+              <small style={styles.muted}>{filteredPayments.length} paiement(s) · Page {safePaymentPage}/{paymentPageCount}</small>
+              <div style={{display:'flex',gap:8}}><button disabled={safePaymentPage<=1} onClick={()=>setPaymentPage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button disabled={safePaymentPage>=paymentPageCount} onClick={()=>setPaymentPage(p=>Math.min(paymentPageCount,p+1))} style={styles.secondaryButton}>Suivant</button></div>
             </div>}
           <div style={styles.note}>Important : confirmer un paiement valide son règlement. L’activation automatique de l’abonnement sera ajoutée séparément avec une procédure serveur sécurisée.</div>
         </section>
