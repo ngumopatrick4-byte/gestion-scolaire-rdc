@@ -837,36 +837,34 @@ async function checkSchoolEntitlement(schoolId) {
   if (schoolError || !school || school.is_active === false) {
     return { allowed: false, reasonType: 'administrative', reason: 'L’accès de votre établissement a été suspendu ou rendu indisponible par l’administration. Veuillez contacter Mr-pen.' };
   }
-  const { data: subscription, error: subscriptionError } = await supabase
+  const { data: subscriptions, error: subscriptionError } = await supabase
     .from('school_subscriptions')
-    .select('status,trial_ends_at,ends_at')
+    .select('status,starts_at,trial_ends_at,ends_at,created_at')
     .eq('school_uuid', schoolId)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (subscriptionError || !subscription) {
-    return { allowed: false, reasonType: 'subscription', reason: 'Aucun essai ou abonnement valide n’est enregistré pour votre établissement. Choisissez un forfait et effectuez le réabonnement.' };
+    .in('status', ['trial', 'active', 'suspended'])
+    .order('created_at', { ascending: false });
+  if (subscriptionError) {
+    return { allowed: false, reasonType: 'subscription', reason: 'Vérification de l’abonnement impossible. Veuillez réessayer ou contacter Mr-pen.' };
   }
   const now = Date.now();
-  if (subscription.status === 'trial') {
-    if (!subscription.trial_ends_at || new Date(subscription.trial_ends_at).getTime() <= now) {
-      return { allowed: false, reasonType: 'subscription', reason: 'La période d’essai gratuite de votre établissement est terminée. Choisissez un forfait et effectuez le réabonnement pour rétablir l’accès.' };
-    }
-    return { allowed: true };
-  }
-  if (subscription.status === 'active') {
-    if (subscription.ends_at && new Date(subscription.ends_at).getTime() <= now) {
-      return { allowed: false, reasonType: 'subscription', reason: 'L’abonnement de votre établissement a expiré. Choisissez un forfait et effectuez le réabonnement pour rétablir l’accès.' };
-    }
-    return { allowed: true };
-  }
-  if (subscription.status === 'suspended') {
+  const rows = subscriptions || [];
+  const hasValidTrial = rows.some(item =>
+    item.status === 'trial' &&
+    item.trial_ends_at &&
+    new Date(item.trial_ends_at).getTime() > now
+  );
+  const hasValidPaidSubscription = rows.some(item =>
+    item.status === 'active' &&
+    item.starts_at &&
+    item.ends_at &&
+    new Date(item.starts_at).getTime() <= now &&
+    new Date(item.ends_at).getTime() > now
+  );
+  if (hasValidTrial || hasValidPaidSubscription) return { allowed: true };
+  if (rows.some(item => item.status === 'suspended')) {
     return { allowed: false, reasonType: 'subscription', reason: 'La période d’essai ou l’abonnement de votre établissement a été suspendu par l’administration Mr-pen. Contactez l’administration si vous souhaitez contester cette suspension.' };
   }
-  if (subscription.status === 'expired') {
-    return { allowed: false, reasonType: 'subscription', reason: 'L’abonnement de votre établissement a expiré. Choisissez un forfait et effectuez le réabonnement pour rétablir l’accès.' };
-  }
-  return { allowed: false, reasonType: 'subscription', reason: 'Aucun forfait actif ou essai valide n’est disponible. Choisissez un forfait pour demander le réabonnement.' };
+  return { allowed: false, reasonType: 'subscription', reason: 'Aucun essai ou abonnement valide n’est disponible. Choisissez un forfait et effectuez le réabonnement pour rétablir l’accès.' };
 }
 
 function App() {
@@ -6186,22 +6184,25 @@ function AdminDashboard({ profile, onLogout }) {
       setProcessingPayment(null);
       return;
     }
-    const reviewedAt = new Date().toISOString();
-    const changes = {
-      status: decision,
-      reviewed_at: reviewedAt,
-      ...(decision === 'confirmed' ? { confirmed_at: reviewedAt, confirmed_by: authData.user.id } : {})
-    };
-    const { error: updateError } = await supabase
-      .from('subscription_payments')
-      .update(changes)
-      .eq('id', payment.id)
-      .eq('status', 'pending');
-    if (updateError) {
-      setPaymentError('Traitement impossible : ' + updateError.message);
+    let treatmentError = null;
+    if (decision === 'confirmed') {
+      const { error: activationError } = await supabase.rpc('confirm_subscription_payment', {
+        p_payment_id: payment.id
+      });
+      treatmentError = activationError;
+    } else {
+      const { error: rejectionError } = await supabase
+        .from('subscription_payments')
+        .update({ status: 'rejected', reviewed_at: new Date().toISOString() })
+        .eq('id', payment.id)
+        .eq('status', 'pending');
+      treatmentError = rejectionError;
+    }
+    if (treatmentError) {
+      setPaymentError('Traitement impossible : ' + treatmentError.message);
     } else {
       setPaymentNotice(decision === 'confirmed'
-        ? 'Paiement confirmé. L’activation de l’abonnement sera traitée par la procédure sécurisée.'
+        ? 'Paiement confirmé et abonnement activé ou programmé sans interrompre la période déjà acquise.'
         : 'Paiement rejeté.');
       await loadPayments();
     }
