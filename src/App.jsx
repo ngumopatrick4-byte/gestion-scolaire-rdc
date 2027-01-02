@@ -3609,8 +3609,6 @@ function SchoolFinanceWorkspace({ profile }) {
               <div style={{display:'flex',gap:6}}><button type="button" disabled={studentFeePage<=1} onClick={()=>setStudentFeePage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button type="button" disabled={studentFeePage>=studentFeePages} onClick={()=>setStudentFeePage(p=>Math.min(studentFeePages,p+1))} style={styles.secondaryButton}>Suivant</button></div>
             </div>
           </>}
-            </article>;
-          })}</div>}
         </article></div>
       </details>}    </>}
   </section>;
