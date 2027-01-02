@@ -2587,6 +2587,8 @@ function ParentDashboard({ profile, onLogout }) {
   const [paymentReceiptError, setPaymentReceiptError] = useState('');
   const [parentPaymentSearch,setParentPaymentSearch]=useState('');
   const [parentPaymentPage,setParentPaymentPage]=useState(1);
+  const [parentChildSearch,setParentChildSearch]=useState('');
+  const [parentChildPage,setParentChildPage]=useState(1);
   const [convocationSearch,setConvocationSearch]=useState('');
   const [convocationPage,setConvocationPage]=useState(1);
   const navigateParent = id => {
@@ -2781,6 +2783,10 @@ function ParentDashboard({ profile, onLogout }) {
   const parentPaymentPageSize=15;
   const parentPaymentPageCount=Math.max(1,Math.ceil(filteredParentPayments.length/parentPaymentPageSize));
   const visibleParentPayments=filteredParentPayments.slice((Math.min(parentPaymentPage,parentPaymentPageCount)-1)*parentPaymentPageSize,Math.min(parentPaymentPage,parentPaymentPageCount)*parentPaymentPageSize);
+  const filteredParentChildren=children.filter(child=>[childName(child),child.matricule||'',child.classe_id||''].join(' ').toLowerCase().includes(parentChildSearch.trim().toLowerCase()));
+  const parentChildPageSize=15;
+  const parentChildPageCount=Math.max(1,Math.ceil(filteredParentChildren.length/parentChildPageSize));
+  const visibleParentChildren=filteredParentChildren.slice((Math.min(parentChildPage,parentChildPageCount)-1)*parentChildPageSize,Math.min(parentChildPage,parentChildPageCount)*parentChildPageSize);
 
   return (
     <main className="mrpen-workspace-layout" style={styles.adminPage}>
@@ -2903,7 +2909,11 @@ function ParentDashboard({ profile, onLogout }) {
           </div>
           <div style={{marginTop:20}}>
             <h3 style={{fontSize:15,color:'#123b70',margin:'0 0 10px'}}>Aperçu individuel des enfants</h3>
-            {children.length ? <div style={styles.planList}>{children.map(child=>{
+            <div style={{display:'flex',gap:9,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',marginBottom:10}}>
+              <input aria-label="Rechercher un enfant" value={parentChildSearch} onChange={event=>{setParentChildSearch(event.target.value);setParentChildPage(1);}} placeholder="Rechercher par nom ou matricule..." style={{...styles.textInput,maxWidth:360,height:40}}/>
+              <small style={{color:'#64748b'}}>{filteredParentChildren.length} enfant(s) rattaché(s)</small>
+            </div>
+            {visibleParentChildren.length ? <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',fontSize:12,minWidth:650}}><thead><tr>{['Élève','Matricule','Résultats publiés','Situation des frais','Convocations à lire','Dossier'].map(label=><th key={label} style={{textAlign:'left',padding:'9px 7px',borderBottom:'2px solid #dbe3ee',color:'#475569'}}>{label}</th>)}</tr></thead><tbody>{visibleParentChildren.map(child=>{
               const childMarks=marksByStudent[child.id]||[];
               const childFees=feesByStudent[child.id]||[];
               const childPayments=paymentsByStudent[child.id]||[];
@@ -2914,14 +2924,16 @@ function ParentDashboard({ profile, onLogout }) {
                 return {currency,due,paid,remaining:Math.max(0,due-paid)};
               });
               const pending=parentConvocations.filter(row=>String(row.student_id)===String(child.id)&&!convocationAcks[row.id]?.confirmed_at).length;
-              return <article key={child.id} style={{...styles.planCard,margin:0}}>
-                <div style={styles.planTop}><strong style={{color:'#123b70'}}>{childName(child)||'Élève'}</strong><span style={styles.duration}>{child.matricule||'Matricule non attribué'}</span></div>
-                <p style={styles.planDescription}>Résultats publiés : <strong>{childMarks.length}</strong></p>
-                {financialLines.length?financialLines.map(line=><p key={line.currency} style={styles.planDescription}>{line.currency} · Attendu : <strong>{line.due.toLocaleString('fr-FR')}</strong> · Payé : <strong>{line.paid.toLocaleString('fr-FR')}</strong> · Solde : <strong>{line.remaining.toLocaleString('fr-FR')}</strong></p>):<p style={styles.planDescription}>Aucun frais enregistré.</p>}
-                <p style={styles.planDescription}>Convocations à lire : <strong style={{color:pending?'#be123c':'#087a4a'}}>{pending}</strong></p>
-                <button type="button" onClick={()=>{setSelectedChildId(child.id);setParentRequestedTab('overview');setParentNavActive('children');document.getElementById('parent-children')?.scrollIntoView({behavior:'smooth',block:'start'});}} style={{...styles.secondaryButton,marginTop:8}}>Ouvrir le dossier de l’enfant →</button>
-              </article>;
-            })}</div> : <div style={styles.empty}>Les aperçus individuels apparaîtront dès qu’un enfant sera rattaché à votre compte.</div>}
+              return <tr key={child.id}>
+                <td style={{padding:9,borderBottom:'1px solid #edf1f6',fontWeight:800,color:'#123b70'}}>{childName(child)||'Élève'}</td>
+                <td style={{padding:9,borderBottom:'1px solid #edf1f6'}}>{child.matricule||'Non attribué'}</td>
+                <td style={{padding:9,borderBottom:'1px solid #edf1f6'}}>{childMarks.length}</td>
+                <td style={{padding:9,borderBottom:'1px solid #edf1f6'}}>{financialLines.length?financialLines.map(line=><div key={line.currency} style={{whiteSpace:'nowrap'}}>{line.currency} · Solde : <strong>{line.remaining.toLocaleString('fr-FR')}</strong></div>):'Aucun frais enregistré'}</td>
+                <td style={{padding:9,borderBottom:'1px solid #edf1f6',fontWeight:800,color:pending?'#be123c':'#087a4a'}}>{pending}</td>
+                <td style={{padding:9,borderBottom:'1px solid #edf1f6'}}><button type="button" onClick={()=>{setSelectedChildId(child.id);setParentRequestedTab('overview');setParentNavActive('children');document.getElementById('parent-children')?.scrollIntoView({behavior:'smooth',block:'start'});}} style={styles.secondaryButton}>Ouvrir</button></td>
+              </tr>;
+            })}</tbody></table></div> : <div style={styles.empty}>{children.length?'Aucun enfant ne correspond à votre recherche.':'Les aperçus individuels apparaîtront dès qu’un enfant sera rattaché à votre compte.'}</div>}
+            {filteredParentChildren.length>parentChildPageSize&&<div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',marginTop:12}}><small style={{color:'#64748b'}}>Page {Math.min(parentChildPage,parentChildPageCount)} / {parentChildPageCount}</small><div style={{display:'flex',gap:7}}><button type="button" style={styles.secondaryButton} disabled={parentChildPage<=1} onClick={()=>setParentChildPage(p=>Math.max(1,p-1))}>Précédent</button><button type="button" style={styles.secondaryButton} disabled={parentChildPage>=parentChildPageCount} onClick={()=>setParentChildPage(p=>Math.min(parentChildPageCount,p+1))}>Suivant</button></div></div>}
           </div>
         </section>
         <section id="parent-children" style={{...styles.panel,display:["children","results","attendance","finances","documents"].includes(parentNavActive) ? "block" : "none"}}>
