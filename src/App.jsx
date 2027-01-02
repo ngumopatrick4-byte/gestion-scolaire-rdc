@@ -8279,6 +8279,8 @@ function ParentsManagement({ profile }) {
   const [selectedStudentId, setSelectedStudentId] = useState('');
   const [relationship, setRelationship] = useState('Parent / responsable');
   const [search, setSearch] = useState('');
+  const [parentPage, setParentPage] = useState(1);
+  const parentPageSize = 20;
   const [loading, setLoading] = useState(true);
   const [savingLink, setSavingLink] = useState(false);
   const [error, setError] = useState('');
@@ -8364,6 +8366,9 @@ function ParentsManagement({ profile }) {
     const haystack = [p.full_name,p.email,p.phone,s.nom,s.post_nom,s.prenom,s.matricule,row.schoolName].filter(Boolean).join(' ').toLowerCase();
     return haystack.includes(search.trim().toLowerCase());
   });
+  const parentPageCount = Math.max(1, Math.ceil(filtered.length / parentPageSize));
+  const safeParentPage = Math.min(parentPage, parentPageCount);
+  const visibleParents = filtered.slice((safeParentPage - 1) * parentPageSize, safeParentPage * parentPageSize);
   const studentName = s => [s?.nom,s?.post_nom,s?.prenom].filter(Boolean).join(' ');
 
   function printParents() {
@@ -8423,24 +8428,37 @@ function ParentsManagement({ profile }) {
       </details>}
       <div style={styles.field}>
         <label style={styles.label}>Rechercher un parent ou un élève</label>
-        <input style={styles.textInput} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Nom, e-mail, téléphone, matricule..." />
+        <input style={styles.textInput} value={search} onChange={e=>{setSearch(e.target.value);setParentPage(1);}} placeholder="Nom, e-mail, téléphone, matricule..." />
       </div>
       {error && <p style={styles.error}>{error}</p>}
       {notice && <p style={styles.notice}><CheckCircle2 size={17}/> {notice}</p>}
       {loading ? <p style={styles.muted}>Chargement des parents...</p> :
         filtered.length === 0 ? <div style={styles.empty}>Aucun parent rattaché à un élève ne correspond à cette recherche.</div> :
-        <div style={styles.planList}>{filtered.map(row=><article key={row.id} style={styles.planCard}>
-          <div style={styles.planTop}>
-            <div><h3 style={{margin:'0 0 5px',color:'#123b70'}}>{row.parent?.full_name || 'Nom non renseigné'}</h3>
-              <span style={styles.duration}>{row.relationship || 'Parent / responsable'}</span></div>
-            <div style={styles.welcomeIcon}><Users size={22}/></div>
+        <div style={{marginTop:12}}>
+          <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10}}>
+            <table style={{width:'100%',minWidth:isSuper?850:760,borderCollapse:'collapse',fontSize:12}}>
+              <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>
+                {['Parent / responsable','E-mail','Téléphone','Lien familial','Élève','Matricule',...(isSuper?['Établissement']:[])].map(h=><th key={h} style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8',whiteSpace:'nowrap'}}>{h}</th>)}
+              </tr></thead>
+              <tbody>{visibleParents.map(row=><tr key={row.id}>
+                <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',fontWeight:650}}>{row.parent?.full_name||'Nom non renseigné'}</td>
+                <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{row.parent?.email||'—'}</td>
+                <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{row.parent?.phone||'—'}</td>
+                <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{row.relationship||'Parent / responsable'}</td>
+                <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{studentName(row.student)||'Dossier introuvable'}</td>
+                <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{row.student?.matricule||'—'}</td>
+                {isSuper&&<td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{row.schoolName||'—'}</td>}
+              </tr>)}</tbody>
+            </table>
           </div>
-          <p style={styles.planDescription}>E-mail : {row.parent?.email || 'Non renseigné'}</p>
-          <p style={styles.planDescription}>Téléphone : {row.parent?.phone || 'Non renseigné'}</p>
-          <p style={styles.planDescription}>Enfant : <strong>{studentName(row.student) || 'Dossier élève introuvable'}</strong></p>
-          <p style={styles.planDescription}>Matricule : {row.student?.matricule || 'Non renseigné'}</p>
-          {isSuper && <p style={styles.planDescription}>Établissement : {row.schoolName || 'Établissement'}</p>}
-        </article>)}</div>}
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:10}}>
+            <small style={styles.planDescription}>{filtered.length} rattachement(s) · Page {safeParentPage}/{parentPageCount} · {parentPageSize} par page</small>
+            <div style={{display:'flex',gap:7}}>
+              <button type="button" style={styles.secondaryButton} disabled={safeParentPage<=1} onClick={()=>setParentPage(p=>Math.max(1,p-1))}>Précédent</button>
+              <button type="button" style={styles.secondaryButton} disabled={safeParentPage>=parentPageCount} onClick={()=>setParentPage(p=>Math.min(parentPageCount,p+1))}>Suivant</button>
+            </div>
+          </div>
+        </div>}
       <div style={styles.note}>Chaque parent accède uniquement aux enfants qui lui sont rattachés dans son établissement. Les informations financières et les mots de passe ne figurent pas dans cette liste.</div>
     </section>
   );
