@@ -6183,6 +6183,9 @@ function TrialManagement() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [trialSearch, setTrialSearch] = useState('');
+  const [trialPage, setTrialPage] = useState(1);
+  const trialPageSize = 20;
 
   async function loadTrials() {
     setLoading(true);
@@ -6296,6 +6299,12 @@ function TrialManagement() {
   const planName = id => plans.find(p => p.id === id)?.name || 'Forfait';
   const statusLabel = status => ({ trial: 'Essai en cours', suspended: 'Suspendu', expired: 'Expiré', active: 'Abonnement actif', pending: 'En attente', cancelled: 'Annulé' }[status] || status);
 
+  const trialRows = schools.map(school => ({school,sub:subscriptions.find(item=>item.school_uuid===school.school_uuid)}));
+  const filteredTrialRows = trialRows.filter(({school,sub})=>[school.name,school.school_uuid,sub?planName(sub.plan_id):'aucun forfait',sub?statusLabel(sub.status):'sans abonnement'].join(' ').toLowerCase().includes(trialSearch.trim().toLowerCase()));
+  const trialPageCount = Math.max(1,Math.ceil(filteredTrialRows.length/trialPageSize));
+  const safeTrialPage = Math.min(trialPage,trialPageCount);
+  const visibleTrialRows = filteredTrialRows.slice((safeTrialPage-1)*trialPageSize,safeTrialPage*trialPageSize);
+
   return (
     <section style={styles.panel}>
       <div style={styles.panelTitle}>
@@ -6338,26 +6347,29 @@ function TrialManagement() {
         <div><h2>État des établissements</h2><p>Dernière période d’essai ou abonnement enregistré pour chaque école.</p></div>
       </div>
       {loading ? <p style={styles.muted}>Chargement...</p> : schools.length === 0 ? <div style={styles.empty}>Aucun établissement enregistré.</div> :
-        <div style={styles.planList}>
-          {schools.map(school => {
-            const sub = subscriptions.find(item => item.school_uuid === school.school_uuid);
-            return <article key={school.school_uuid} style={styles.planCard}>
-              <div style={styles.planTop}>
-                <div><h3>{school.name}</h3><span style={styles.duration}>{sub ? planName(sub.plan_id) : 'Aucun forfait'}</span></div>
-                <span style={sub?.status === 'trial' || sub?.status === 'active' ? styles.activeBadge : sub ? styles.pendingBadge : styles.inactiveBadge}>
-                  {sub ? statusLabel(sub.status) : 'Sans abonnement'}
-                </span>
-              </div>
-              <p style={styles.planDescription}>Fin : {sub?.trial_ends_at ? new Date(sub.trial_ends_at).toLocaleDateString('fr-FR') : sub?.ends_at ? new Date(sub.ends_at).toLocaleDateString('fr-FR') : 'Non définie'}</p>
-              {sub?.status === 'trial' && <div style={styles.planActions}>
-                <button type="button" disabled={saving} onClick={() => { setSchoolId(school.school_uuid); window.scrollTo({ top: 0, behavior: 'smooth' }); }} style={styles.secondaryButton}>Gérer cet essai</button>
-                <button type="button" disabled={saving} onClick={() => suspendTrial(sub)} style={styles.secondaryButton}><XCircle size={15} /> Suspendre l’essai</button>
-              </div>}
-              {sub?.status === 'suspended' && <div style={styles.planActions}>
-                <button type="button" disabled={saving} onClick={() => reactivateSubscription(sub)} style={styles.primaryButton}><CheckCircle2 size={15} /> Lever la suspension / Réactiver</button>
-              </div>}
-            </article>;
-          })}
+        <div style={{...styles.field,marginBottom:12}}>
+          <label style={styles.label}>Rechercher un établissement</label>
+          <input style={styles.textInput} value={trialSearch} onChange={e=>{setTrialSearch(e.target.value);setTrialPage(1);}} placeholder="Nom, identifiant, forfait, statut..."/>
+        </div>
+        <div style={{overflowX:'auto'}}>
+          <table style={{width:'100%',borderCollapse:'collapse',minWidth:780,fontSize:12}}>
+            <thead><tr style={{background:'#f1f5f9',textAlign:'left'}}>{['Établissement','Forfait','Statut','Fin de validité','Actions'].map(label=><th key={label} style={{padding:10,borderBottom:'1px solid #dbe3ed'}}>{label}</th>)}</tr></thead>
+            <tbody>{visibleTrialRows.map(({school,sub})=><tr key={school.school_uuid}>
+              <td style={{padding:10,borderBottom:'1px solid #e5eaf1'}}><strong>{school.name}</strong><div style={{fontSize:10,color:'#64748b'}}>{school.school_uuid}</div></td>
+              <td style={{padding:10,borderBottom:'1px solid #e5eaf1'}}>{sub?planName(sub.plan_id):'Aucun forfait'}</td>
+              <td style={{padding:10,borderBottom:'1px solid #e5eaf1'}}><span style={sub?.status==='trial'||sub?.status==='active'?styles.activeBadge:sub?styles.pendingBadge:styles.inactiveBadge}>{sub?statusLabel(sub.status):'Sans abonnement'}</span></td>
+              <td style={{padding:10,borderBottom:'1px solid #e5eaf1',whiteSpace:'nowrap'}}>{sub?.trial_ends_at?new Date(sub.trial_ends_at).toLocaleDateString('fr-FR'):sub?.ends_at?new Date(sub.ends_at).toLocaleDateString('fr-FR'):'Non définie'}</td>
+              <td style={{padding:10,borderBottom:'1px solid #e5eaf1',whiteSpace:'nowrap'}}>
+                {sub?.status==='trial'&&<><button type="button" disabled={saving} onClick={()=>{setSchoolId(school.school_uuid);window.scrollTo({top:0,behavior:'smooth'});}} style={styles.secondaryButton}>Gérer</button> <button type="button" disabled={saving} onClick={()=>suspendTrial(sub)} style={styles.secondaryButton}>Suspendre</button></>}
+                {sub?.status==='suspended'&&<button type="button" disabled={saving} onClick={()=>reactivateSubscription(sub)} style={styles.primaryButton}>Réactiver</button>}
+                {!sub||!['trial','suspended'].includes(sub.status)?'—':null}
+              </td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',marginTop:12}}>
+          <small style={styles.muted}>{filteredTrialRows.length} établissement(s) · Page {safeTrialPage}/{trialPageCount}</small>
+          <div style={{display:'flex',gap:8}}><button disabled={safeTrialPage<=1} onClick={()=>setTrialPage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button disabled={safeTrialPage>=trialPageCount} onClick={()=>setTrialPage(p=>Math.min(trialPageCount,p+1))} style={styles.secondaryButton}>Suivant</button></div>
         </div>}
       <div style={styles.note}>La durée est limitée à 365 jours par opération. La suspension bloque l’essai sans supprimer l’historique.</div>
     </section>
