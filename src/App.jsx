@@ -8379,6 +8379,10 @@ function DisciplineWorkspace({ profile }) {
   const [decision, setDecision] = useState({});
   const [search, setSearch] = useState('');
   const [incidentPage,setIncidentPage] = useState(1);
+  const [abandonCandidateSearch,setAbandonCandidateSearch] = useState('');
+  const [abandonCandidatePage,setAbandonCandidatePage] = useState(1);
+  const [abandonReportSearch,setAbandonReportSearch] = useState('');
+  const [abandonReportPage,setAbandonReportPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -8505,6 +8509,21 @@ function DisciplineWorkspace({ profile }) {
       return {student,firstDate:first.attendance_date,lastDate:ordered[0].attendance_date,days:trailing.length,classId:ordered[0].class_id};
     }).filter(Boolean);
   })();
+  const filteredAbandonmentCandidates=prolongedAbsenceCandidates.filter(x=>{
+    const q=abandonCandidateSearch.trim().toLocaleLowerCase('fr');
+    const name=[x.student.nom,x.student.post_nom,x.student.prenom,x.student.matricule,className(x.classId)].join(' ').toLocaleLowerCase('fr');
+    return !q||name.includes(q);
+  });
+  const abandonmentCandidatePageCount=Math.max(1,Math.ceil(filteredAbandonmentCandidates.length/15));
+  const pageAbandonmentCandidates=filteredAbandonmentCandidates.slice((abandonCandidatePage-1)*15,abandonCandidatePage*15);
+  const filteredAbandonmentReports=abandonmentReports.filter(r=>{
+    const q=abandonReportSearch.trim().toLocaleLowerCase('fr');
+    const student=students.find(x=>String(x.id)===String(r.student_id));
+    const name=[student?.nom,student?.post_nom,student?.prenom,student?.matricule,className(r.class_id),r.status].join(' ').toLocaleLowerCase('fr');
+    return !q||name.includes(q);
+  });
+  const abandonmentReportPageCount=Math.max(1,Math.ceil(filteredAbandonmentReports.length/15));
+  const pageAbandonmentReports=filteredAbandonmentReports.slice((abandonmentReportPage-1)*15,abandonmentReportPage*15);
   async function submitProlongedAbsence(candidate){
     if(abandonmentReports.some(r=>String(r.student_id)===String(candidate.student.id)&&['pending','verified'].includes(r.status))){setNotice('Un signalement est déjà en cours pour cet élève.');return;}
     setSaving(true);setError('');setNotice('');
@@ -8545,10 +8564,18 @@ function DisciplineWorkspace({ profile }) {
       {activeTab === 'abandonments' && (isCharge||canDecide) && <div style={styles.panel}>
         <h3>Signalements d’absences prolongées</h3>
         <p style={styles.planDescription}>Un signalement est proposé après 30 jours civils depuis le début de la série d’absences injustifiées, sans présence enregistrée depuis. Les vacances et jours fériés ne génèrent aucune absence dans le registre. Le chargé de discipline transmet le signalement ; la direction vérifie avant toute déclaration officielle.</p>
-        {isCharge&&<><h4>Élèves nécessitant une vérification</h4>{prolongedAbsenceCandidates.length===0?<div style={styles.empty}>Aucun cas ne remplit actuellement le critère de 30 jours.</div>:<div style={styles.planList}>{prolongedAbsenceCandidates.map(x=><article key={x.student.id} style={styles.planCard}><strong>{[x.student.nom,x.student.post_nom,x.student.prenom].filter(Boolean).join(' ')}</strong><p style={styles.planDescription}>{className(x.classId)} · Première absence : {x.firstDate} · Dernier appel absent : {x.lastDate} · {x.days} jours de cours enregistrés absents</p><button type="button" style={styles.primaryButton} disabled={saving} onClick={()=>submitProlongedAbsence(x)}>Transmettre à la direction</button></article>)}</div>}</>}
-        <h4>Historique des signalements</h4>{abandonmentReports.length===0?<div style={styles.empty}>Aucun signalement transmis.</div>:<div style={styles.planList}>{abandonmentReports.map(r=><article key={r.id} style={styles.planCard}><div className={styles.planTop}><strong>{studentName(r.student_id)}</strong><span style={r.status==='pending'?styles.pendingBadge:r.status==='rejected'?styles.inactiveBadge:styles.activeBadge}>{({pending:'À examiner',verified:'Vérifié',rejected:'Rejeté',declared:'Abandon déclaré'})[r.status]||r.status}</span></div><p style={styles.planDescription}>Absences du {r.first_absence_date} au {r.last_absence_date} · {r.absent_days_count} appels absents.</p>{r.note&&<p style={styles.planDescription}>{r.note}</p>}{r.review_note&&<p style={styles.planDescription}>Observation de la direction : {r.review_note}</p>}{canDecide&&r.status==='pending'&&<div style={styles.planActions}><button type="button" style={styles.primaryButton} onClick={()=>reviewAbandonmentReport(r,'verified')}>Vérifier le signalement</button><button type="button" style={styles.secondaryButton} onClick={()=>reviewAbandonmentReport(r,'rejected')}>Rejeter</button></div>}</article>)}</div>}
-      </div>}
-      {activeTab === 'dashboard' && <DashboardMetricGrid title="Indicateurs de discipline" metrics={[
+        {isCharge&&<><h4>Élèves nécessitant une vérification</h4>{prolongedAbsenceCandidates.length===0?<div style={styles.empty}>Aucun cas ne remplit actuellement le critère de 30 jours.</div>:<div style={{display:'grid',gap:8}}>
+           <input type="search" value={abandonCandidateSearch} onChange={e=>{setAbandonCandidateSearch(e.target.value);setAbandonCandidatePage(1);}} placeholder="Rechercher un élève ou une classe..." style={styles.textInput}/>
+           <div style={{overflowX:'auto'}}><table style={{width:'100%',minWidth:700,borderCollapse:'collapse',fontSize:12}}><thead><tr>{['Élève','Classe','Première absence','Dernier appel absent','Jours absents','Action'].map(h=><th key={h} style={{padding:8,textAlign:'left',borderBottom:'2px solid #dbe3ee',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead><tbody>{pageAbandonmentCandidates.map(x=><tr key={x.student.id}><td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{[x.student.nom,x.student.post_nom,x.student.prenom].filter(Boolean).join(' ')}</td><td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{className(x.classId)}</td><td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{x.firstDate}</td><td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{x.lastDate}</td><td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{x.days}</td><td style={{padding:8,borderBottom:'1px solid #edf1f6'}}><button type="button" style={styles.primaryButton} disabled={saving} onClick={()=>submitProlongedAbsence(x)}>Transmettre</button></td></tr>)}</tbody></table></div>
+           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}><span style={styles.planDescription}>{filteredAbandonmentCandidates.length} cas · Page {Math.min(abandonCandidatePage,abandonmentCandidatePageCount)}/{abandonmentCandidatePageCount}</span><div style={{display:'flex',gap:6}}><button type="button" disabled={abandonCandidatePage<=1} onClick={()=>setAbandonCandidatePage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button type="button" disabled={abandonCandidatePage>=abandonmentCandidatePageCount} onClick={()=>setAbandonCandidatePage(p=>Math.min(abandonmentCandidatePageCount,p+1))} style={styles.secondaryButton}>Suivant</button></div></div>
+         </div>}</>}
+         <h4>Historique des signalements</h4>{abandonmentReports.length===0?<div style={styles.empty}>Aucun signalement transmis.</div>:<div style={{display:'grid',gap:8}}>
+           <input type="search" value={abandonReportSearch} onChange={e=>{setAbandonReportSearch(e.target.value);setAbandonReportPage(1);}} placeholder="Rechercher un élève, une classe ou un statut..." style={styles.textInput}/>
+           <div style={{overflowX:'auto'}}><table style={{width:'100%',minWidth:850,borderCollapse:'collapse',fontSize:12}}><thead><tr>{['Élève','Classe','Période d’absence','Jours','Statut','Observation','Décision'].map(h=><th key={h} style={{padding:8,textAlign:'left',borderBottom:'2px solid #dbe3ee',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead><tbody>{pageAbandonmentReports.map(r=><tr key={r.id}><td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{studentName(r.student_id)}</td><td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{className(r.class_id)}</td><td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{r.first_absence_date} → {r.last_absence_date}</td><td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{r.absent_days_count}</td><td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}><span style={r.status==='pending'?styles.pendingBadge:r.status==='rejected'?styles.inactiveBadge:styles.activeBadge}>{({pending:'À examiner',verified:'Vérifié',rejected:'Rejeté',declared:'Abandon déclaré'})[r.status]||r.status}</span></td><td style={{padding:8,borderBottom:'1px solid #edf1f6',minWidth:180}}>{r.review_note||r.note||'—'}</td><td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{canDecide&&r.status==='pending'?<div style={{display:'flex',gap:5}}><button type="button" style={styles.primaryButton} onClick={()=>reviewAbandonmentReport(r,'verified')}>Vérifier</button><button type="button" style={styles.secondaryButton} onClick={()=>reviewAbandonmentReport(r,'rejected')}>Rejeter</button></div>:'—'}</td></tr>)}</tbody></table></div>
+           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}><span style={styles.planDescription}>{filteredAbandonmentReports.length} signalement(s) · Page {Math.min(abandonmentReportPage,abandonmentReportPageCount)}/{abandonmentReportPageCount}</span><div style={{display:'flex',gap:6}}><button type="button" disabled={abandonmentReportPage<=1} onClick={()=>setAbandonmentReportPage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button type="button" disabled={abandonmentReportPage>=abandonmentReportPageCount} onClick={()=>setAbandonmentReportPage(p=>Math.min(abandonmentReportPageCount,p+1))} style={styles.secondaryButton}>Suivant</button></div></div>
+         </div>}
+       </div>}
+       = 'dashboard' && <DashboardMetricGrid title="Indicateurs de discipline" metrics={[
         {label:'Incidents enregistrés',value:visibleIncidents.length},
         {label:'Incidents ordinaires',value:ordinaryCount},
         {label:'Cas graves / transmis',value:seriousCount},
