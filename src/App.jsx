@@ -3405,6 +3405,7 @@ function SchoolFinanceWorkspace({ profile }) {
           </div>
         </div>}
         {visibleSchedules.length===0&&<p style={styles.planDescription}>{scheduleSearch?'Aucune tranche ne correspond à la recherche.':'Aucune tranche '+(profile.role==='percepteur'?'approuvée':'enregistrée')+' pour cette année scolaire.'}</p>}
+        </article>}</div>
       </details>
       {['chef_etablissement','prefet_etudes'].includes(profile.role)&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>2. Fixer des frais particuliers pour un élève <span style={{float:'right'}}>⌄</span></summary>
