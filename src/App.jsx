@@ -9084,6 +9084,8 @@ function UserManagement({ profile }) {
   const [accountActionSaving, setAccountActionSaving] = useState(false);
   const [activePanel, setActivePanel] = useState('');
   const [selectedSchoolDetailId, setSelectedSchoolDetailId] = useState('');
+  const [accountListSearch, setAccountListSearch] = useState('');
+  const [accountListPage, setAccountListPage] = useState(1);
   const [accountSheetMode, setAccountSheetMode] = useState('');
   const [pendingAccessAction, setPendingAccessAction] = useState(null);
 
@@ -9290,17 +9292,47 @@ function UserManagement({ profile }) {
               <button type="button" disabled={accountActionSaving} onClick={()=>changeAccessStatus('school',school,school.is_active!==false)} style={school.is_active===false?styles.primaryButton:styles.secondaryButton}>{school.is_active===false?'Réactiver l’établissement':'Suspendre l’établissement'}</button>
             </article>
             <div style={styles.panelTitle}><div><h3>Comptes utilisateurs ({managers.length})</h3><p>Chaque compte peut être consulté séparément.</p></div></div>
-            {managers.length===0?<div style={styles.empty}>Aucun compte utilisateur trouvé pour cette école.</div>:managers.map(person=><article key={person.id} style={{...styles.planCard,background:'#fff'}}>
-              <strong style={{display:'block',color:'#123b70'}}>{person.full_name||'Nom non renseigné'}</strong>
-              <span style={styles.duration}>{accountRoleLabel(person.role)} · {person.is_active===false?'Compte suspendu':'Compte actif'}</span>
-              <p style={{...styles.planDescription,margin:'7px 0 0'}}>Identifiant : {person.email||person.phone||'Non renseigné'}</p>
-              <p style={{...styles.planDescription,margin:'3px 0 0'}}>Compte créé : {person.created_at?new Date(person.created_at).toLocaleDateString('fr-FR'):'Date inconnue'}</p>
-              <div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}>
-                <button type="button" style={styles.secondaryButton} onClick={()=>{setEditingAccountId(person.id);setAccountSheetMode('edit');setAccountName(person.full_name||'');setAccountIdentifierType(person.email?'email':'phone');setAccountIdentifier(person.email||person.phone||'');setAccountNewPassword('');setError('');setNotice('');}}>Modifier la fiche</button>
-                <button type="button" style={styles.secondaryButton} onClick={()=>{setEditingAccountId(person.id);setAccountSheetMode('password');setAccountNewPassword('');setError('');setNotice('');}}>Réinitialiser le mot de passe</button>
-                <button type="button" disabled={accountActionSaving||school.is_active===false} onClick={()=>changeAccessStatus('user',person,person.is_active!==false)} style={person.is_active===false?styles.primaryButton:styles.secondaryButton}>{person.is_active===false?'Réactiver ce compte':'Suspendre ce compte'}</button>
-              </div>
-            </article>)}
+            {managers.length===0?<div style={styles.empty}>Aucun compte utilisateur trouvé pour cette école.</div>:(()=>{
+              const matchingManagers=managers.filter(person=>[person.full_name,person.email,person.phone,accountRoleLabel(person.role),person.is_active===false?'suspendu':'actif'].filter(Boolean).join(' ').toLocaleLowerCase('fr').includes(accountListSearch.trim().toLocaleLowerCase('fr')));
+              const pageSize=15;
+              const pageCount=Math.max(1,Math.ceil(matchingManagers.length/pageSize));
+              const safePage=Math.min(accountListPage,pageCount);
+              const visibleManagers=matchingManagers.slice((safePage-1)*pageSize,safePage*pageSize);
+              return <div style={{display:'grid',gap:9}}>
+                <div style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>
+                  <input type="search" aria-label="Rechercher un compte utilisateur" value={accountListSearch} onChange={event=>{setAccountListSearch(event.target.value);setAccountListPage(1);}} placeholder="Rechercher nom, e-mail, téléphone, rôle ou statut…" style={{...styles.textInput,flex:'1 1 260px',minWidth:180}}/>
+                  <small style={styles.planDescription}>{matchingManagers.length} compte(s) / {managers.length}</small>
+                </div>
+                {!matchingManagers.length?<div style={styles.empty}>Aucun compte ne correspond à cette recherche.</div>:<>
+                  <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10}}>
+                    <table style={{width:'100%',minWidth:850,borderCollapse:'collapse',fontSize:12}}>
+                      <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['Nom','Fonction','Identifiant','Création','Statut','Actions'].map(h=><th key={h} style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+                      <tbody>{visibleManagers.map(person=><tr key={person.id}>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700}}>{person.full_name||'Nom non renseigné'}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{accountRoleLabel(person.role)}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{person.email||person.phone||'Non renseigné'}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{person.created_at?new Date(person.created_at).toLocaleDateString('fr-FR'):'—'}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700,color:person.is_active===false?'#b91c1c':'#087a4a'}}>{person.is_active===false?'Suspendu':'Actif'}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>
+                          <div style={{display:'flex',gap:6,flexWrap:'wrap',minWidth:310}}>
+                            <button type="button" style={styles.secondaryButton} onClick={()=>{setEditingAccountId(person.id);setAccountSheetMode('edit');setAccountName(person.full_name||'');setAccountIdentifierType(person.email?'email':'phone');setAccountIdentifier(person.email||person.phone||'');setAccountNewPassword('');setError('');setNotice('');}}>Modifier</button>
+                            <button type="button" style={styles.secondaryButton} onClick={()=>{setEditingAccountId(person.id);setAccountSheetMode('password');setAccountNewPassword('');setError('');setNotice('');}}>Mot de passe</button>
+                            <button type="button" disabled={accountActionSaving||school.is_active===false} onClick={()=>changeAccessStatus('user',person,person.is_active!==false)} style={person.is_active===false?styles.primaryButton:styles.secondaryButton}>{person.is_active===false?'Réactiver':'Suspendre'}</button>
+                          </div>
+                        </td>
+                      </tr>)}</tbody>
+                    </table>
+                  </div>
+                  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+                    <small style={styles.planDescription}>Page {safePage} / {pageCount}</small>
+                    <div style={{display:'flex',gap:6}}>
+                      <button type="button" style={styles.secondaryButton} disabled={safePage<=1} onClick={()=>setAccountListPage(page=>Math.max(1,page-1))}>Précédent</button>
+                      <button type="button" style={styles.secondaryButton} disabled={safePage>=pageCount} onClick={()=>setAccountListPage(page=>Math.min(pageCount,page+1))}>Suivant</button>
+                    </div>
+                  </div>
+                </>}
+              </div>;
+            })()}
             <button type="button" onClick={()=>{setMode('create_staff');setSchoolId(school.school_uuid);setActivePanel('create');setSelectedSchoolDetailId('');setError('');setNotice('');}} style={styles.primaryButton}><Plus size={17}/> Créer un compte dans cette école</button>
           </div>;
         })() : <div style={{display:'grid',gap:12}}>
