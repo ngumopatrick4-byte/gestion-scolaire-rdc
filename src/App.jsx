@@ -5294,6 +5294,9 @@ function AcademicManagement({ profile }) {
   const [classSearch, setClassSearch] = useState('');
   const [classPage, setClassPage] = useState(1);
   const classPageSize = 20;
+  const [yearSearch, setYearSearch] = useState('');
+  const [yearPage, setYearPage] = useState(1);
+  const yearPageSize = 20;
   const canManageYears = profile.role === 'chef_etablissement';
 
   async function loadAcademicData() {
@@ -5473,12 +5476,39 @@ function AcademicManagement({ profile }) {
         </>}
         {academicSection === 'years' && <>
         <h3>Années scolaires</h3>
-        {years.length === 0 ? <div style={styles.empty}>Aucune année scolaire n’est encore enregistrée pour cet établissement.</div> :
-          <div style={styles.planList}>{years.map(y => <article key={y.id} style={styles.planCard}>
-            <div style={styles.planTop}><h3>{y.name}</h3><span style={y.is_current ? styles.activeBadge : styles.inactiveBadge}>{y.is_current ? 'En cours' : y.start_date > new Date().toISOString().slice(0, 10) ? 'À venir' : 'Archivée'}</span></div>
-            <p style={styles.planDescription}>Du {y.start_date ? new Date(y.start_date + 'T00:00:00').toLocaleDateString('fr-FR') : '—'} au {y.end_date ? new Date(y.end_date + 'T00:00:00').toLocaleDateString('fr-FR') : '—'}</p>
-            {!y.is_current && canManageYears && <button type="button" disabled={saving} onClick={() => setCurrentYear(y.id)} style={styles.secondaryButton}>Définir comme année en cours</button>}
-          </article>)}</div>}
+        {years.length === 0 ? <div style={styles.empty}>Aucune année scolaire n’est encore enregistrée pour cet établissement.</div> : <>
+          <div style={{...styles.sectionToolbar,justifyContent:'space-between'}}>
+            <input style={{...styles.textInput,flex:'1 1 220px',maxWidth:340}} value={yearSearch} onChange={e=>{setYearSearch(e.target.value);setYearPage(1);}} placeholder="Rechercher une année ou un statut..." />
+            <span style={styles.duration}>{years.filter(y=>[y.name,y.is_current?'en cours':y.start_date>new Date().toISOString().slice(0,10)?'à venir':'archivée'].join(' ').toLowerCase().includes(yearSearch.trim().toLowerCase())).length} année(s)</span>
+          </div>
+          {(() => {
+            const rows = years.filter(y=>[y.name,y.is_current?'en cours':y.start_date>new Date().toISOString().slice(0,10)?'à venir':'archivée'].join(' ').toLowerCase().includes(yearSearch.trim().toLowerCase()));
+            const pages = Math.max(1,Math.ceil(rows.length/yearPageSize));
+            const page = Math.min(yearPage,pages);
+            const shown = rows.slice((page-1)*yearPageSize,page*yearPageSize);
+            return <>
+              <div style={{overflowX:'auto',border:'1px solid #dbe4ef',borderRadius:10}}>
+                <table style={{width:'100%',borderCollapse:'collapse',minWidth:600,fontSize:13}}>
+                  <thead><tr style={{background:'#edf3fa',textAlign:'left'}}>{['Année scolaire','Date de début','Date de fin','Statut','Action'].map(label=><th key={label} style={{padding:'10px',borderBottom:'1px solid #dbe4ef'}}>{label}</th>)}</tr></thead>
+                  <tbody>{shown.length ? shown.map(y=><tr key={y.id}>
+                    <td style={{padding:'9px 10px',borderBottom:'1px solid #edf1f6',fontWeight:600}}>{y.name}</td>
+                    <td style={{padding:'9px 10px',borderBottom:'1px solid #edf1f6'}}>{y.start_date?new Date(y.start_date+'T00:00:00').toLocaleDateString('fr-FR'):'—'}</td>
+                    <td style={{padding:'9px 10px',borderBottom:'1px solid #edf1f6'}}>{y.end_date?new Date(y.end_date+'T00:00:00').toLocaleDateString('fr-FR'):'—'}</td>
+                    <td style={{padding:'9px 10px',borderBottom:'1px solid #edf1f6'}}><span style={y.is_current?styles.activeBadge:styles.inactiveBadge}>{y.is_current?'En cours':y.start_date>new Date().toISOString().slice(0,10)?'À venir':'Archivée'}</span></td>
+                    <td style={{padding:'9px 10px',borderBottom:'1px solid #edf1f6'}}>{!y.is_current&&canManageYears?<button type="button" disabled={saving} onClick={()=>setCurrentYear(y.id)} style={styles.secondaryButton}>Activer</button>:'—'}</td>
+                  </tr>) : <tr><td colSpan="5" style={{padding:14,textAlign:'center',color:'#64748b'}}>Aucun résultat.</td></tr>}</tbody>
+                </table>
+              </div>
+              <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap',marginTop:12}}>
+                <span style={styles.planDescription}>Page {page} sur {pages} · {rows.length} résultat(s)</span>
+                <div style={{display:'flex',gap:8}}>
+                  <button type="button" disabled={page<=1} onClick={()=>setYearPage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button>
+                  <button type="button" disabled={page>=pages} onClick={()=>setYearPage(p=>Math.min(pages,p+1))} style={styles.secondaryButton}>Suivant</button>
+                </div>
+              </div>
+            </>;
+          })()}
+        </>}
         {canManageYears && <form onSubmit={createYear} style={{ marginTop: 18 }}>
           <div style={styles.panelTitle}>
             <h3>Ajouter une année scolaire</h3>
