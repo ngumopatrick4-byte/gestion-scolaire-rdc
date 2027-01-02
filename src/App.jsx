@@ -3598,6 +3598,8 @@ function SchoolCalendarWorkspace({profile}) {
   const [events,setEvents]=useState([]),[title,setTitle]=useState(''),[type,setType]=useState('vacation');
   const [calendarDocument,setCalendarDocument]=useState(null);
   const [from,setFrom]=useState(''),[to,setTo]=useState(''),[busy,setBusy]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const [eventSearch,setEventSearch]=useState(''),[eventPage,setEventPage]=useState(1);
+  const eventPageSize=20;
   async function load(){
     setBusy(true);setError('');
     const [national,local]=await Promise.all([
@@ -3624,6 +3626,10 @@ function SchoolCalendarWorkspace({profile}) {
     if(error)setError(error.message);else await load();
   }
   const typeLabel=t=>({holiday:'Jour férié national',vacation:'Vacances / congé',school_closure:'Fermeture exceptionnelle',school_day:'Jour de cours',other:'Autre événement'}[t]||t);
+  const filteredEvents=events.filter(item=>[item.title,typeLabel(item.event_type),item.source_label,item.school_uuid?'École':'National',item.start_date,item.end_date].filter(Boolean).join(' ').toLowerCase().includes(eventSearch.trim().toLowerCase()));
+  const eventPageCount=Math.max(1,Math.ceil(filteredEvents.length/eventPageSize));
+  const safeEventPage=Math.min(eventPage,eventPageCount);
+  const visibleEvents=filteredEvents.slice((safeEventPage-1)*eventPageSize,safeEventPage*eventPageSize);
   return <section style={styles.panel}>
     <div style={styles.panelTitle}><div><h2>Calendrier scolaire de la RDC</h2><p>Jours fériés nationaux, vacances et fermetures de votre établissement.</p></div><button type="button" style={styles.secondaryButton} onClick={load} disabled={busy}><RefreshCw size={16}/> Actualiser</button></div>
     <div style={styles.note}>Le calendrier national 2026-2027 est préchargé. Le système vérifie chaque mois de juin à septembre la page officielle et télécharge le nouveau PDF lorsqu’il est publié. La direction doit valider les dates de la nouvelle édition avant leur prise en compte dans le registre d’appel. Les événements nationaux validés ne peuvent pas être modifiés par l’école ; la direction peut ajouter les fermetures propres à l’établissement.</div>
@@ -3637,13 +3643,28 @@ function SchoolCalendarWorkspace({profile}) {
     </form>
     {error&&<p style={styles.error}>{error}</p>}{notice&&<p style={styles.notice}>{notice}</p>}
     <h3>Événements enregistrés</h3>
-    {busy?<p style={styles.muted}>Chargement...</p>:<div style={styles.planList}>{events.map(item=><article key={(item.school_uuid||'national')+'-'+item.id} style={styles.planCard}>
-      <div className={styles.planTop}><strong>{item.title}</strong><span style={item.school_uuid?styles.activeBadge:styles.pendingBadge}>{item.school_uuid?'École':'National'}</span></div>
-      <p style={styles.planDescription}>{typeLabel(item.event_type)}</p>
-      <strong>{new Date(item.start_date+'T00:00:00').toLocaleDateString('fr-FR')} – {new Date(item.end_date+'T00:00:00').toLocaleDateString('fr-FR')}</strong>
-      {item.source_label&&<p style={styles.planDescription}>{item.source_label}</p>}
-      {item.school_uuid&&<button type="button" style={styles.secondaryButton} onClick={()=>removeEvent(item)}>Supprimer</button>}
-    </article>)}</div>}
+    {busy?<p style={styles.muted}>Chargement...</p>:<>
+      <div style={styles.field}><label style={styles.label}>Rechercher un événement</label><input style={styles.textInput} value={eventSearch} onChange={e=>{setEventSearch(e.target.value);setEventPage(1);}} placeholder="Titre, type, origine ou date..."/></div>
+      {filteredEvents.length===0?<div style={styles.empty}>Aucun événement ne correspond à cette recherche.</div>:<>
+        <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10,marginTop:10}}>
+          <table style={{width:'100%',minWidth:680,borderCollapse:'collapse',fontSize:12}}>
+            <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['Événement','Type','Début','Fin','Origine','Action'].map(h=><th key={h} style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+            <tbody>{visibleEvents.map(item=><tr key={(item.school_uuid||'national')+'-'+item.id}>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',fontWeight:650}}>{item.title}</td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{typeLabel(item.event_type)}</td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{new Date(item.start_date+'T00:00:00').toLocaleDateString('fr-FR')}</td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{new Date(item.end_date+'T00:00:00').toLocaleDateString('fr-FR')}</td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{item.school_uuid?'Établissement':'National'}</td>
+              <td style={{padding:'8px',borderBottom:'1px solid #edf1f6'}}>{item.school_uuid?<button type="button" style={styles.secondaryButton} onClick={()=>removeEvent(item)}>Supprimer</button>:'—'}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:10}}>
+          <small style={styles.planDescription}>{filteredEvents.length} événement(s) · Page {safeEventPage}/{eventPageCount} · {eventPageSize} par page</small>
+          <div style={{display:'flex',gap:7}}><button type="button" style={styles.secondaryButton} disabled={safeEventPage<=1} onClick={()=>setEventPage(p=>Math.max(1,p-1))}>Précédent</button><button type="button" style={styles.secondaryButton} disabled={safeEventPage>=eventPageCount} onClick={()=>setEventPage(p=>Math.min(eventPageCount,p+1))}>Suivant</button></div>
+        </div>
+      </>}
+    </>}
   </section>;
 }
 
