@@ -6472,16 +6472,17 @@ function AdminDashboard({ profile, onLogout }) {
               <label style={styles.label}>Rechercher un forfait</label>
               <input style={styles.textInput} value={planSearch} onChange={e=>{setPlanSearch(e.target.value);setPlanPage(1);}} placeholder="Nom, durée, statut..."/>
             </div>
-            <div style={{overflowX:'auto'}}>
-              <table style={{width:'100%',borderCollapse:'collapse',minWidth:650,fontSize:13}}>
-                <thead><tr style={{background:'#f1f5f9',textAlign:'left'}}>{['Forfait','Durée','Prix CDF','Prix USD','Statut','Actions'].map(label=><th key={label} style={{padding:10,borderBottom:'1px solid #dbe3ed'}}>{label}</th>)}</tr></thead>
+            <div style={{overflowX:'auto',maxWidth:'100%',border:'1px solid #dbe5f0',borderRadius:10,position:'relative',WebkitOverflowScrolling:'touch'}}>
+              <p style={{margin:'0',padding:'6px 10px',fontSize:11,color:'#64748b',background:'#f8fafc'}}>Faites glisser le tableau horizontalement pour consulter toutes les colonnes. La colonne Actions reste visible.</p>
+              <table style={{width:'100%',borderCollapse:'separate',borderSpacing:0,minWidth:650,fontSize:13}}>
+                <thead><tr style={{background:'#f1f5f9',textAlign:'left'}}>{['Forfait','Durée','Prix CDF','Prix USD','Statut','Actions'].map((label,index)=><th key={label} style={{padding:10,borderBottom:'1px solid #dbe3ed',whiteSpace:'nowrap',...(index===5?{position:'sticky',right:0,zIndex:2,background:'#f1f5f9',boxShadow:'-5px 0 8px rgba(15,23,42,.08)'}:{})}}>{label}</th>)}</tr></thead>
                 <tbody>{visiblePlans.map(plan=><tr key={plan.id}>
-                  <td style={{padding:10,borderBottom:'1px solid #e5eaf1'}}><strong>{plan.name}</strong>{plan.description&&<div style={{fontSize:11,color:'#64748b'}}>{plan.description}</div>}</td>
+                  <td style={{padding:10,borderBottom:'1px solid #e5eaf1',background:'#fff'}}><strong>{plan.name}</strong>{plan.description&&<div style={{fontSize:11,color:'#64748b'}}>{plan.description}</div>}</td>
                   <td style={{padding:10,borderBottom:'1px solid #e5eaf1'}}>{durationLabels[plan.duration_months] || plan.duration_months+' mois'}</td>
                   <td style={{padding:10,borderBottom:'1px solid #e5eaf1',whiteSpace:'nowrap'}}>{Number(plan.price_cdf).toLocaleString('fr-FR')}</td>
                   <td style={{padding:10,borderBottom:'1px solid #e5eaf1',whiteSpace:'nowrap'}}>{Number(plan.price_usd).toLocaleString('en-US')}</td>
                   <td style={{padding:10,borderBottom:'1px solid #e5eaf1'}}><span style={plan.is_active?styles.activeBadge:styles.inactiveBadge}>{plan.is_active?'Actif':'Désactivé'}</span></td>
-                  <td style={{padding:10,borderBottom:'1px solid #e5eaf1',whiteSpace:'nowrap'}}><button onClick={()=>startEdit(plan)} style={styles.secondaryButton}><Pencil size={14}/> Modifier</button> <button onClick={()=>togglePlan(plan)} style={styles.secondaryButton}>{plan.is_active?'Désactiver':'Activer'}</button></td>
+                  <td style={{padding:10,borderBottom:'1px solid #e5eaf1',whiteSpace:'nowrap',position:'sticky',right:0,zIndex:1,background:'#fff',boxShadow:'-5px 0 8px rgba(15,23,42,.06)'}}><button onClick={()=>startEdit(plan)} style={styles.secondaryButton}><Pencil size={14}/> Modifier</button> <button onClick={()=>togglePlan(plan)} style={styles.secondaryButton}>{plan.is_active?'Désactiver':'Activer'}</button></td>
                 </tr>)}</tbody>
               </table>
             </div>
