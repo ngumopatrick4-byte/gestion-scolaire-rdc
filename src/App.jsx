@@ -2376,6 +2376,8 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
   const [marks, setMarks] = useState([]);
   const [feeCharges, setFeeCharges] = useState([]);
   const [feePayments, setFeePayments] = useState([]);
+  const [feePaymentSearch, setFeePaymentSearch] = useState('');
+  const [feePaymentPage, setFeePaymentPage] = useState(1);
   const [attendanceRecords, setAttendanceRecords] = useState([]);
   const [appreciations, setAppreciations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -2526,10 +2528,40 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
                       </article>;
                     }):<div style={styles.empty}>Aucun frais enregistré en {currency}.</div>}
                     <h3>Historique des versements confirmés · {currency}</h3>
-                    {payments.length?payments.map(payment=><article key={payment.id} style={styles.planCard}>
-                      <div style={styles.planTop}><strong>{moneyValue(payment.amount_paid,currency)}</strong><span style={styles.duration}>{payment.payment_date||'Date non précisée'}</span></div>
-                      <p style={styles.planDescription}>{payment.payment_method||'Mode non précisé'}{payment.transaction_reference?' · Réf. '+payment.transaction_reference:''}</p>
-                    </article>):<div style={styles.empty}>Aucun versement confirmé en {currency}.</div>}
+                    {payments.length?(()=>{
+                      const matchingPayments=payments.filter(payment=>[payment.payment_date,payment.payment_method,payment.transaction_reference,payment.amount_paid].filter(Boolean).join(' ').toLocaleLowerCase('fr').includes(feePaymentSearch.trim().toLocaleLowerCase('fr')));
+                      const pageSize=10;
+                      const pageCount=Math.max(1,Math.ceil(matchingPayments.length/pageSize));
+                      const safePage=Math.min(feePaymentPage,pageCount);
+                      const visiblePayments=matchingPayments.slice((safePage-1)*pageSize,safePage*pageSize);
+                      return <div style={{display:'grid',gap:8}}>
+                        <div style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>
+                          <input type="search" aria-label="Rechercher un versement confirmé" value={feePaymentSearch} onChange={event=>{setFeePaymentSearch(event.target.value);setFeePaymentPage(1);}} placeholder="Rechercher date, montant, mode ou référence…" style={{...styles.textInput,flex:'1 1 240px',minWidth:180}}/>
+                          <small style={styles.planDescription}>{matchingPayments.length} versement(s)</small>
+                        </div>
+                        {!matchingPayments.length?<div style={styles.empty}>Aucun versement ne correspond à cette recherche.</div>:<>
+                          <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10}}>
+                            <table style={{width:'100%',minWidth:540,borderCollapse:'collapse',fontSize:12}}>
+                              <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['Date','Montant','Mode de paiement','Référence','Statut'].map(label=><th key={label} style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8',whiteSpace:'nowrap'}}>{label}</th>)}</tr></thead>
+                              <tbody>{visiblePayments.map(payment=><tr key={payment.id}>
+                                <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{payment.payment_date||'—'}</td>
+                                <td style={{padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700,whiteSpace:'nowrap'}}>{moneyValue(payment.amount_paid,currency)}</td>
+                                <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{payment.payment_method||'Mode non précisé'}</td>
+                                <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{payment.transaction_reference||'—'}</td>
+                                <td style={{padding:8,borderBottom:'1px solid #edf1f6',color:'#087a4a',fontWeight:700}}>Confirmé</td>
+                              </tr>)}</tbody>
+                            </table>
+                          </div>
+                          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+                            <small style={styles.planDescription}>Page {safePage} / {pageCount}</small>
+                            <div style={{display:'flex',gap:6}}>
+                              <button type="button" style={styles.secondaryButton} disabled={safePage<=1} onClick={()=>setFeePaymentPage(page=>Math.max(1,page-1))}>Précédent</button>
+                              <button type="button" style={styles.secondaryButton} disabled={safePage>=pageCount} onClick={()=>setFeePaymentPage(page=>Math.min(pageCount,page+1))}>Suivant</button>
+                            </div>
+                          </div>
+                        </>}
+                      </div>;
+                    })():<div style={styles.empty}>Aucun versement confirmé en {currency}.</div>}
                   </section>;
                 })}
                 {!currencies.length&&<div style={styles.empty}>Aucun frais scolaire n’est enregistré dans votre dossier.</div>}
