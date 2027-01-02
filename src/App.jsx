@@ -9412,7 +9412,7 @@ function UserManagement({ profile }) {
           return <div style={{display:'grid',gap:14}}>
             <article style={{...styles.planCard,background:'#f8fbff'}}>
               <h3 style={{marginTop:0,color:'#123b70'}}>{school.name}</h3>
-              <p style={styles.planDescription}>{school.school_type==='primaire'?'École primaire':school.school_type==='secondaire'?'École secondaire':school.school_type==='complexe'?'Complexe scolaire':'Type non précisé'} · {school.is_active===false?'Établissement suspendu':subscription?.status==='trial'?'Période d’essai':subscription?.status==='active'?'Abonnement actif':subscription?.status||'Aucun abonnement'}</p>
+              <p style={styles.planDescription}>{school.school_type==='primaire'?'École primaire':school.school_type==='secondaire'?'École secondaire':school.school_type==='complexe'?'Complexe scolaire':'Type non précisé'} · {school.is_active===false?'Établissement suspendu':subscription?.status==='trial'?'Période d’essai':subscription?.status==='active'&&subscription.starts_at&&new Date(subscription.starts_at)>new Date()?'Abonnement programmé':subscription?.status==='active'?'Abonnement actif':subscription?.status||'Aucun abonnement'}</p>
               <p style={styles.planDescription}>Responsable : {managers.find(x=>x.role==='chef_etablissement')?.full_name||managers[0]?.full_name||'Non renseigné'}</p>
               <p style={styles.planDescription}>E-mail : {school.email||'Non renseigné'} · Téléphone : {school.phone||'Non renseigné'}</p>
               <button type="button" disabled={accountActionSaving} onClick={()=>changeAccessStatus('school',school,school.is_active!==false)} style={school.is_active===false?styles.primaryButton:styles.secondaryButton}>{school.is_active===false?'Réactiver l’établissement':'Suspendre l’établissement'}</button>
@@ -9467,7 +9467,7 @@ function UserManagement({ profile }) {
             const matchingSchools=customerSchools.filter(school=>{
               const managers=schoolProfiles.filter(person=>person.school_id===school.school_uuid);
               const subscription=schoolSubscriptions.find(item=>item.school_uuid===school.school_uuid);
-              const status=school.is_active===false?'Établissement suspendu':subscription?.status==='active'?'Abonnement actif':subscription?.status==='trial'?'Période d’essai':subscription?.status||'Aucun abonnement';
+              const status=school.is_active===false?'Établissement suspendu':subscription?.status==='active'&&subscription.starts_at&&new Date(subscription.starts_at)>new Date()?'Abonnement programmé':subscription?.status==='active'?'Abonnement actif':subscription?.status==='trial'?'Période d’essai':subscription?.status||'Aucun abonnement';
               const type=school.school_type==='primaire'?'École primaire':school.school_type==='secondaire'?'École secondaire':school.school_type==='complexe'?'Complexe scolaire':'Type non précisé';
               const manager=schoolProfiles.find(p=>p.school_id===school.school_uuid&&p.role==='chef_etablissement')?.full_name||managers[0]?.full_name||'';
               return [school.name,type,status,manager,school.email,school.phone].filter(Boolean).join(' ').toLocaleLowerCase('fr').includes(schoolDirectorySearch.trim().toLocaleLowerCase('fr'));
@@ -9488,7 +9488,7 @@ function UserManagement({ profile }) {
                     <tbody>{visibleSchools.map(school=>{
                       const managers=schoolProfiles.filter(person=>person.school_id===school.school_uuid);
                       const subscription=schoolSubscriptions.find(item=>item.school_uuid===school.school_uuid);
-                      const statusLabel=school.is_active===false?'Établissement suspendu':subscription?.status==='active'?'Abonnement actif':subscription?.status==='trial'?'Période d’essai':subscription?.status==='pending'?'En attente':subscription?.status==='expired'?'Expiré':subscription?.status==='suspended'?'Suspendu':subscription?.status||'Aucun abonnement';
+                      const statusLabel=school.is_active===false?'Établissement suspendu':subscription?.status==='active'&&subscription.starts_at&&new Date(subscription.starts_at)>new Date()?'Abonnement programmé':subscription?.status==='active'?'Abonnement actif':subscription?.status==='trial'?'Période d’essai':subscription?.status==='pending'?'En attente':subscription?.status==='expired'?'Expiré':subscription?.status==='suspended'?'Suspendu':subscription?.status||'Aucun abonnement';
                       const manager=schoolProfiles.find(p=>p.school_id===school.school_uuid&&p.role==='chef_etablissement')?.full_name||managers[0]?.full_name||'Non renseigné';
                       return <tr key={school.school_uuid}>
                         <td style={{padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700}}>{school.name}</td>
