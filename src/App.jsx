@@ -6034,6 +6034,7 @@ function AdminDashboard({ profile, onLogout }) {
           </div>
           {loadingPlans ? <p style={styles.muted}><LoaderCircle size={17} /> Chargement des forfaits...</p> :
             plans.length === 0 ? <div style={styles.empty}>Aucun forfait enregistré. Créez votre premier forfait ci-dessus.</div> :
+            <>
             <div style={{...styles.field,marginBottom:12}}>
               <label style={styles.label}>Rechercher un forfait</label>
               <input style={styles.textInput} value={planSearch} onChange={e=>{setPlanSearch(e.target.value);setPlanPage(1);}} placeholder="Nom, durée, statut..."/>
@@ -6054,7 +6055,7 @@ function AdminDashboard({ profile, onLogout }) {
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',marginTop:12}}>
               <small style={styles.muted}>{filteredPlans.length} forfait(s) · Page {safePlanPage}/{planPageCount}</small>
               <div style={{display:'flex',gap:8}}><button disabled={safePlanPage<=1} onClick={()=>setPlanPage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button disabled={safePlanPage>=planPageCount} onClick={()=>setPlanPage(p=>Math.min(planPageCount,p+1))} style={styles.secondaryButton}>Suivant</button></div>
-            </div>}
+            </div></>}
         </section>
         </div>
         <div style={{ display: activeSection === 'payments' ? 'block' : 'none' }}>
@@ -6067,6 +6068,7 @@ function AdminDashboard({ profile, onLogout }) {
           {paymentNotice && <p style={styles.notice}><CheckCircle2 size={17} /> {paymentNotice}</p>}
           {loadingPayments ? <p style={styles.muted}><LoaderCircle size={17} /> Chargement des paiements...</p> :
             payments.length === 0 ? <div style={styles.empty}>Aucun paiement transmis pour le moment.</div> :
+            <>
             <div style={{...styles.field,marginBottom:12}}>
               <label style={styles.label}>Rechercher un paiement</label>
               <input style={styles.textInput} value={paymentSearch} onChange={e=>{setPaymentSearch(e.target.value);setPaymentPage(1);}} placeholder="École, montant, mode, référence, payeur, statut..."/>
@@ -6088,7 +6090,7 @@ function AdminDashboard({ profile, onLogout }) {
             <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap',marginTop:12}}>
               <small style={styles.muted}>{filteredPayments.length} paiement(s) · Page {safePaymentPage}/{paymentPageCount}</small>
               <div style={{display:'flex',gap:8}}><button disabled={safePaymentPage<=1} onClick={()=>setPaymentPage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button disabled={safePaymentPage>=paymentPageCount} onClick={()=>setPaymentPage(p=>Math.min(paymentPageCount,p+1))} style={styles.secondaryButton}>Suivant</button></div>
-            </div>}
+            </div></>}
           <div style={styles.note}>Important : confirmer un paiement valide son règlement. L’activation automatique de l’abonnement sera ajoutée séparément avec une procédure serveur sécurisée.</div>
         </section>
         </div>
