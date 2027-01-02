@@ -75,24 +75,15 @@ function teacherStaffQuery(profile, columns = 'id') {
     .eq('statut', 'actif');
 }
 
-// Emblème original inspiré des couleurs nationales et du livre scolaire.
-// Il ne reproduit pas le logo officiel du ministère.
+// Identité visuelle officielle Mr-pen — Patrick NGUMO EPENDO.
 function EducationEmblem({ compact = false }) {
-  return (
-    <div style={{display:'inline-flex',alignItems:'center',gap:compact?7:10}}>
-      <div style={{width:compact?38:48,height:compact?38:48,borderRadius:compact?11:14,
-        background:'linear-gradient(145deg,#123b70,#1e5a96)',display:'grid',placeItems:'center',
-        border:'2px solid rgba(255,255,255,.75)',boxShadow:'0 3px 10px rgba(10,35,70,.18)',position:'relative'}}>
-        <BookOpen size={compact?20:26} color="#fff" strokeWidth={2.1}/>
-        <span style={{position:'absolute',bottom:3,left:7,right:7,height:3,borderRadius:3,
-          background:'linear-gradient(90deg,#00a3e0 0 33%,#f6d21a 33% 66%,#d9272e 66%)'}} />
-      </div>
-      {!compact && <div style={{display:'flex',flexDirection:'column',gap:2}}>
-        <strong style={{fontSize:12,letterSpacing:'.4px',color:'inherit'}}>ÉDUCATION RDC</strong>
-        <span style={{fontSize:10,opacity:.78}}>Identité éducative congolaise</span>
-      </div>}
-    </div>
-  );
+  return <img
+    src={compact ? "/mr-pen-mark.svg" : "/mr-pen-logo.svg"}
+    alt={compact ? "Monogramme Mr-pen" : "Mr-pen — Patrick NGUMO EPENDO, Gestion Scolaire RDC"}
+    style={compact
+      ? {display:'block',width:64,height:64,objectFit:'contain'}
+      : {display:'block',width:'min(100%,340px)',height:'auto',objectFit:'contain',margin:'0 auto 12px'}}
+  />;
 }
 
 
@@ -997,11 +988,9 @@ function App() {
     <div className="mrpen-modern-surface"><ModernTheme />
     <main style={styles.page}>
       <section style={styles.card}>
-        <div style={styles.logo}><GraduationCap size={42} /></div>
         <EducationEmblem />
         <h1 style={styles.title}>Gestion Scolaire RDC</h1>
         <p style={styles.subtitle}>La gestion scolaire simplifiée en RDC</p>
-        <div style={styles.brand}><School size={17} /> MR-PEN</div>
         <form onSubmit={handleLogin}>
           <label style={styles.label}>Compte institutionnel : adresse e-mail · Personnel : numéro de téléphone</label>
           <div style={styles.inputBox}>
