@@ -5291,6 +5291,9 @@ function AcademicManagement({ profile }) {
   const [academicSection, setAcademicSection] = useState('menu');
   const [classSection, setClassSection] = useState('menu');
   const [schoolType, setSchoolType] = useState('complexe');
+  const [classSearch, setClassSearch] = useState('');
+  const [classPage, setClassPage] = useState(1);
+  const classPageSize = 20;
   const canManageYears = profile.role === 'chef_etablissement';
 
   async function loadAcademicData() {
@@ -5545,11 +5548,38 @@ function AcademicManagement({ profile }) {
         </>}
         {classSection === 'list' && <>
         <h3>Liste des classes</h3>
-        {classes.length === 0 ? <div style={styles.empty}>Aucune classe enregistrée pour cette école.</div> :
-          <div style={styles.planList}>{classes.filter(c=>!selectedYear || String(c.school_year_id)===String(selectedYear)).map(c=><article key={c.id} style={styles.planCard}>
-            <div style={styles.planTop}><h3>{c.name}</h3><span style={styles.duration}>{c.level_type==='primaire'?'Primaire':c.level_type==='education_base'?'Éducation de base':'Secondaire'}</span></div>
-            <p style={styles.planDescription}>Année : {yearNameFor(c.school_year_id)} · Capacité : {c.capacity} élèves</p>
-          </article>)}</div>}
+        {classes.length === 0 ? <div style={styles.empty}>Aucune classe enregistrée pour cette école.</div> : <>
+          <div style={{...styles.sectionToolbar,justifyContent:'space-between'}}>
+            <input style={{...styles.textInput,flex:'1 1 230px',maxWidth:360}} value={classSearch} onChange={e=>{setClassSearch(e.target.value);setClassPage(1);}} placeholder="Rechercher une classe, section ou option..." />
+            <span style={styles.duration}>{classes.filter(c=>!selectedYear || String(c.school_year_id)===String(selectedYear)).filter(c=>[c.name,c.grade,c.section,c.option,c.level_type].filter(Boolean).join(' ').toLowerCase().includes(classSearch.trim().toLowerCase())).length} classe(s)</span>
+          </div>
+          {(() => {
+            const rows = classes.filter(c=>!selectedYear || String(c.school_year_id)===String(selectedYear)).filter(c=>[c.name,c.grade,c.section,c.option,c.level_type].filter(Boolean).join(' ').toLowerCase().includes(classSearch.trim().toLowerCase()));
+            const pages = Math.max(1,Math.ceil(rows.length/classPageSize));
+            const page = Math.min(classPage,pages);
+            const shown = rows.slice((page-1)*classPageSize,page*classPageSize);
+            return <>
+              <div style={{overflowX:'auto',border:'1px solid #dbe4ef',borderRadius:10}}>
+                <table style={{width:'100%',borderCollapse:'collapse',minWidth:560,fontSize:13}}>
+                  <thead><tr style={{background:'#edf3fa',textAlign:'left'}}>{['Classe','Niveau','Année scolaire','Capacité'].map(label=><th key={label} style={{padding:'10px',borderBottom:'1px solid #dbe4ef'}}>{label}</th>)}</tr></thead>
+                  <tbody>{shown.length ? shown.map(c=><tr key={c.id}>
+                    <td style={{padding:'9px 10px',borderBottom:'1px solid #edf1f6',fontWeight:600}}>{c.name}</td>
+                    <td style={{padding:'9px 10px',borderBottom:'1px solid #edf1f6'}}>{c.level_type==='primaire'?'Primaire':c.level_type==='education_base'?'Éducation de base':'Secondaire'}</td>
+                    <td style={{padding:'9px 10px',borderBottom:'1px solid #edf1f6'}}>{yearNameFor(c.school_year_id)}</td>
+                    <td style={{padding:'9px 10px',borderBottom:'1px solid #edf1f6'}}>{c.capacity} élèves</td>
+                  </tr>) : <tr><td colSpan="4" style={{padding:14,textAlign:'center',color:'#64748b'}}>Aucun résultat.</td></tr>}</tbody>
+                </table>
+              </div>
+              <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap',marginTop:12}}>
+                <span style={styles.planDescription}>Page {page} sur {pages} · {rows.length} résultat(s)</span>
+                <div style={{display:'flex',gap:8}}>
+                  <button type="button" disabled={page<=1} onClick={()=>setClassPage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button>
+                  <button type="button" disabled={page>=pages} onClick={()=>setClassPage(p=>Math.min(pages,p+1))} style={styles.secondaryButton}>Suivant</button>
+                </div>
+              </div>
+            </>;
+          })()}
+        </>}
         </>}
         </>}
       </>}
