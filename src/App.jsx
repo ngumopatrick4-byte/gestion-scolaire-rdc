@@ -1021,6 +1021,8 @@ function TeacherAppreciationsWorkspace({ profile }) {
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const [studentSearch,setStudentSearch]=useState('');
+  const [studentPage,setStudentPage]=useState(1);
   const rosterRequest=useRef(0);
   const assignmentsRequest=useRef(0);
 
@@ -1100,6 +1102,10 @@ function TeacherAppreciationsWorkspace({ profile }) {
   }
 
   const current=assignments.find(x=>x.id===selected);
+  const filteredStudents=students.filter(st=>[st.matricule,st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ').toLowerCase().includes(studentSearch.trim().toLowerCase()));
+  const studentPageSize=20;
+  const studentPageCount=Math.max(1,Math.ceil(filteredStudents.length/studentPageSize));
+  const visibleStudents=filteredStudents.slice((studentPage-1)*studentPageSize,studentPage*studentPageSize);
   return <section style={styles.panel}>
     <div style={styles.panelTitle}><div><h2>Appréciations par matière</h2><p>Rédigez une appréciation personnelle pour chaque élève de vos classes. Les appréciations sont rattachées à votre matière et à la période choisie.</p></div>
       <button type="button" onClick={loadAssignments} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
@@ -1114,18 +1120,23 @@ function TeacherAppreciationsWorkspace({ profile }) {
         <input style={styles.textInput} value={term} onChange={e=>setTerm(e.target.value)} maxLength={40} placeholder="Ex. Trimestre 1"/></div>
       {loading?<p style={styles.muted}>Chargement des élèves...</p>:!students.length?<div style={styles.empty}>Aucun élève inscrit dans cette classe pour cette année scolaire.</div>:<>
         <p style={styles.planDescription}>{current?.className} · {current?.subjectName} · {students.length} élève(s)</p>
-        <div style={styles.planList}>{students.map(st=><details key={st.id} style={{...styles.planCard,padding:0}}>
-          <summary style={{cursor:'pointer',padding:14,color:'#123b70',fontWeight:700}}>
-            {[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}
-            <span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Matricule : {st.matricule||'—'} · Ouvrir l’appréciation</span>
-          </summary>
-          <div style={{padding:'0 14px 14px'}}>
-            <textarea style={{...styles.textInput,minHeight:86,resize:'vertical',marginTop:4}}
-              value={values[String(st.id)]||''} maxLength={1200}
-              onChange={e=>setValues(v=>({...v,[String(st.id)]:e.target.value}))}
-              placeholder="Appréciation sur le travail, les progrès et les points à améliorer..."/>
-          </div>
-        </details>)}</div>
+        <div style={{...styles.field,marginTop:12}}><label style={styles.label}>Rechercher un élève</label><input style={styles.textInput} value={studentSearch} onChange={e=>{setStudentSearch(e.target.value);setStudentPage(1);}} placeholder="Nom, post-nom, prénom ou matricule..."/></div>
+        <div style={{overflowX:'auto',border:'1px solid #dce5ef',borderRadius:10}}>
+          <table style={{width:'100%',borderCollapse:'collapse',minWidth:620,fontSize:13}}>
+            <thead><tr style={{background:'#eef4fa',color:'#123b70',textAlign:'left'}}>{['N°','Matricule','Élève','Appréciation'].map(h=><th key={h} style={{padding:10,borderBottom:'1px solid #dce5ef'}}>{h}</th>)}</tr></thead>
+            <tbody>{visibleStudents.map((st,index)=><tr key={st.id}>
+              <td style={{padding:9,borderBottom:'1px solid #e8edf3'}}>{(studentPage-1)*studentPageSize+index+1}</td>
+              <td style={{padding:9,borderBottom:'1px solid #e8edf3',whiteSpace:'nowrap'}}>{st.matricule||'—'}</td>
+              <td style={{padding:9,borderBottom:'1px solid #e8edf3',fontWeight:650,minWidth:170}}>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</td>
+              <td style={{padding:9,borderBottom:'1px solid #e8edf3',minWidth:280}}><textarea style={{...styles.textInput,minHeight:65,resize:'vertical'}} value={values[String(st.id)]||''} maxLength={1200} onChange={e=>setValues(v=>({...v,[String(st.id)]:e.target.value}))} placeholder="Travail, progrès et points à améliorer..."/></td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+        {!filteredStudents.length&&<div style={styles.empty}>Aucun élève ne correspond à cette recherche.</div>}
+        <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap',marginTop:12}}>
+          <span style={styles.muted}>Page {studentPage} / {studentPageCount} · {filteredStudents.length} élève(s)</span>
+          <div style={{display:'flex',gap:8}}><button type="button" style={styles.secondaryButton} disabled={studentPage<=1} onClick={()=>setStudentPage(p=>Math.max(1,p-1))}>Précédent</button><button type="button" style={styles.secondaryButton} disabled={studentPage>=studentPageCount} onClick={()=>setStudentPage(p=>Math.min(studentPageCount,p+1))}>Suivant</button></div>
+        </div>
         <button type="button" disabled={saving} onClick={saveAppreciations} style={styles.primaryButton}>
           {saving?'Enregistrement...':'Enregistrer les appréciations'}
         </button>
