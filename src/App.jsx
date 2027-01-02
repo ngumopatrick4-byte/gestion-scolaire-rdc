@@ -2375,6 +2375,8 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
   const [timetable, setTimetable] = useState([]);
   const [marks, setMarks] = useState([]);
   const [feeCharges, setFeeCharges] = useState([]);
+  const [feeChargeSearch, setFeeChargeSearch] = useState('');
+  const [feeChargePage, setFeeChargePage] = useState(1);
   const [feePayments, setFeePayments] = useState([]);
   const [feePaymentSearch, setFeePaymentSearch] = useState('');
   const [feePaymentPage, setFeePaymentPage] = useState(1);
@@ -2519,16 +2521,46 @@ function StudentDashboard({ profile, onLogout, studentId: linkedStudentId = null
                       {label:'Solde restant',value:moneyValue(Math.max(0,totalDue-totalPaid),currency)},
                       {label:'Avancement',value:totalDue?Math.round(totalPaid/totalDue*100)+'%':'—'}
                     ]}/>
-                    {charges.length?charges.map(charge=>{
-                      const paid=paidByCharge.get(charge.id)||0;
-                      const due=Number(charge.amount_due||0);
-                      const balance=Math.max(0,due-paid);
-                      return <article key={charge.id} style={styles.planCard}>
-                        <div style={styles.planTop}><h3>{charge.fee_title||charge.category||'Frais scolaires'}</h3><span style={styles.duration}>{balance===0?'Payé':paid>0?'Partiellement payé':'À payer'}</span></div>
-                        <p style={styles.planDescription}>Échéance : {charge.due_date||'Non précisée'}</p>
-                        <p style={styles.planDescription}>Attendu : <strong>{moneyValue(due,currency)}</strong> · Payé : <strong>{moneyValue(paid,currency)}</strong> · Solde : <strong>{moneyValue(balance,currency)}</strong></p>
-                      </article>;
-                    }):<div style={styles.empty}>Aucun frais enregistré en {currency}.</div>}
+                    {charges.length?(()=>{
+                      const matchingCharges=charges.filter(charge=>[charge.fee_title,charge.category,charge.due_date,charge.amount_due].filter(Boolean).join(' ').toLocaleLowerCase('fr').includes(feeChargeSearch.trim().toLocaleLowerCase('fr')));
+                      const pageSize=10;
+                      const pageCount=Math.max(1,Math.ceil(matchingCharges.length/pageSize));
+                      const safePage=Math.min(feeChargePage,pageCount);
+                      const visibleCharges=matchingCharges.slice((safePage-1)*pageSize,safePage*pageSize);
+                      return <div style={{display:'grid',gap:8}}>
+                        <div style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>
+                          <input type="search" aria-label="Rechercher un frais scolaire" value={feeChargeSearch} onChange={event=>{setFeeChargeSearch(event.target.value);setFeeChargePage(1);}} placeholder="Rechercher un frais, une échéance ou un montant…" style={{...styles.textInput,flex:'1 1 240px',minWidth:180}}/>
+                          <small style={styles.planDescription}>{matchingCharges.length} frais</small>
+                        </div>
+                        {!matchingCharges.length?<div style={styles.empty}>Aucun frais ne correspond à cette recherche.</div>:<>
+                          <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10}}>
+                            <table style={{width:'100%',minWidth:620,borderCollapse:'collapse',fontSize:12}}>
+                              <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['Frais','Échéance','Attendu','Payé','Solde','Statut'].map(label=><th key={label} style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8',whiteSpace:'nowrap'}}>{label}</th>)}</tr></thead>
+                              <tbody>{visibleCharges.map(charge=>{
+                                const paid=paidByCharge.get(charge.id)||0;
+                                const due=Number(charge.amount_due||0);
+                                const balance=Math.max(0,due-paid);
+                                return <tr key={charge.id}>
+                                  <td style={{padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700}}>{charge.fee_title||charge.category||'Frais scolaires'}</td>
+                                  <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{charge.due_date||'—'}</td>
+                                  <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{moneyValue(due,currency)}</td>
+                                  <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{moneyValue(paid,currency)}</td>
+                                  <td style={{padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700,whiteSpace:'nowrap'}}>{moneyValue(balance,currency)}</td>
+                                  <td style={{padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700,color:balance===0?'#087a4a':paid>0?'#a16207':'#b91c1c'}}>{balance===0?'Payé':paid>0?'Partiellement payé':'À payer'}</td>
+                                </tr>;
+                              })}</tbody>
+                            </table>
+                          </div>
+                          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+                            <small style={styles.planDescription}>Page {safePage} / {pageCount}</small>
+                            <div style={{display:'flex',gap:6}}>
+                              <button type="button" style={styles.secondaryButton} disabled={safePage<=1} onClick={()=>setFeeChargePage(page=>Math.max(1,page-1))}>Précédent</button>
+                              <button type="button" style={styles.secondaryButton} disabled={safePage>=pageCount} onClick={()=>setFeeChargePage(page=>Math.min(pageCount,page+1))}>Suivant</button>
+                            </div>
+                          </div>
+                        </>}
+                      </div>;
+                    })():<div style={styles.empty}>Aucun frais enregistré en {currency}.</div>}
                     <h3>Historique des versements confirmés · {currency}</h3>
                     {payments.length?(()=>{
                       const matchingPayments=payments.filter(payment=>[payment.payment_date,payment.payment_method,payment.transaction_reference,payment.amount_paid].filter(Boolean).join(' ').toLocaleLowerCase('fr').includes(feePaymentSearch.trim().toLocaleLowerCase('fr')));
