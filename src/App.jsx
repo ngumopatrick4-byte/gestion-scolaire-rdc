@@ -6126,7 +6126,7 @@ function AdminDashboard({ profile, onLogout }) {
   const [paymentError, setPaymentError] = useState('');
   const [paymentNotice, setPaymentNotice] = useState('');
   const [processingPayment, setProcessingPayment] = useState(null);
-  const [activeSection, setActiveSection] = useState('menu');
+  const [activeSection, setActiveSection] = useState('overview');
   const [exchangeRate, setExchangeRate] = useState(null);
   const [rateInput, setRateInput] = useState('');
   const [rateSource, setRateSource] = useState('Cotations de changeurs et bureaux de change de Kinshasa');
@@ -6583,11 +6583,11 @@ function AdminOverview({ onNavigate }) {
     if (overviewResult.error) {
       setError('Chargement des indicateurs impossible : ' + overviewResult.error.message);
     } else {
-      setStats({
-        ...stats,
+      setStats(current => ({
+        ...current,
         ...(overviewResult.data || {}),
         super_admins: adminResult.count || 0
-      });
+      }));
     }
     if (adminResult.error && !overviewResult.error) {
       setError('Les autres indicateurs sont chargés, mais le nombre de comptes administrateurs est indisponible : ' + adminResult.error.message);
