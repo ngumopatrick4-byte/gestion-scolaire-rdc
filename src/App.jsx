@@ -1999,6 +1999,7 @@ function printWorkspaceReport({schoolName='',logoUrl='',title='Rapport d’activ
 
 function printVisibleWorkspaceReport({schoolName='Établissement scolaire',title='Rapport de travail',signatureBlocks=['Le responsable de la rubrique','Le Chef d’établissement'],sourceSelector=null}) {
   // Règle globale : impression isolée, identité de l’établissement et zones de visa.
+  schoolName=getActiveSchoolPrintName(schoolName||'Établissement scolaire');
   const source=sourceSelector?document.querySelector(sourceSelector):(document.querySelector('[data-print-report]')||document.querySelector('.adminContent'));
   // Si une cible précise est demandée, ne jamais imprimer toute l'application en solution de secours.
   if(!source){alert(sourceSelector?'La zone précise du rapport est introuvable. Actualisez la page puis réessayez.':'Aucun rapport disponible dans cette rubrique.');return;}
