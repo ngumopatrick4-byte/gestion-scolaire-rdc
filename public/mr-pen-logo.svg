@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 340" role="img" aria-labelledby="title desc">
+<title id="title">Mr-pen — Patrick NGUMO EPENDO</title><desc id="desc">Identité de marque Mr-pen, Gestion Scolaire RDC, en bleu royal et or.</desc>
+<defs><linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0d57ad"/><stop offset="1" stop-color="#06285f"/></linearGradient><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe18a"/><stop offset="1" stop-color="#c88a16"/></linearGradient></defs>
+<rect width="760" height="340" rx="28" fill="#fff"/>
+<g transform="translate(26 28)">
+<path d="M20 180 Q155 132 290 180 L290 215 Q155 170 20 215Z" fill="url(#blue)"/>
+<path d="M20 180 Q155 105 290 180" fill="none" stroke="url(#gold)" stroke-width="9" stroke-linecap="round"/>
+<path d="M42 174 L42 88 L112 132 L182 88 L182 174" fill="none" stroke="url(#blue)" stroke-width="18" stroke-linejoin="round"/>
+<path d="M134 174 L134 88 L204 132 L274 88 L274 174" fill="none" stroke="url(#blue)" stroke-width="18" stroke-linejoin="round"/>
+<path d="M26 48 L150 6 L274 48 L150 88Z" fill="url(#blue)" stroke="url(#gold)" stroke-width="5"/>
+<path d="M150 88 V108" stroke="#c88a16" stroke-width="5"/><path d="M274 48 V90" stroke="#c88a16" stroke-width="4"/><circle cx="274" cy="94" r="7" fill="#c88a16"/>
+<path d="M92 220 Q150 245 208 220" fill="none" stroke="url(#gold)" stroke-width="6" stroke-linecap="round"/>
+</g>
+<g font-family="Arial,Helvetica,sans-serif">
+<text x="350" y="150" font-size="88" font-weight="900" letter-spacing="-5" fill="#073b83">Mr<tspan fill="#d49a20">-</tspan>pen</text>
+<path d="M350 169 H710" stroke="url(#gold)" stroke-width="5" stroke-linecap="round"/>
+<text x="352" y="205" font-size="22" font-weight="800" letter-spacing="1.2" fill="#153b70">PATRICK NGUMO EPENDO</text>
+<text x="352" y="247" font-size="25" font-weight="800" fill="#073b83">GESTION SCOLAIRE RDC</text>
+<text x="352" y="278" font-size="16" font-style="italic" fill="#536b8a">La gestion scolaire simplifiée en RDC</text>
+<text x="352" y="311" font-size="13" font-weight="700" letter-spacing="2" fill="#c18a19">ÉDUCATION • INNOVATION • CONFIANCE</text>
+</g></svg>
