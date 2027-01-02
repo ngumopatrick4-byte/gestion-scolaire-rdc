@@ -1583,8 +1583,10 @@ function PedagogicalDocumentsWorkspace({ profile }) {
   });
   const documentPageCount=Math.max(1,Math.ceil(filteredDocuments.length/documentPageSize));
   const visibleDocuments=filteredDocuments.slice((documentPage-1)*documentPageSize,documentPage*documentPageSize);
-  function printPedagogicalDocuments(){
-    printWorkspaceReport({schoolName:'Établissement scolaire',title:'REGISTRE DES DOCUMENTS PÉDAGOGIQUES',
+  async function printPedagogicalDocuments(){
+    const {data:school,error:schoolError}=await supabase.from('schools').select('name,logo_url').eq('school_uuid',profile.school_id).maybeSingle();
+    if(schoolError){setError('Impossible de charger l’identité de l’établissement pour l’impression : '+schoolError.message);return;}
+    printWorkspaceReport({schoolName:school?.name||'Établissement scolaire',logoUrl:school?.logo_url||'',title:'REGISTRE DES DOCUMENTS PÉDAGOGIQUES',
       subtitle:isTeacher?'Déclaration des documents détenus':'Contrôle des documents présentés par les enseignants',
       headers:isTeacher?['N°','Document','Déclaration','Statut','Observation direction']:['N°','Enseignant','Document','Déclaration','Statut','Observation'],
       rows:filteredDocuments.map((row,index)=>isTeacher
@@ -1970,12 +1972,20 @@ function AssessmentWorkspace({ profile }) {
 
 
 function getActiveSchoolPrintLogo() {
+  // Sélectionne uniquement le logo institutionnel affiché dans l'espace de l'école.
   const logo=document.querySelector('[data-school-logo] img, .mrpen-hero-school-mark img, .school-logo img');
   return logo?.currentSrc||logo?.src||'';
 }
 
-function printWorkspaceReport({schoolName='Établissement scolaire',logoUrl='',title='Rapport d’activité',subtitle='',headers=[],rows=[],orientation='portrait',signatureBlocks=['Le responsable','Le Chef d’établissement']}) {
+function getActiveSchoolPrintName(fallback='Établissement scolaire') {
+  const heading=document.querySelector('.mrpen-hero-school-name');
+  const name=heading?.textContent?.trim();
+  return name||fallback;
+}
+
+function printWorkspaceReport({schoolName='',logoUrl='',title='Rapport d’activité',subtitle='',headers=[],rows=[],orientation='portrait',signatureBlocks=['Le responsable','Le Chef d’établissement']}) {
   const esc=value=>String(value??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  schoolName=getActiveSchoolPrintName(schoolName||'Établissement scolaire');
   logoUrl=logoUrl||getActiveSchoolPrintLogo();
   const popup=window.open('','_blank');
   if(!popup){alert('Autorisez les fenêtres contextuelles pour imprimer le rapport.');return;}
@@ -8343,7 +8353,7 @@ function StaffManagement({ profile }) {
     const popup = window.open('', '_blank');
     if (!popup) { alert('Autorisez les fenêtres contextuelles pour imprimer.'); return; }
     const body = rows.map(person => `<tr><td>${esc(person.matricule)}</td><td>${esc([person.nom,person.post_nom,person.prenom].filter(Boolean).join(' '))}</td><td>${esc(functionLabel(person.fonction))}</td><td>${esc(person.academic_grade)}</td><td>${esc(person.domaine_specialisation)}</td><td>${canEdit ? esc(person.telephone) : '—'}</td><td>${esc(person.statut)}</td></tr>`).join('');
-    popup.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Liste du personnel</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Arial,sans-serif;color:#172b4d}h1,h2{text-align:center}p{font-size:12px}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #9aa9bb;padding:6px;text-align:left}th{background:#eaf2fb}.sign{display:flex;justify-content:space-between;margin-top:45px}.sign div{width:40%;text-align:center}</style></head><body><header style="display:flex;align-items:center;justify-content:center;gap:14px"><img src="${esc(getActiveSchoolPrintLogo())}" style="width:58px;height:58px;object-fit:contain;${getActiveSchoolPrintLogo()?'':'display:none'}"><h1>${esc(profile.school_name || 'Établissement scolaire')}</h1></header><h2>LISTE NOMINATIVE DU PERSONNEL</h2><p>Année scolaire : ____________ · Généré le : ${new Date().toLocaleDateString('fr-FR')} · Effectif : ${rows.length}</p><table><thead><tr><th>Matricule</th><th>Nom complet</th><th>Fonction</th><th>Grade / diplôme</th><th>Domaine</th><th>Téléphone</th><th>Statut</th></tr></thead><tbody>${body}</tbody></table><div class="sign"><div>Le Chef d’établissement<br><br><br>Nom, signature et cachet</div><div>Le responsable administratif<br><br><br>Nom et signature</div></div><script>window.onload=()=>window.print()</script></body></html>`);
+    popup.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Liste du personnel</title><style>@page{size:A4 landscape;margin:12mm}body{font-family:Arial,sans-serif;color:#172b4d}h1,h2{text-align:center}p{font-size:12px}table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #9aa9bb;padding:6px;text-align:left}th{background:#eaf2fb}.sign{display:flex;justify-content:space-between;margin-top:45px}.sign div{width:40%;text-align:center}</style></head><body><header style="display:flex;align-items:center;justify-content:center;gap:14px"><img src="${esc(getActiveSchoolPrintLogo())}" style="width:58px;height:58px;object-fit:contain;${getActiveSchoolPrintLogo()?'':'display:none'}"><h1>${esc(getActiveSchoolPrintName(profile.school_name || 'Établissement scolaire'))}</h1></header><h2>LISTE NOMINATIVE DU PERSONNEL</h2><p>Année scolaire : ____________ · Généré le : ${new Date().toLocaleDateString('fr-FR')} · Effectif : ${rows.length}</p><table><thead><tr><th>Matricule</th><th>Nom complet</th><th>Fonction</th><th>Grade / diplôme</th><th>Domaine</th><th>Téléphone</th><th>Statut</th></tr></thead><tbody>${body}</tbody></table><div class="sign"><div>Le Chef d’établissement<br><br><br>Nom, signature et cachet</div><div>Le responsable administratif<br><br><br>Nom et signature</div></div><script>window.onload=()=>window.print()</script></body></html>`);
     popup.document.close();
   }
 
@@ -8360,7 +8370,7 @@ function StaffManagement({ profile }) {
       ['Domaine de spécialisation',person.domaine_specialisation],['Engagement',person.type_engagement],
       ['Date de prise de service',person.date_prise_service],['Statut',person.statut]
     ];
-    popup.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Fiche du personnel</title><style>@page{size:A4 portrait;margin:18mm}body{font-family:Arial,sans-serif;color:#172b4d}h1,h2{text-align:center}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.item{border-bottom:1px solid #d5deea;padding:7px}.label{font-size:10px;color:#64748b}.value{font-weight:600;margin-top:3px}.sign{display:flex;justify-content:space-between;margin-top:55px}.sign div{width:40%;text-align:center}</style></head><body><header style="display:flex;align-items:center;justify-content:center;gap:14px"><img src="${esc(getActiveSchoolPrintLogo())}" style="width:58px;height:58px;object-fit:contain;${getActiveSchoolPrintLogo()?'':'display:none'}"><h1>${esc(profile.school_name || 'Établissement scolaire')}</h1></header><h2>FICHE INDIVIDUELLE DU PERSONNEL</h2><p>Date d’édition : ${new Date().toLocaleDateString('fr-FR')}</p><div class="grid">${fields.map(([label,value])=>`<div class="item"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div></div>`).join('')}</div><div class="sign"><div>Le membre du personnel<br><br>Signature</div><div>Le Chef d’établissement<br><br>Signature et cachet</div></div><script>window.onload=()=>window.print()</script></body></html>`);
+    popup.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Fiche du personnel</title><style>@page{size:A4 portrait;margin:18mm}body{font-family:Arial,sans-serif;color:#172b4d}h1,h2{text-align:center}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.item{border-bottom:1px solid #d5deea;padding:7px}.label{font-size:10px;color:#64748b}.value{font-weight:600;margin-top:3px}.sign{display:flex;justify-content:space-between;margin-top:55px}.sign div{width:40%;text-align:center}</style></head><body><header style="display:flex;align-items:center;justify-content:center;gap:14px"><img src="${esc(getActiveSchoolPrintLogo())}" style="width:58px;height:58px;object-fit:contain;${getActiveSchoolPrintLogo()?'':'display:none'}"><h1>${esc(getActiveSchoolPrintName(profile.school_name || 'Établissement scolaire'))}</h1></header><h2>FICHE INDIVIDUELLE DU PERSONNEL</h2><p>Date d’édition : ${new Date().toLocaleDateString('fr-FR')}</p><div class="grid">${fields.map(([label,value])=>`<div class="item"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div></div>`).join('')}</div><div class="sign"><div>Le membre du personnel<br><br>Signature</div><div>Le Chef d’établissement<br><br>Signature et cachet</div></div><script>window.onload=()=>window.print()</script></body></html>`);
     popup.document.close();
   }
 
