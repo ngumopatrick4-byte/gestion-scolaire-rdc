@@ -3015,6 +3015,8 @@ function SchoolFinanceWorkspace({ profile }) {
   const [remittancePage,setRemittancePage]=useState(1);
   const [studentFeeSearch,setStudentFeeSearch]=useState('');
   const [studentFeePage,setStudentFeePage]=useState(1);
+  const [scheduleSearch,setScheduleSearch]=useState('');
+  const [schedulePage,setSchedulePage]=useState(1);
   const financePageSize=15;
 
   const money = value => Number(value||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' CDF';
@@ -3022,6 +3024,12 @@ function SchoolFinanceWorkspace({ profile }) {
   const studentById = id => students.find(s=>String(s.id)===String(id));
   const chargeById = id => charges.find(x=>x.id===id);
   const classById = id => classes.find(x=>String(x.id)===String(id));
+  const visibleSchedules=installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)&&(profile.role!=='percepteur'||x.status==='approved')).filter(x=>{
+    const cl=classById(x.class_id),q=scheduleSearch.trim().toLocaleLowerCase('fr');
+    return !q||[cl?.name,cl?.option,x.title,x.installment_no,x.status].some(v=>String(v||'').toLocaleLowerCase('fr').includes(q));
+  });
+  const schedulePages=Math.max(1,Math.ceil(visibleSchedules.length/financePageSize));
+  const pagedSchedules=visibleSchedules.slice((schedulePage-1)*financePageSize,schedulePage*financePageSize);
   const remittanceActorName = id => { const person=remittanceStaff.find(x=>String(x.profile_id)===String(id)); return person?[person.nom,person.post_nom,person.prenom].filter(Boolean).join(' ')||person.fonction||'Personnel de l’établissement':'Compte utilisateur'; };
 
   async function loadFinance(){
@@ -3373,18 +3381,30 @@ function SchoolFinanceWorkspace({ profile }) {
           <button type="submit" disabled={saving||!!(annualFeeProposals.find(p=>String(p.school_year_id)===String(selectedYear))&&annualFeeProposals.find(p=>String(p.school_year_id)===String(selectedYear)).status!=='pending')} style={styles.primaryButton}>{installmentSchedules.some(x=>String(x.school_year_id)===String(selectedYear))?'Ajouter / modifier dans le dossier annuel':'Créer le dossier annuel et ajouter la tranche'}</button>
         </form>}
         {['chef_etablissement','prefet_etudes'].includes(profile.role)&&annualFeeProposals.some(p=>String(p.school_year_id)===String(selectedYear)&&p.status==='pending')&&<button type="button" disabled={saving} onClick={approveAnnualFeeProposal} style={styles.primaryButton}>Valider et appliquer le dossier annuel aux élèves</button>}
-        {installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)).length>0&&<div style={styles.planList}>{installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)&&(profile.role!=='percepteur'||x.status==='approved')).map(schedule=>{const cl=classById(schedule.class_id);return <article key={schedule.id} style={styles.planCard}>
-          <div style={styles.planTop}><strong>{cl?.name||'Classe'}{cl?.option?' · '+cl.option:''} — {schedule.title}</strong><span style={schedule.status==='approved'?styles.activeBadge:styles.pendingBadge}>{schedule.status==='approved'?'Approuvée':schedule.status==='rejected'?'Rejetée':'En attente du préfet'}</span></div>
-          <p style={styles.planDescription}>{schedule.installment_no}{schedule.installment_no===1?'re':'e'} tranche · {money(schedule.amount)} par élève · Échéance : {new Date(schedule.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</p>
-          {canProposeInstallments&&schedule.status==='pending'&&<button type="button" onClick={()=>editAnnualFeeLine(schedule)} style={styles.secondaryButton}>Modifier cette tranche</button>}
-        </article>;})}</div>}
-      </article>}
-        {profile.role==='percepteur'&&<article style={styles.planCard}>
-          <strong>Tranches approuvées — consultation uniquement</strong>
-          <p style={styles.planDescription}>Le percepteur peut consulter les montants et échéances approuvés, sans créer ni modifier les frais.</p>
-          {!installmentSchedules.some(x=>String(x.school_year_id)===String(selectedYear)&&x.status==='approved')?<p style={styles.planDescription}>Aucune tranche approuvée pour cette année scolaire.</p>:
-          <div style={styles.planList}>{installmentSchedules.filter(x=>String(x.school_year_id)===String(selectedYear)&&x.status==='approved').map(schedule=>{const cl=classById(schedule.class_id);return <div key={schedule.id} style={styles.planCard}><strong>{cl?.name||'Classe'}{cl?.option?' · '+cl.option:''} — {schedule.title}</strong><p style={styles.planDescription}>{schedule.installment_no}{schedule.installment_no===1?'re':'e'} tranche · {money(schedule.amount)} par élève · Échéance : {new Date(schedule.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</p></div>;})}</div>}
-        </article>}</div>
+        {profile.role==='percepteur'&&<p style={styles.planDescription}>Consultation uniquement : les tranches approuvées sont visibles sans possibilité de création ni de modification.</p>}
+        {visibleSchedules.length>0&&<div style={{marginTop:12}}>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:10}}>
+            <input type="search" value={scheduleSearch} onChange={e=>{setScheduleSearch(e.target.value);setSchedulePage(1);}} placeholder="Rechercher classe, option, intitulé ou statut..." style={{...styles.textInput,flex:'1 1 240px'}}/>
+            <span style={styles.planDescription}>{visibleSchedules.length} tranche(s)</span>
+          </div>
+          <div style={{overflowX:'auto'}}><table style={{width:'100%',minWidth:680,borderCollapse:'collapse',fontSize:12}}>
+            <thead><tr>{['Classe / option','Tranche','Intitulé','Montant / élève','Échéance','État',...(canProposeInstallments?['Action']:[])].map(h=><th key={h} style={{textAlign:'left',padding:8,borderBottom:'2px solid #dbe3ee',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+            <tbody>{pagedSchedules.map(schedule=>{const cl=classById(schedule.class_id);return <tr key={schedule.id}>
+              <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{cl?.name||'Classe'}{cl?.option?' · '+cl.option:''}</td>
+              <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{schedule.installment_no}{schedule.installment_no===1?'re':'e'}</td>
+              <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{schedule.title}</td>
+              <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{money(schedule.amount)}</td>
+              <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{new Date(schedule.due_date+'T00:00:00').toLocaleDateString('fr-FR')}</td>
+              <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}><span style={schedule.status==='approved'?styles.activeBadge:schedule.status==='rejected'?styles.inactiveBadge:styles.pendingBadge}>{schedule.status==='approved'?'Approuvée':schedule.status==='rejected'?'Rejetée':'En attente du préfet'}</span></td>
+              {canProposeInstallments&&<td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{schedule.status==='pending'?<button type="button" onClick={()=>editAnnualFeeLine(schedule)} style={styles.secondaryButton}>Modifier</button>:'—'}</td>}
+            </tr>;})}</tbody>
+          </table></div>
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginTop:10}}>
+            <span style={styles.planDescription}>Page {Math.min(schedulePage,schedulePages)} / {schedulePages}</span>
+            <div style={{display:'flex',gap:6}}><button type="button" disabled={schedulePage<=1} onClick={()=>setSchedulePage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button type="button" disabled={schedulePage>=schedulePages} onClick={()=>setSchedulePage(p=>Math.min(schedulePages,p+1))} style={styles.secondaryButton}>Suivant</button></div>
+          </div>
+        </div>}
+        {visibleSchedules.length===0&&<p style={styles.planDescription}>{scheduleSearch?'Aucune tranche ne correspond à la recherche.':'Aucune tranche '+(profile.role==='percepteur'?'approuvée':'enregistrée')+' pour cette année scolaire.'}</p>}
       </details>
       {['chef_etablissement','prefet_etudes'].includes(profile.role)&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>2. Fixer des frais particuliers pour un élève <span style={{float:'right'}}>⌄</span></summary>
