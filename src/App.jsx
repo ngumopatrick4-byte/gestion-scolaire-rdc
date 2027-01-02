@@ -3013,6 +3013,8 @@ function SchoolFinanceWorkspace({ profile }) {
   const [pendingPage,setPendingPage]=useState(1);
   const [remittanceSearch,setRemittanceSearch]=useState('');
   const [remittancePage,setRemittancePage]=useState(1);
+  const [studentFeeSearch,setStudentFeeSearch]=useState('');
+  const [studentFeePage,setStudentFeePage]=useState(1);
   const financePageSize=15;
 
   const money = value => Number(value||0).toLocaleString('fr-FR',{maximumFractionDigits:2})+' CDF';
@@ -3109,6 +3111,17 @@ function SchoolFinanceWorkspace({ profile }) {
   });
   const remittancePages=Math.max(1,Math.ceil(filteredRemittances.length/financePageSize));
   const visibleRemittances=filteredRemittances.slice((remittancePage-1)*financePageSize,remittancePage*financePageSize);
+  const studentFeeRows=classStudents.map(student=>{
+    const studentCharges=visibleCharges.filter(c=>String(c.student_id)===String(student.id));
+    const due=studentCharges.reduce((sum,c)=>sum+Number(c.amount_due||0),0);
+    const paid=studentCharges.reduce((sum,c)=>sum+(paidByCharge.get(c.id)||0),0);
+    return {student,studentCharges,due,paid,balance:Math.max(0,due-paid)};
+  }).filter(row=>{
+    const q=studentFeeSearch.trim().toLocaleLowerCase('fr');
+    return !q||[fullName(row.student),row.student.matricule,classById(row.student.class_id)?.name].some(v=>String(v||'').toLocaleLowerCase('fr').includes(q));
+  });
+  const studentFeePages=Math.max(1,Math.ceil(studentFeeRows.length/financePageSize));
+  const visibleStudentFeeRows=studentFeeRows.slice((studentFeePage-1)*financePageSize,studentFeePage*financePageSize);
   const reportPayments=confirmedPayments.filter(p=>{
     const day=String(p.payment_date||'').slice(0,10);
     const charge=charges.find(c=>c.id===p.charge_id);
@@ -3559,29 +3572,43 @@ function SchoolFinanceWorkspace({ profile }) {
       {profile.role!=='comptable'&&<details style={{border:'1px solid #dbe3ee',borderRadius:12,margin:'10px 0',background:'#fff',overflow:'hidden'}}>
         <summary style={{cursor:'pointer',padding:'14px 16px',fontWeight:700,color:'#123b70',background:'#f8fafc',listStyle:'none'}}>8. État des frais par élève <span style={{float:'right'}}>⌄</span></summary>
         <div style={{padding:14}}><div style={{display:"flex",justifyContent:"flex-end",marginBottom:10}}><button type="button" onClick={printStudentFeeStatement} disabled={!classStudents.length} style={styles.primaryButton}>Imprimer l’état des frais par élève</button></div><article style={styles.planCard}>
-          {!classStudents.length?<div style={styles.empty}>Aucun élève inscrit pour les filtres choisis.</div>:
-          <div style={styles.planList}>{classStudents.map(student=>{
-            const studentCharges=visibleCharges.filter(c=>String(c.student_id)===String(student.id));
-            const studentDue=studentCharges.reduce((sum,c)=>sum+Number(c.amount_due||0),0);
-            const studentPaid=studentCharges.reduce((sum,c)=>sum+(paidByCharge.get(c.id)||0),0);
-            const studentBalance=Math.max(0,studentDue-studentPaid);
-            return <article key={student.id} style={styles.planCard}>
-              <div style={styles.planTop}><strong>{fullName(student)}</strong><span style={studentCharges.length?(studentBalance===0?styles.activeBadge:styles.pendingBadge):styles.pendingBadge}>{studentCharges.length?(studentBalance===0?'Soldé':'Solde dû'):'Aucun frais'}</span></div>
-              <p style={styles.planDescription}>{student.matricule||'Sans matricule'} · {classById(student.class_id)?.name||'Classe non précisée'}</p>
-              <p style={styles.planDescription}>Total dû : <strong>{money(studentDue)}</strong> · Total payé : <strong>{money(studentPaid)}</strong> · Reste : <strong>{money(studentBalance)}</strong></p>
-              {!studentCharges.length?<p style={styles.planDescription}>Aucun frais approuvé n’est enregistré pour cet élève. Aucun paiement ne peut être encaissé sans frais approuvés.</p>:
-              <div style={styles.planList}>{studentCharges.map(c=>{
-                const paid=paidByCharge.get(c.id)||0;
-                const balance=Math.max(0,Number(c.amount_due||0)-paid);
-                const history=confirmedPayments.filter(p=>p.charge_id===c.id);
-                return <div key={c.id} style={{borderTop:'1px solid #e2e8f0',paddingTop:10,marginTop:8}}>
-                  <strong>{c.fee_title}</strong>
-                  <p style={styles.planDescription}>Échéance : {c.due_date?new Date(c.due_date+'T00:00:00').toLocaleDateString('fr-FR'):'—'} · Dû : {money(c.amount_due)} · Payé : {money(paid)} · Solde : <strong>{money(balance)}</strong></p>
-                  <p style={styles.planDescription}>Historique des versements confirmés :</p>
-                  {!history.length?<p style={styles.planDescription}>Aucun versement confirmé.</p>:
-                    history.map(p=><p key={p.id} style={styles.planDescription}>• {formatPaymentDate(p.payment_date)} — {money(p.amount_paid)} — {p.payment_method||'Mode non précisé'}{p.transaction_reference?' · Réf. '+p.transaction_reference:''}</p>)}
-                </div>;
-              })}</div>}
+          {!classStudents.length?<div style={styles.empty}>Aucun élève inscrit pour les filtres choisis.</div>:<>
+            <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center',marginBottom:10}}>
+              <input type="search" value={studentFeeSearch} onChange={e=>{setStudentFeeSearch(e.target.value);setStudentFeePage(1);}} placeholder="Rechercher élève, matricule ou classe..." style={{...styles.textInput,flex:'1 1 230px'}}/>
+              <span style={styles.planDescription}>{studentFeeRows.length} élève(s)</span>
+            </div>
+            <div style={{overflowX:'auto'}}><table style={{width:'100%',minWidth:760,borderCollapse:'collapse',fontSize:12}}>
+              <thead><tr>{['Élève / matricule','Classe','Frais','Total dû','Total payé','Reste','Situation'].map(h=><th key={h} style={{textAlign:'left',padding:8,borderBottom:'2px solid #dbe3ee',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+              <tbody>{visibleStudentFeeRows.map(({student,studentCharges,due,paid,balance})=><tr key={student.id}>
+                <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}><strong>{fullName(student)}</strong><small style={{display:'block',color:'#64748b'}}>{student.matricule||'Sans matricule'}</small></td>
+                <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}>{classById(student.class_id)?.name||'—'}</td>
+                <td style={{padding:8,borderBottom:'1px solid #e2e8f0',textAlign:'center'}}>{studentCharges.length}</td>
+                <td style={{padding:8,borderBottom:'1px solid #e2e8f0',whiteSpace:'nowrap'}}>{money(due)}</td>
+                <td style={{padding:8,borderBottom:'1px solid #e2e8f0',whiteSpace:'nowrap'}}>{money(paid)}</td>
+                <td style={{padding:8,borderBottom:'1px solid #e2e8f0',whiteSpace:'nowrap',fontWeight:800}}>{money(balance)}</td>
+                <td style={{padding:8,borderBottom:'1px solid #e2e8f0'}}><span style={studentCharges.length?(balance===0?styles.activeBadge:styles.pendingBadge):styles.pendingBadge}>{studentCharges.length?(balance===0?'Soldé':'Solde dû'):'Aucun frais'}</span>
+                  <details style={{marginTop:5}}><summary style={{cursor:'pointer',color:'#24558a',fontWeight:700}}>Détail des frais</summary>
+                    {!studentCharges.length?<p style={styles.planDescription}>Aucun frais approuvé n’est enregistré pour cet élève. Aucun paiement ne peut être encaissé sans frais approuvés.</p>:
+                    <div style={{minWidth:240,padding:'6px 0'}}>{studentCharges.map(c=>{
+                      const chargePaid=paidByCharge.get(c.id)||0;
+                      const chargeBalance=Math.max(0,Number(c.amount_due||0)-chargePaid);
+                      const history=confirmedPayments.filter(p=>p.charge_id===c.id);
+                      return <div key={c.id} style={{borderTop:'1px solid #e2e8f0',paddingTop:7,marginTop:7}}>
+                        <strong>{c.fee_title}</strong>
+                        <p style={styles.planDescription}>Échéance : {c.due_date?new Date(c.due_date+'T00:00:00').toLocaleDateString('fr-FR'):'—'} · Dû : {money(c.amount_due)} · Payé : {money(chargePaid)} · Solde : <strong>{money(chargeBalance)}</strong></p>
+                        <p style={styles.planDescription}>Versements confirmés :</p>
+                        {!history.length?<p style={styles.planDescription}>Aucun versement confirmé.</p>:history.map(p=><p key={p.id} style={styles.planDescription}>{formatPaymentDate(p.payment_date)} — {money(p.amount_paid)} — {p.payment_method||'Mode non précisé'}{p.transaction_reference?' · Réf. '+p.transaction_reference:''}</p>)}
+                      </div>;
+                    })}</div>}
+                  </details>
+                </td>
+              </tr>)}</tbody>
+            </table></div>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginTop:10}}>
+              <span style={styles.planDescription}>Page {Math.min(studentFeePage,studentFeePages)} / {studentFeePages}</span>
+              <div style={{display:'flex',gap:6}}><button type="button" disabled={studentFeePage<=1} onClick={()=>setStudentFeePage(p=>Math.max(1,p-1))} style={styles.secondaryButton}>Précédent</button><button type="button" disabled={studentFeePage>=studentFeePages} onClick={()=>setStudentFeePage(p=>Math.min(studentFeePages,p+1))} style={styles.secondaryButton}>Suivant</button></div>
+            </div>
+          </>}
             </article>;
           })}</div>}
         </article></div>
