@@ -7649,6 +7649,8 @@ function TeacherServiceBook({ profile }) {
   const [notice, setNotice] = useState('');
   const [activeSection, setActiveSection] = useState('summary');
   const [expandedTeacherId, setExpandedTeacherId] = useState('');
+  const [teacherSearch, setTeacherSearch] = useState('');
+  const [teacherPage, setTeacherPage] = useState(1);
 
   async function loadBook() {
     if (!profile.school_id || !workDate) return;
@@ -7753,6 +7755,15 @@ function TeacherServiceBook({ profile }) {
     groups[key].items.push(item);
     return groups;
   },{})).sort((a,b)=>a.name.localeCompare(b.name,'fr'));
+  const filteredTeacherGroups = teacherGroups.filter(group =>
+    [group.name,group.grade,...group.items.flatMap(item=>[item.class_name,item.subject_name])]
+      .filter(Boolean).join(' ').toLocaleLowerCase('fr-FR')
+      .includes(teacherSearch.trim().toLocaleLowerCase('fr-FR'))
+  );
+  const teacherPageSize = 15;
+  const teacherPageCount = Math.max(1,Math.ceil(filteredTeacherGroups.length/teacherPageSize));
+  const safeTeacherPage = Math.min(teacherPage,teacherPageCount);
+  const visibleTeacherGroups = filteredTeacherGroups.slice((safeTeacherPage-1)*teacherPageSize,safeTeacherPage*teacherPageSize);
 
   return (
     <section style={styles.panel}>
@@ -7790,35 +7801,56 @@ function TeacherServiceBook({ profile }) {
           </div>
           <div style={{display:activeSection==='teachers'?'block':'none'}}>
             <h3>Suivi individuel des enseignants</h3>
-            <div style={styles.planList}>
-              {teacherGroups.map(group=>{
-                const isOpen=expandedTeacherId===group.id;
-                const done=group.items.filter(item=>item.status==='present').length;
-                const planned=group.items.reduce((sum,item)=>sum+Number(item.planned_hours_day||0),0);
-                const worked=group.items.reduce((sum,item)=>sum+(item.status==='present'?Number(item.hours_worked||0):0),0);
-                return <article key={group.id} style={styles.planCard}>
-                  <button type="button" onClick={()=>setExpandedTeacherId(isOpen?'':group.id)} style={{...styles.secondaryButton,width:'100%',display:'flex',justifyContent:'space-between',alignItems:'center',textAlign:'left'}}>
-                    <span><strong>{group.name}</strong><br/><small>{group.grade||'Grade non renseigné'} · {group.items.length} prestation(s) · {done} présente(s)</small></span>
-                    <span>{isOpen?'▲':'▼'}</span>
-                  </button>
-                  <p style={styles.planDescription}>Heures prévues : {planned.toLocaleString('fr-FR')} h · Heures prestées : {worked.toLocaleString('fr-FR')} h</p>
-                  {isOpen && <div style={styles.planList}>
-                    {group.items.map(item=><article key={item.id} style={{...styles.planCard,background:'#f8fafc'}}>
-                      <div style={styles.planTop}>
-                        <div><strong>{item.class_name}</strong><p style={styles.planDescription}>{item.subject_name}</p></div>
-                        <span style={item.status==='present'?styles.activeBadge:styles.inactiveBadge}>{item.status==='present'?'Présent':'Absent'}</span>
-                      </div>
-                      <p style={styles.planDescription}>Prévu aujourd’hui : {item.planned_hours_day} h · Volume hebdomadaire : {item.weekly_hours} h</p>
-                      <div style={styles.formGrid}>
-                        <div style={styles.field}><label style={styles.label}>Présence</label><select disabled={!canRecord} style={styles.textInput} value={item.status} onChange={e=>changeRow(item.id,{status:e.target.value,hours_worked:e.target.value==='absent'?'0':item.hours_worked})}><option value="absent">Absent</option><option value="present">Présent</option></select></div>
-                        <div style={styles.field}><label style={styles.label}>Heures réellement prestées</label><input disabled={!canRecord||item.status==='absent'} type="number" min="0" max="24" step="0.5" style={styles.textInput} value={item.status==='absent'?'0':item.hours_worked} onChange={e=>changeRow(item.id,{hours_worked:e.target.value})}/></div>
-                        <div style={{...styles.field,gridColumn:'1 / -1'}}><label style={styles.label}>Observation</label><input disabled={!canRecord} style={styles.textInput} value={item.observation||''} onChange={e=>changeRow(item.id,{observation:e.target.value})} placeholder="Observation facultative du directeur des études"/></div>
-                      </div>
-                      {canRecord&&<button type="button" disabled={savingId===item.id} onClick={()=>saveRow(item)} style={styles.primaryButton}>{savingId===item.id?<LoaderCircle size={17}/>:<CheckCircle2 size={17}/>} Enregistrer cette prestation</button>}
-                    </article>)}
-                  </div>}
-                </article>;
-              })}
+            <div style={{display:'flex',gap:9,flexWrap:'wrap',alignItems:'end',margin:'12px 0'}}>
+              <div style={{...styles.field,flex:'1 1 230px',margin:0}}>
+                <label style={styles.label}>Rechercher un enseignant, une classe ou une matière</label>
+                <input style={styles.textInput} type="search" value={teacherSearch} onChange={e=>{setTeacherSearch(e.target.value);setTeacherPage(1);}} placeholder="Nom, grade, classe ou matière..."/>
+              </div>
+            </div>
+            <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10}}>
+              <table style={{width:'100%',minWidth:720,borderCollapse:'collapse',fontSize:12}}>
+                <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['Enseignant','Grade','Prestations','Présences','Heures prévues','Heures prestées','Détail'].map(h=><th key={h} style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+                <tbody>{visibleTeacherGroups.map(group=>{
+                  const isOpen=expandedTeacherId===group.id;
+                  const done=group.items.filter(item=>item.status==='present').length;
+                  const planned=group.items.reduce((sum,item)=>sum+Number(item.planned_hours_day||0),0);
+                  const worked=group.items.reduce((sum,item)=>sum+(item.status==='present'?Number(item.hours_worked||0):0),0);
+                  return <React.Fragment key={group.id}>
+                    <tr>
+                      <td style={{padding:8,borderBottom:'1px solid #edf1f6',fontWeight:650}}>{group.name}</td>
+                      <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{group.grade||'—'}</td>
+                      <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{group.items.length}</td>
+                      <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{done}/{group.items.length}</td>
+                      <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{planned.toLocaleString('fr-FR')} h</td>
+                      <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{worked.toLocaleString('fr-FR')} h</td>
+                      <td style={{padding:6,borderBottom:'1px solid #edf1f6'}}><button type="button" onClick={()=>setExpandedTeacherId(isOpen?'':group.id)} style={styles.secondaryButton}>{isOpen?'Fermer':'Ouvrir'}</button></td>
+                    </tr>
+                    {isOpen&&<tr><td colSpan="7" style={{padding:8,background:'#f8fafc',borderBottom:'1px solid #dbe5f0'}}>
+                      <div style={{overflowX:'auto'}}><table style={{width:'100%',minWidth:760,borderCollapse:'collapse',fontSize:12}}>
+                        <thead><tr style={{textAlign:'left'}}>{['Classe','Matière','Prévu','Statut','Heures prestées','Observation','Action'].map(h=><th key={h} style={{padding:7,borderBottom:'1px solid #dbe5f0',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+                        <tbody>{group.items.map(item=><tr key={item.id}>
+                          <td style={{padding:7,borderBottom:'1px solid #e5eaf1'}}>{item.class_name}</td>
+                          <td style={{padding:7,borderBottom:'1px solid #e5eaf1'}}>{item.subject_name}</td>
+                          <td style={{padding:7,borderBottom:'1px solid #e5eaf1',whiteSpace:'nowrap'}}>{item.planned_hours_day} h</td>
+                          <td style={{padding:7,borderBottom:'1px solid #e5eaf1'}}><select disabled={!canRecord} style={{...styles.textInput,minHeight:36,padding:'5px 7px'}} value={item.status} onChange={e=>changeRow(item.id,{status:e.target.value,hours_worked:e.target.value==='absent'?'0':item.hours_worked})}><option value="absent">Absent</option><option value="present">Présent</option></select></td>
+                          <td style={{padding:7,borderBottom:'1px solid #e5eaf1',minWidth:115}}><input disabled={!canRecord||item.status==='absent'} type="number" min="0" max="24" step="0.5" style={{...styles.textInput,minHeight:36,padding:'5px 7px'}} value={item.status==='absent'?'0':item.hours_worked} onChange={e=>changeRow(item.id,{hours_worked:e.target.value})}/></td>
+                          <td style={{padding:7,borderBottom:'1px solid #e5eaf1',minWidth:170}}><input disabled={!canRecord} style={{...styles.textInput,minHeight:36,padding:'5px 7px'}} value={item.observation||''} onChange={e=>changeRow(item.id,{observation:e.target.value})} placeholder="Observation"/></td>
+                          <td style={{padding:7,borderBottom:'1px solid #e5eaf1'}}>{canRecord?<button type="button" disabled={savingId===item.id} onClick={()=>saveRow(item)} style={styles.primaryButton}>{savingId===item.id?'Enregistrement...':'Enregistrer'}</button>:'—'}</td>
+                        </tr>)}</tbody>
+                      </table></div>
+                    </td></tr>}
+                  </React.Fragment>;
+                })}
+                {!visibleTeacherGroups.length&&<tr><td colSpan="7" style={{padding:16,textAlign:'center'}}>Aucun enseignant ne correspond à cette recherche.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:10}}>
+              <small style={styles.planDescription}>{filteredTeacherGroups.length} enseignant(s) · Page {safeTeacherPage}/{teacherPageCount} · {teacherPageSize} par page</small>
+              <div style={{display:'flex',gap:7}}>
+                <button type="button" style={styles.secondaryButton} disabled={safeTeacherPage<=1} onClick={()=>setTeacherPage(p=>Math.max(1,p-1))}>Précédent</button>
+                <button type="button" style={styles.secondaryButton} disabled={safeTeacherPage>=teacherPageCount} onClick={()=>setTeacherPage(p=>Math.min(teacherPageCount,p+1))}>Suivant</button>
+              </div>
             </div>
           </div>
           <div style={styles.note}>La paie sera calculée à partir des heures réellement validées, du tarif lié au grade et des primes validées par le chef d’établissement.</div>
