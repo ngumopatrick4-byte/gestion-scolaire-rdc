@@ -5079,7 +5079,33 @@ function SchoolDashboard({ profile, onLogout, onSwitchSchool, restrictedAccess =
           <section style={styles.panel}>
             <div className={styles.panelTitle}><div><h2>Suivi du réabonnement</h2><p>État des paiements transmis.</p></div><button onClick={loadData} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button></div>
             {loading ? <p style={styles.muted}>Chargement...</p> : payments.length===0 ? <div style={styles.empty}>Aucun paiement transmis.</div> :
-              <div style={styles.planList}>{payments.map(p=><article key={p.id} style={styles.planCard}><div style={styles.planTop}><h3>{Number(p.amount).toLocaleString('fr-FR')} {p.currency}</h3><span style={p.status==='confirmed'?styles.activeBadge:p.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{label(p.status)}</span></div><p style={styles.planDescription}>Mode : {p.payment_method} · Référence : {p.transaction_reference || 'Non fournie'}</p><p style={styles.planDescription}>Date : {new Date(p.created_at).toLocaleString('fr-FR')}</p></article>)}</div>}
+              <div style={{display:'grid',gap:9}}>
+                <div style={{display:'flex',gap:8,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap'}}>
+                  <input type="search" aria-label="Rechercher un paiement de réabonnement" value={subscriptionPaymentSearch} onChange={e=>{setSubscriptionPaymentSearch(e.target.value);setSubscriptionPaymentPage(1);}} placeholder="Rechercher montant, mode, statut ou référence…" style={{...styles.textInput,flex:'1 1 240px',minWidth:180}}/>
+                  <small style={styles.planDescription}>{subscriptionPaymentMatches.length} paiement(s)</small>
+                </div>
+                {!subscriptionPaymentMatches.length?<div style={styles.empty}>Aucun paiement ne correspond à cette recherche.</div>:<>
+                  <div style={{overflowX:'auto',border:'1px solid #dbe5f0',borderRadius:10}}>
+                    <table style={{width:'100%',minWidth:680,borderCollapse:'collapse',fontSize:12}}>
+                      <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['Date','Montant','Mode','Référence','Statut'].map(h=><th key={h} style={{padding:'9px 8px',borderBottom:'1px solid #cbd9e8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+                      <tbody>{visibleSubscriptionPayments.map(p=><tr key={p.id}>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6',whiteSpace:'nowrap'}}>{new Date(p.created_at).toLocaleString('fr-FR')}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700,whiteSpace:'nowrap'}}>{Number(p.amount).toLocaleString('fr-FR')} {p.currency}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{p.payment_method}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6'}}>{p.transaction_reference||'—'}</td>
+                        <td style={{padding:8,borderBottom:'1px solid #edf1f6',fontWeight:700}}><span style={p.status==='confirmed'?styles.activeBadge:p.status==='pending'?styles.pendingBadge:styles.inactiveBadge}>{label(p.status)}</span></td>
+                      </tr>)}</tbody>
+                    </table>
+                  </div>
+                  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+                    <small style={styles.planDescription}>Page {Math.min(subscriptionPaymentPage,subscriptionPaymentPageCount)} / {subscriptionPaymentPageCount}</small>
+                    <div style={{display:'flex',gap:6}}>
+                      <button type="button" style={styles.secondaryButton} disabled={subscriptionPaymentPage<=1} onClick={()=>setSubscriptionPaymentPage(p=>Math.max(1,p-1))}>Précédent</button>
+                      <button type="button" style={styles.secondaryButton} disabled={subscriptionPaymentPage>=subscriptionPaymentPageCount} onClick={()=>setSubscriptionPaymentPage(p=>Math.min(subscriptionPaymentPageCount,p+1))}>Suivant</button>
+                    </div>
+                  </div>
+                </>}
+              </div>}
           </section>
 </> : <section style={styles.panel}>
             <div className={styles.panelTitle}><div><h2>Contacter l’administration Mr-pen</h2><p>Veuillez contacter Mr-pen pour obtenir des précisions sur cette suspension administrative et les démarches à suivre.</p></div></div>
