@@ -1015,6 +1015,8 @@ function TeacherAppreciationsWorkspace({ profile }) {
   const [assignments,setAssignments]=useState([]);
   const [selected,setSelected]=useState('');
   const [term,setTerm]=useState('Trimestre 1');
+  const [bulletinSearch,setBulletinSearch]=useState('');
+  const [bulletinPage,setBulletinPage]=useState(1);
   const [students,setStudents]=useState([]);
   const [values,setValues]=useState({});
   const [loading,setLoading]=useState(true);
@@ -2286,19 +2288,30 @@ function BulletinWorkspace({ profile }) {
           headers:['N°','Matricule','Élève','Moyenne générale (%)'],
           rows:students.map((st,i)=>{const r=calculateReportCards(selectedMarks.filter(x=>x.student_id===st.id))[0];return [i+1,st.matricule,[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' '),r?.general==null?'—':r.general.toFixed(2)+' %'];})})}>Imprimer les moyennes de la classe</button>
       </div>
-      <div style={styles.planList}>{students.map(st=>{
+      <div style={{display:'flex',gap:9,flexWrap:'wrap',alignItems:'end',margin:'12px 0'}}>
+        <div style={{...styles.field,flex:'1 1 240px',margin:0}}>
+          <label style={styles.label}>Rechercher un élève, matricule ou moyenne</label>
+          <input type="search" style={styles.textInput} value={bulletinSearch} onChange={e=>{setBulletinSearch(e.target.value);setBulletinPage(1);}} placeholder="Nom, matricule, moyenne, place..."/>
+        </div>
+      </div>
+      <div style={{overflowX:'auto',border:'1px solid #dbe5ef',borderRadius:10}}>
+        <table style={{width:'100%',minWidth:650,borderCollapse:'collapse',fontSize:12}}>
+          <thead><tr style={{background:'#edf4fb',textAlign:'left'}}>{['Matricule','Élève','Moyenne générale','Place','Bulletin / décision'].map(h=><th key={h} style={{padding:9,borderBottom:'1px solid #cbd8e8',whiteSpace:'nowrap'}}>{h}</th>)}</tr></thead>
+          <tbody>{visibleBulletinStudents.map(st=>{
         const studentMarks=selectedMarks.filter(x=>x.student_id===st.id);
         const report=calculateReportCards(studentMarks)[0];
         const apps=appreciationFor(st);
         const existing=decisionFor(st);
         const draft=draftFor(st);
-        return <article key={st.id} style={{...styles.planCard,padding:0}}>
-          <details>
-          <summary style={{cursor:'pointer',padding:14,color:'#123b70',fontWeight:700}}>
-            <span>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</span>
-            <span style={{display:'block',fontSize:12,fontWeight:400,color:'#64748b',marginTop:4}}>Matricule : {st.matricule||'—'} · Moyenne : {report?.general==null?'—':report.general.toFixed(2)+' %'} · Place : {placeFor(st)} · Ouvrir le bulletin</span>
-          </summary>
-          <div style={{padding:'0 14px 14px'}}>
+        return <tr key={st.id}>
+          <td style={{padding:9,borderBottom:'1px solid #e8edf3',whiteSpace:'nowrap'}}>{st.matricule||'—'}</td>
+          <td style={{padding:9,borderBottom:'1px solid #e8edf3',fontWeight:650}}>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</td>
+          <td style={{padding:9,borderBottom:'1px solid #e8edf3',whiteSpace:'nowrap'}}>{report?.general==null?'—':report.general.toFixed(2)+' %'}</td>
+          <td style={{padding:9,borderBottom:'1px solid #e8edf3'}}>{placeFor(st)}</td>
+          <td style={{padding:8,borderBottom:'1px solid #e8edf3',minWidth:170}}>
+            <details>
+              <summary style={{cursor:'pointer',color:'#123b70',fontWeight:650,padding:5}}>Ouvrir / modifier</summary>
+              <div style={{padding:'8px 2px'}}>
           <div style={styles.planTop}><div><h3 style={{margin:'0 0 4px',color:'#123b70'}}>{[st.nom,st.post_nom,st.prenom].filter(Boolean).join(' ')}</h3>
             <span style={styles.duration}>Matricule : {st.matricule||'—'}</span></div>
             <div style={{textAlign:'right'}}><strong style={{fontSize:19,color:'#123b70',display:'block'}}>{report?.general==null?'—':report.general.toFixed(2)+' %'}</strong><span style={{fontSize:12,color:'#64748b'}}>Place : {placeFor(st)}</span></div></div>
@@ -2333,10 +2346,22 @@ function BulletinWorkspace({ profile }) {
             {existing?.is_published&&<button type="button" onClick={()=>printStudentBulletin(st)} style={styles.secondaryButton}>Imprimer le bulletin officiel</button>}
           </div>
           {existing?.is_published&&<p style={{...styles.planDescription,marginTop:8}}>Bulletin publié le {new Date(existing.published_at).toLocaleString('fr-FR')}.</p>}
-          </div>
-          </details>
-        </article>;
-      })}</div>
+              </div>
+            </details>
+          </td>
+        </tr>;
+      })}
+      {!visibleBulletinStudents.length&&<tr><td colSpan="5" style={{padding:16,textAlign:'center'}}>Aucun élève ne correspond à cette recherche.</td></tr>}
+      </tbody>
+        </table>
+      </div>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginTop:10}}>
+        <small style={styles.planDescription}>{filteredBulletinStudents.length} élève(s) · Page {safeBulletinPage}/{bulletinPageCount} · {bulletinPageSize} par page</small>
+        <div style={{display:'flex',gap:7}}>
+          <button type="button" style={styles.secondaryButton} disabled={safeBulletinPage<=1} onClick={()=>setBulletinPage(p=>Math.max(1,p-1))}>Précédent</button>
+          <button type="button" style={styles.secondaryButton} disabled={safeBulletinPage>=bulletinPageCount} onClick={()=>setBulletinPage(p=>Math.min(bulletinPageCount,p+1))}>Suivant</button>
+        </div>
+      </div>
     </>}
   </section>;
 }
