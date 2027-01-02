@@ -6563,66 +6563,96 @@ function AdminDashboard({ profile, onLogout }) {
 }
 
 function AdminOverview({ onNavigate }) {
-  const [stats, setStats] = useState({ schools: 0, superAdmins: 0, plans: 0, pendingPayments: 0, subscriptions: 0 });
+  const [stats, setStats] = useState({
+    schools_total: 0, schools_active: 0, schools_suspended: 0, plans_active: 0,
+    subscriptions_active_now: 0, subscriptions_scheduled: 0, subscriptions_trial: 0,
+    subscriptions_expired: 0, subscriptions_suspended: 0, payments_pending: 0,
+    payments_confirmed: 0, payments_rejected: 0, revenue_cdf: 0, revenue_usd: 0,
+    super_admins: 0
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   async function loadOverview() {
     setLoading(true);
     setError('');
-    const results = await Promise.all([
-      supabase.from('schools').select('school_uuid', { count: 'exact', head: true }).neq('school_uuid', 'adbae7a3-0614-42ef-a082-009e1b21ea66'),
-      supabase.from('Profiles').select('id', { count: 'exact', head: true }).eq('role', 'super_admin'),
-      supabase.from('subscription_plans').select('id', { count: 'exact', head: true }).eq('is_active', true),
-      supabase.from('subscription_payments').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
-      supabase.from('school_subscriptions').select('id', { count: 'exact', head: true })
+    const [overviewResult, adminResult] = await Promise.all([
+      supabase.rpc('get_admin_dashboard_overview'),
+      supabase.from('Profiles').select('id', { count: 'exact', head: true }).eq('role', 'super_admin')
     ]);
-    const [schools, superAdmins, plans, payments, subscriptions] = results;
-    setStats({
-      schools: schools.count || 0,
-      superAdmins: superAdmins.count || 0,
-      plans: plans.count || 0,
-      pendingPayments: payments.count || 0,
-      subscriptions: subscriptions.count || 0
-    });
-    const failed = results.find(item => item.error);
-    if (failed) setError('Certains indicateurs ne sont pas disponibles : ' + failed.error.message);
+    if (overviewResult.error) {
+      setError('Chargement des indicateurs impossible : ' + overviewResult.error.message);
+    } else {
+      setStats({
+        ...stats,
+        ...(overviewResult.data || {}),
+        super_admins: adminResult.count || 0
+      });
+    }
+    if (adminResult.error && !overviewResult.error) {
+      setError('Les autres indicateurs sont chargés, mais le nombre de comptes administrateurs est indisponible : ' + adminResult.error.message);
+    }
     setLoading(false);
   }
 
   useEffect(() => { loadOverview(); }, []);
 
+  const number = value => Number(value || 0).toLocaleString('fr-FR');
+  const money = (value, currency) => Number(value || 0).toLocaleString('fr-FR', {
+    maximumFractionDigits: currency === 'USD' ? 2 : 0
+  }) + ' ' + currency;
   const metrics = [
-    { label: 'Établissements clients', value: stats.schools, icon: Building2, section: 'schools' },
-    { label: 'Comptes super administrateurs', value: stats.superAdmins, icon: Users, section: null },
-    { label: 'Forfaits actifs', value: stats.plans, icon: CreditCard, section: 'plans' },
-    { label: 'Paiements à vérifier', value: stats.pendingPayments, icon: Wallet, section: 'payments' },
-    { label: 'Abonnements enregistrés', value: stats.subscriptions, icon: ClipboardList, section: 'trials' }
+    { label: 'Établissements inscrits', value: stats.schools_total, detail: number(stats.schools_active) + ' actifs · ' + number(stats.schools_suspended) + ' suspendus', icon: Building2, section: 'schools' },
+    { label: 'Abonnements actifs', value: stats.subscriptions_active_now, detail: 'Accès payants valides actuellement', icon: CheckCircle2, section: 'trials' },
+    { label: 'Essais gratuits valides', value: stats.subscriptions_trial, detail: 'Périodes d’essai non expirées', icon: Gift, section: 'trials' },
+    { label: 'Renouvellements programmés', value: stats.subscriptions_scheduled, detail: 'Démarrent après la période acquise', icon: CalendarClock, section: 'trials' },
+    { label: 'Abonnements expirés', value: stats.subscriptions_expired, detail: 'Périodes arrivées à terme', icon: Clock, section: 'trials' },
+    { label: 'Abonnements suspendus', value: stats.subscriptions_suspended, detail: 'Accès suspendus', icon: ShieldAlert, section: 'trials' },
+    { label: 'Paiements à vérifier', value: stats.payments_pending, detail: 'Non comptabilisés comme recettes', icon: Wallet, section: 'payments' },
+    { label: 'Paiements confirmés', value: stats.payments_confirmed, detail: number(stats.payments_rejected) + ' rejetés', icon: BadgeCheck, section: 'payments' },
+    { label: 'Forfaits actifs', value: stats.plans_active, detail: 'Tarifs actuellement proposés', icon: CreditCard, section: 'plans' }
   ];
 
   return (
     <section style={{...styles.panel, background:'#fff', border:'1px solid #e5ecf5', color:'#172b4d'}}>
       <div style={styles.panelTitle}>
         <div><h2 style={{color:'#123b70',fontSize:21,margin:'0 0 5px'}}>Vue générale de Mr-pen</h2>
-          <p style={{color:'#64748b',margin:0}}>Sélectionnez un indicateur pour ouvrir directement sa rubrique.</p></div>
-        <button type="button" onClick={loadOverview} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
+          <p style={{color:'#64748b',margin:0}}>Indicateurs actualisés depuis les données de la plateforme.</p></div>
+        <button type="button" onClick={loadOverview} disabled={loading} style={styles.secondaryButton}><RefreshCw size={16}/> Actualiser</button>
       </div>
       {error && <p style={{color:'#b91c1c',fontSize:13}}>{error}</p>}
-      {loading ? <p style={{color:'#64748b'}}>Chargement des indicateurs...</p> :
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10}}>
+      {loading ? <p style={{color:'#64748b'}}>Chargement des indicateurs...</p> : <>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(155px,1fr))',gap:10}}>
           {metrics.map(item => {
             const Icon = item.icon;
             return <button key={item.label} type="button" onClick={() => item.section && onNavigate?.(item.section)}
-              aria-disabled={!item.section}
-              style={{background:'#f8fbff',border:'1px solid #dbe6f2',borderRadius:11,padding:13,minWidth:0,textAlign:'left',color:'#173b63',cursor:item.section?'pointer':'default',boxShadow:'0 3px 10px rgba(15,40,80,.05)'}}>
+              style={{background:'#f8fbff',border:'1px solid #dbe6f2',borderRadius:11,padding:13,minWidth:0,textAlign:'left',color:'#173b63',cursor:'pointer',boxShadow:'0 3px 10px rgba(15,40,80,.05)'}}>
               <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:10,color:'#41617f'}}><Icon size={19}/><span style={{fontSize:12,fontWeight:700}}>{item.label}</span></div>
-              <strong style={{fontSize:28,lineHeight:1.1,color:'#123b70'}}>{item.value}</strong>
-              <div style={{fontSize:11,color:'#64748b',marginTop:8,fontWeight:700}}>{item.section?'Ouvrir la rubrique →':'Administration centrale'}</div>
+              <strong style={{fontSize:28,lineHeight:1.1,color:'#123b70'}}>{number(item.value)}</strong>
+              <div style={{fontSize:11,color:'#64748b',marginTop:8,lineHeight:1.4}}>{item.detail}</div>
+              <div style={{fontSize:11,color:'#2563a6',marginTop:8,fontWeight:700}}>Ouvrir la rubrique →</div>
             </button>;
           })}
-        </div>}
-      <div style={{marginTop:16,padding:13,borderRadius:10,background:'#f1f6fc',border:'1px solid #dbe6f2',color:'#52677e',fontSize:13,lineHeight:1.5}}>
-        Cette vue est en lecture seule. Touchez un indicateur pour consulter les informations détaillées dans la rubrique correspondante.
+        </div>
+        <div style={{marginTop:16,padding:15,borderRadius:11,background:'#f1f6fc',border:'1px solid #dbe6f2'}}>
+          <h3 style={{margin:'0 0 10px',fontSize:15,color:'#123b70'}}>Recettes réellement encaissées</h3>
+          <p style={{margin:'0 0 12px',fontSize:12,color:'#64748b'}}>Seuls les paiements au statut « confirmé » sont inclus. Les déclarations en attente et les paiements rejetés sont exclus.</p>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:10}}>
+            <div style={{background:'#fff',border:'1px solid #dbe6f2',borderRadius:9,padding:12}}>
+              <div style={{fontSize:12,color:'#64748b',fontWeight:700}}>Total en francs congolais</div>
+              <strong style={{display:'block',fontSize:22,color:'#123b70',marginTop:5}}>{money(stats.revenue_cdf,'CDF')}</strong>
+            </div>
+            <div style={{background:'#fff',border:'1px solid #dbe6f2',borderRadius:9,padding:12}}>
+              <div style={{fontSize:12,color:'#64748b',fontWeight:700}}>Total en dollars américains</div>
+              <strong style={{display:'block',fontSize:22,color:'#123b70',marginTop:5}}>{money(stats.revenue_usd,'USD')}</strong>
+            </div>
+          </div>
+          <button type="button" onClick={() => onNavigate?.('payments')} style={{...styles.secondaryButton,marginTop:12}}>Consulter le journal des paiements <ArrowRight size={15}/></button>
+        </div>
+        <div style={{marginTop:12,fontSize:12,color:'#64748b'}}>Comptes super administrateurs : <strong>{number(stats.super_admins)}</strong>. Les montants CDF et USD sont présentés séparément, sans conversion ni double comptage.</div>
+      </>}
+      <div style={{marginTop:16,padding:13,borderRadius:10,background:'#f8fafc',border:'1px solid #e2e8f0',color:'#52677e',fontSize:13,lineHeight:1.5}}>
+        Cette vue est réservée au super administrateur. Touchez un indicateur pour ouvrir la rubrique correspondante. Les chiffres sont calculés à partir des données enregistrées dans Supabase.
       </div>
     </section>
   );
